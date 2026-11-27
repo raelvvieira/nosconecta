@@ -100,6 +100,19 @@ export interface Appointment {
   atualizadoEm?: string | null;
 }
 
+/** Reserva de sala de um locatário. Só aparece na grade (não se arrasta nem se
+ *  edita ali): quem decide é a tela Locações. */
+export interface LocacaoNaAgenda {
+  id: string;
+  roomId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  locatario: string;
+  /** Pendente enquanto a clínica não confirma. */
+  status: "pending" | "approved";
+}
+
 export interface BlockedTime {
   id: string;
   professionalId: string;

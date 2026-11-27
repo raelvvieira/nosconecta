@@ -464,6 +464,7 @@ function AgendaPage() {
             <WeeklyCalendar
               appointments={appointments}
               blockedTimes={blocked}
+              locacoes={agenda.locacoes ?? []}
               filters={filters}
               selectedDate={selectedDate}
               onDateChange={setSelectedDate}

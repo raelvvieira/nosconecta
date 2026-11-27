@@ -9,7 +9,11 @@ import { callEdgeFunction } from "@/lib/atendimentos/atendimentos.functions";
 import { foneCanonico } from "../../../supabase/functions/_shared/inteligencia-do-lead.ts";
 import {
   categoriaDaSala,
+  ehTurno,
   horasEntre,
+  janelaDoTurno,
+  rotuloDoTurno,
+  type TurnoId,
   mensagemDeConfirmacao,
   podeCancelar,
   recusaDoPedido,
@@ -45,6 +49,8 @@ export interface MinhaLocacao {
   status: "pending" | "approved" | "rejected" | "cancelled" | "completed";
   podeCancelar: boolean;
   paciente: string | null;
+  /** "Por turno · Manhã" ou "Por hora". */
+  tipo: string;
 }
 
 const dia = (s: string) => String(s ?? "").slice(0, 10);
@@ -52,37 +58,32 @@ const dia = (s: string) => String(s ?? "").slice(0, 10);
 /** Salas da unidade do locatário e preço da hora. */
 export const salasDoLocatario = createServerFn({ method: "GET" })
   .middleware([exigeLocatario])
-  .handler(
-    async ({
-      context,
-    }): Promise<{ unidade: string; salas: SalaParaLocar[]; valorHora: number }> => {
-      const adm = await clienteAdmin();
-      const [{ data: salas }, { data: unidade }] = await Promise.all([
-        adm
-          .from("clinic_chairs")
-          .select("id, name")
-          .eq("owner_id", context.ownerId)
-          .eq("unit_id", context.unitId)
-          .eq("active", true)
-          .order("name"),
-        adm
-          .from("clinic_units")
-          .select("name, preco_hora_locacao")
-          .eq("owner_id", context.ownerId)
-          .eq("id", context.unitId)
-          .maybeSingle(),
-      ]);
-      return {
-        unidade: String(unidade?.name ?? ""),
-        valorHora: Number(unidade?.preco_hora_locacao ?? VALOR_HORA_PADRAO),
-        salas: ((salas ?? []) as any[]).map((s) => ({
-          id: String(s.id),
-          nome: String(s.name ?? "").trim(),
-          categoria: categoriaDaSala(s.name),
-        })),
-      };
-    },
-  );
+  .handler(async ({ context }): Promise<{ unidade: string; salas: SalaParaLocar[] }> => {
+    const adm = await clienteAdmin();
+    const [{ data: salas }, { data: unidade }] = await Promise.all([
+      adm
+        .from("clinic_chairs")
+        .select("id, name")
+        .eq("owner_id", context.ownerId)
+        .eq("unit_id", context.unitId)
+        .eq("active", true)
+        .order("name"),
+      adm
+        .from("clinic_units")
+        .select("name")
+        .eq("owner_id", context.ownerId)
+        .eq("id", context.unitId)
+        .maybeSingle(),
+    ]);
+    return {
+      unidade: String(unidade?.name ?? ""),
+      salas: ((salas ?? []) as any[]).map((s) => ({
+        id: String(s.id),
+        nome: String(s.name ?? "").trim(),
+        categoria: categoriaDaSala(s.name),
+      })),
+    };
+  });
 
 /**
  * Quando cada sala está ocupada, entre duas datas. Atendimentos da clínica
@@ -147,7 +148,10 @@ export const pedirLocacao = createServerFn({ method: "POST" })
       fim: string;
       observacao?: string;
       pacienteId?: string | null;
+      /** Locar por turno: o horário sai do turno, e inicio/fim só trazem o dia. */
+      turno?: string | null;
     }) => ({
+      turno: ehTurno(input?.turno) ? (input.turno as TurnoId) : null,
       pacienteId: input?.pacienteId ? String(input.pacienteId) : null,
       roomId: String(input?.roomId ?? ""),
       inicio: String(input?.inicio ?? ""),
@@ -158,6 +162,13 @@ export const pedirLocacao = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }): Promise<{ id: string }> => {
+    // Por turno, o horário vem do turno (não do que a tela mandou).
+    if (data.turno) {
+      const j = janelaDoTurno(data.turno, dia(data.inicio));
+      if (!j) throw new Error("Escolha o dia do turno.");
+      data.inicio = j.inicio;
+      data.fim = j.fim;
+    }
     const recusa = recusaDoPedido(data.inicio, data.fim, clinicNowStamp());
     if (recusa) throw new Error(recusa);
     const adm = await clienteAdmin();
@@ -209,6 +220,8 @@ export const pedirLocacao = createServerFn({ method: "POST" })
       .from("locacoes")
       .insert({
         paciente_id: data.pacienteId,
+        modo: data.turno ? "turno" : "hora",
+        turno: data.turno,
         owner_id: context.ownerId,
         unit_id: context.unitId,
         room_id: data.roomId,
@@ -233,7 +246,9 @@ export const minhasLocacoes = createServerFn({ method: "GET" })
     const adm = await clienteAdmin();
     const { data } = await adm
       .from("locacoes")
-      .select("id, room_id, inicio, fim, status, clinic_chairs(name), locatario_pacientes(nome)")
+      .select(
+        "id, room_id, inicio, fim, status, modo, turno, clinic_chairs(name), locatario_pacientes(nome)",
+      )
       .eq("owner_id", context.ownerId)
       .eq("tenant_user_id", context.userId)
       .order("inicio", { ascending: false })
@@ -249,6 +264,7 @@ export const minhasLocacoes = createServerFn({ method: "GET" })
         fim: String(l.fim).slice(0, 16).replace(" ", "T"),
         status: l.status,
         paciente: l.locatario_pacientes?.nome ?? null,
+        tipo: l.modo === "turno" ? `Por turno · ${rotuloDoTurno(l.turno)}` : "Por hora",
         podeCancelar:
           (l.status === "pending" || l.status === "approved") && podeCancelar(inicio, agora),
       };
@@ -297,6 +313,10 @@ export interface LocacaoDaEquipe {
   total: number | null;
   valorHoraPadrao: number;
   paciente: string | null;
+  /** "Por turno · Manhã" ou "Por hora": o que o locatário pediu. */
+  tipo: string;
+  modo: "hora" | "turno";
+  cobranca: "hora" | "turno" | null;
   /** "Esteticista · CRBM 123": o que o locatário informou, se informou. */
   perfil: string | null;
 }
@@ -308,7 +328,7 @@ export const listarLocacoes = createServerFn({ method: "GET" })
     let q = adm
       .from("locacoes")
       .select(
-        "id, unit_id, tenant_user_id, inicio, fim, status, tenant_nome, observacao, horas_reais, valor_hora, total, clinic_chairs(name), clinic_units(preco_hora_locacao), locatario_pacientes(nome)",
+        "id, unit_id, tenant_user_id, inicio, fim, status, modo, turno, cobranca, tenant_nome, observacao, horas_reais, valor_hora, total, clinic_chairs(name), clinic_units(preco_hora_locacao), locatario_pacientes(nome)",
       )
       .eq("owner_id", context.ownerId)
       .order("inicio", { ascending: false })
@@ -334,6 +354,9 @@ export const listarLocacoes = createServerFn({ method: "GET" })
     return ((data ?? []) as any[]).map((l) => ({
       id: String(l.id),
       perfil: perfilDe.get(String(l.tenant_user_id)) || null,
+      modo: l.modo === "turno" ? "turno" : "hora",
+      cobranca: l.cobranca ?? null,
+      tipo: l.modo === "turno" ? `Por turno · ${rotuloDoTurno(l.turno)}` : "Por hora",
       sala: String(l.clinic_chairs?.name ?? "").trim(),
       inicio: String(l.inicio).slice(0, 16).replace(" ", "T"),
       fim: String(l.fim).slice(0, 16).replace(" ", "T"),
@@ -443,19 +466,54 @@ async function avisarPaciente(adm: any, ownerId: string, l: any) {
  */
 export const concluirLocacao = createServerFn({ method: "POST" })
   .middleware([exigeAgenda])
-  .inputValidator((input: { id: string; horasReais: number; valorHora: number }) => {
-    const horas = Number(input?.horasReais);
-    const valor = Number(input?.valorHora);
-    if (!(horas > 0) || horas > 24) throw new Error("Informe as horas que foram usadas.");
-    if (!(valor >= 0)) throw new Error("Informe o valor da hora.");
-    return { id: String(input.id ?? ""), horasReais: horas, valorHora: valor };
-  })
+  .inputValidator(
+    (input: {
+      id: string;
+      cobranca: "hora" | "turno";
+      /** Por hora: as horas realmente usadas e o valor da hora. */
+      horasReais?: number;
+      valorHora?: number;
+      /** Por turno: o valor fechado do turno. */
+      valorTurno?: number;
+    }) => {
+      const cobranca = input?.cobranca === "turno" ? "turno" : "hora";
+      if (cobranca === "turno") {
+        const valor = Number(input?.valorTurno);
+        if (!(valor >= 0)) throw new Error("Informe o valor do turno.");
+        return {
+          id: String(input.id ?? ""),
+          cobranca,
+          valorTurno: valor,
+          horasReais: null,
+          valorHora: null,
+        } as const;
+      }
+      const horas = Number(input?.horasReais);
+      const valor = Number(input?.valorHora);
+      if (!(horas > 0) || horas > 24) throw new Error("Informe as horas que foram usadas.");
+      if (!(valor >= 0)) throw new Error("Informe o valor da hora.");
+      return {
+        id: String(input.id ?? ""),
+        cobranca,
+        horasReais: horas,
+        valorHora: valor,
+        valorTurno: null,
+      } as const;
+    },
+  )
   .handler(async ({ data, context }) => {
     const adm = await clienteAdmin();
     const l = await locacaoDaClinica(adm, context, data.id);
     if (l.status === "completed") throw new Error("Esta locação já foi confirmada.");
     if (l.status !== "approved") throw new Error("Só dá para confirmar uma locação aprovada.");
-    const total = totalDaLocacao(data.horasReais, data.valorHora);
+    const total =
+      data.cobranca === "turno"
+        ? Math.round((data.valorTurno ?? 0) * 100) / 100
+        : totalDaLocacao(data.horasReais ?? 0, data.valorHora ?? 0);
+    const detalhe =
+      data.cobranca === "turno"
+        ? `turno ${rotuloDoTurno(l.turno) || ""}`.trim()
+        : `${horasEntre(l.inicio.slice(0, 16).replace(" ", "T"), l.fim.slice(0, 16).replace(" ", "T"))}h reservadas, ${data.horasReais}h usadas`;
 
     // Categoria "Locação" (receita), criada na primeira vez.
     let { data: cat } = await adm
@@ -484,7 +542,7 @@ export const concluirLocacao = createServerFn({ method: "POST" })
           unit_id: l.unit_id,
           type: "receivable",
           status: "paid",
-          description: `Locação · ${l.tenant_nome || "Locatário"} · ${horasEntre(l.inicio.slice(0, 16).replace(" ", "T"), l.fim.slice(0, 16).replace(" ", "T"))}h reservadas, ${data.horasReais}h usadas`,
+          description: `Locação · ${l.tenant_nome || "Locatário"} · ${detalhe}`,
           amount: total,
           due_date: hoje,
           paid_date: hoje,
@@ -502,6 +560,7 @@ export const concluirLocacao = createServerFn({ method: "POST" })
       .from("locacoes")
       .update({
         status: "completed",
+        cobranca: data.cobranca,
         horas_reais: data.horasReais,
         valor_hora: data.valorHora,
         total,

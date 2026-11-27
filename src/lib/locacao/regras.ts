@@ -126,3 +126,27 @@ export function montarRegistro(conselho: string, numero: string): string | null 
   if (!num || !sigla) return null;
   return `${sigla} ${num}`.slice(0, 60);
 }
+
+export type TurnoId = "manha" | "tarde" | "noite";
+
+/** Os turnos da locação. Horários fixos; quem muda o preço é a clínica. */
+export const TURNOS: { id: TurnoId; rotulo: string; inicio: string; fim: string }[] = [
+  { id: "manha", rotulo: "Manhã", inicio: "08:00", fim: "12:00" },
+  { id: "tarde", rotulo: "Tarde", inicio: "13:00", fim: "18:00" },
+  { id: "noite", rotulo: "Noite", inicio: "18:00", fim: "21:00" },
+];
+
+export const ehTurno = (v: unknown): v is TurnoId => TURNOS.some((t) => t.id === v);
+
+/** O intervalo do turno num dia ("AAAA-MM-DD"). */
+export function janelaDoTurno(turno: TurnoId, dia: string): { inicio: string; fim: string } | null {
+  const t = TURNOS.find((x) => x.id === turno);
+  if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) return null;
+  return { inicio: `${dia}T${t.inicio}`, fim: `${dia}T${t.fim}` };
+}
+
+export const rotuloDoTurno = (turno: string | null | undefined) =>
+  TURNOS.find((t) => t.id === turno)?.rotulo ?? "";
+
+/** As quantidades de horas que o locatário pode pedir. */
+export const OPCOES_DE_HORAS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8] as const;

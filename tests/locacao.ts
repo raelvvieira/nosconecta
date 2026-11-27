@@ -7,6 +7,9 @@ import {
   totalDaLocacao,
   mensagemDeConfirmacao,
   montarRegistro,
+  janelaDoTurno,
+  ehTurno,
+  rotuloDoTurno,
 } from "../src/lib/locacao/regras.ts";
 
 let ok = 0;
@@ -80,6 +83,13 @@ c("registro CRO", montarRegistro("CRO", " SC 12345 "), "CRO SC 12345");
 c("registro outro em minúscula", montarRegistro("crefito", "12345-F"), "CREFITO 12345-F");
 c("sem número não há registro", montarRegistro("CRO", "  "), null);
 c("sem conselho não há registro", montarRegistro("", "123"), null);
+
+c("turno manhã", janelaDoTurno("manha", "2026-12-02"), { inicio: "2026-12-02T08:00", fim: "2026-12-02T12:00" });
+c("turno noite", janelaDoTurno("noite", "2026-12-02")?.fim, "2026-12-02T21:00");
+c("turno inexistente", ehTurno("madrugada"), false);
+c("dia inválido", janelaDoTurno("tarde", "amanhã"), null);
+c("rótulo do turno", rotuloDoTurno("tarde"), "Tarde");
+c("turno cabe no pedido", recusaDoPedido("2026-12-02T13:00", "2026-12-02T18:00", "2026-12-01T08:00"), null);
 
 if (falhas.length) {
   console.error(falhas.join("\n"));

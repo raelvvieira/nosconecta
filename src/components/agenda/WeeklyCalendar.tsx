@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { FiltrosDaAgenda } from "./FiltrosDaAgenda";
 import { useAvisosPorAgendamento } from "@/lib/notifications/use-avisos";
 import { ROTULO_DO_AVISO, TOM_DO_AVISO } from "@/lib/notifications/tipo-do-aviso";
-import type { Appointment, BlockedTime, ViewMode, AgendaFilters } from "./types";
+import type { Appointment, BlockedTime, LocacaoNaAgenda, ViewMode, AgendaFilters } from "./types";
 import {
   HOURS,
   HOUR_HEIGHT,
@@ -65,6 +65,8 @@ const VIEWS: { id: ViewMode; label: string }[] = [
 interface Props {
   appointments: Appointment[];
   blockedTimes: BlockedTime[];
+  /** Reservas dos locatários: pendentes (tracejado) até a clínica confirmar. */
+  locacoes?: LocacaoNaAgenda[];
   filters: AgendaFilters;
   selectedDate: Date;
   onDateChange: (d: Date) => void;
@@ -157,6 +159,7 @@ function MonthView({
 export function WeeklyCalendar({
   appointments,
   blockedTimes,
+  locacoes = [],
   filters,
   selectedDate,
   onDateChange,
@@ -367,6 +370,9 @@ export function WeeklyCalendar({
                   const isToday = ds === todayStr;
                   const dayAppts = filtered.filter((a) => a.date === ds);
                   const dayBlocked = filteredBlocked.filter((b) => b.date === ds);
+                  const dayLocacoes = locacoes.filter(
+                    (l) => l.date === ds && (!filters.roomId || l.roomId === filters.roomId),
+                  );
                   // Quem divide largura com quem. Só entre consultas: o
                   // compromisso bloqueado é fundo hachurado e fica atrás, e
                   // espremê-lo junto faria a grade parecer mais cheia do que é.
@@ -441,6 +447,46 @@ export function WeeklyCalendar({
                           <div style={{ flex: 1, height: 2, background: "var(--pink)" }} />
                         </div>
                       )}
+
+                      {/* Locações dos locatários: pendente = tracejado, confirmada = cheio. */}
+                      {dayLocacoes.map((l) => (
+                        <a
+                          key={l.id}
+                          href="/locacoes"
+                          title={`Locação · ${l.locatario}${l.status === "pending" ? " (aguardando confirmação)" : ""}`}
+                          className="text-left hover:brightness-95"
+                          style={{
+                            position: "absolute",
+                            top: apptTop(l.startTime),
+                            left: 4,
+                            right: 4,
+                            height: Math.max(apptHeight(l.startTime, l.endTime), 28),
+                            overflow: "hidden",
+                            background:
+                              l.status === "pending"
+                                ? "color-mix(in oklab, var(--violet) 7%, transparent)"
+                                : "var(--violet-soft)",
+                            border: `1.5px ${l.status === "pending" ? "dashed" : "solid"} var(--violet)`,
+                            borderRadius: "var(--radius-chip)",
+                            padding: "4px 8px",
+                            display: "flex",
+                            flexDirection: "column",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <span
+                            className="text-3xs font-semibold truncate"
+                            style={{ color: "var(--violet)" }}
+                          >
+                            Locação · {l.locatario || "Locatário"}
+                          </span>
+                          {l.status === "pending" && (
+                            <span className="text-3xs truncate" style={{ color: "var(--violet)" }}>
+                              Aguardando confirmação
+                            </span>
+                          )}
+                        </a>
+                      ))}
 
                       {/* Blocked times */}
                       {dayBlocked.map((b) => (

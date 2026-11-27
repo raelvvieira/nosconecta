@@ -25,6 +25,7 @@ import type {
   AppointmentStatus,
   AppointmentType,
   BlockedTime,
+  LocacaoNaAgenda,
   WaitingListItem,
 } from "@/components/agenda/types";
 
@@ -34,6 +35,8 @@ export interface AgendaOverview {
   remarcacoesNoMes: number;
   appointments: Appointment[];
   blockedTimes: BlockedTime[];
+  /** Reservas de sala dos locatários (pendentes e confirmadas). */
+  locacoes: LocacaoNaAgenda[];
   waitingList: WaitingListItem[];
 }
 
@@ -142,6 +145,19 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
     // nenhuma vê todas — `null` não filtra.
     const unitFilter = context.isAdmin ? data.unitId : context.unitId;
     const comUnidade = (q: any) => (unitFilter ? q.eq("unit_id", unitFilter) : q);
+
+    // As reservas dos locatários, para a grade mostrar o horário ocupado —
+    // pendente até a clínica confirmar. Sem a tabela (migration não aplicada) a
+    // agenda segue sem elas.
+    const locRes: any = await comUnidade(
+      (supabase as any)
+        .from("locacoes")
+        .select("id, room_id, inicio, fim, status, tenant_nome")
+        .eq("owner_id", context.ownerId)
+        .in("status", ["pending", "approved"])
+        .order("inicio", { ascending: true })
+        .limit(500),
+    );
 
     const [apptRes, blockRes, waitRes, notifRes, procRes] = await Promise.all([
       comUnidade(
@@ -254,6 +270,15 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
         mapAppointment(row, notifByAppt.get(row.id) ?? [], procedimentosDaLinha(row, procByAppt)),
       ),
       blockedTimes: (blockRes.data ?? []).map(mapBlockedTime),
+      locacoes: ((locRes?.data ?? []) as any[]).map((l) => ({
+        id: String(l.id),
+        roomId: String(l.room_id),
+        date: String(l.inicio).slice(0, 10),
+        startTime: String(l.inicio).slice(11, 16),
+        endTime: String(l.fim).slice(11, 16),
+        locatario: String(l.tenant_nome ?? ""),
+        status: l.status === "approved" ? ("approved" as const) : ("pending" as const),
+      })),
       waitingList: (waitRes.data ?? []).map(mapWaitingListItem),
     };
   });
