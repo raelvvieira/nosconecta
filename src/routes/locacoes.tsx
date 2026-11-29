@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { Sidebar } from "@/components/finance/Sidebar";
-import { Segmentado } from "@/components/locacao/Segmentado";
+import { Segmentado } from "@/components/ui/segmentado";
 import { PageHeading } from "@/components/layout/PageHeading";
 import { ResponsiveRouteState } from "@/components/layout/ResponsiveRouteState";
 import { Button } from "@/components/ui/button";

@@ -61,7 +61,7 @@ const PASSOS: Record<
   whatsapp: {
     titulo: "Conectar o WhatsApp",
     porque: "Lendo o QR code com o celular do consultório. As conversas passam a chegar aqui.",
-    to: "/atendimentos",
+    to: "/atendimentos/conexao",
   },
   assistente: {
     titulo: "Ligar a assistente",

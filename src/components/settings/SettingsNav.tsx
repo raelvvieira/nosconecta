@@ -186,7 +186,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       },
       {
         kind: "link",
-        to: "/atendimentos",
+        to: "/atendimentos/conexao",
         label: "WhatsApp",
         description: "Conectar e gerenciar conversas",
         icon: MessageCircle,

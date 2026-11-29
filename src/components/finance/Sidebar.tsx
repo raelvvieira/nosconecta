@@ -101,6 +101,7 @@ export function Sidebar() {
   const inPatients = useMemo(() => isPatientsPath(pathname), [pathname]);
   const inSettings = useMemo(() => isSettingsPath(pathname), [pathname]);
   const inAtendimentos = useMemo(() => isAtendimentosPath(pathname), [pathname]);
+  const inInteligencia = pathname === "/inteligencia" || pathname.startsWith("/inteligencia/");
 
   // Qual seção o menu mostra é DERIVADO da rota, não guardado em estado e
   // sincronizado por efeito. O efeito rodava depois da pintura, então trocar de
@@ -111,7 +112,13 @@ export function Sidebar() {
   // submenu de UM item: entrar nela trocava a lista de módulos por "‹ Módulos"
   // + "AGENDA" + um link para a própria Agenda. Era isso que empurrava o rótulo
   // uma linha para baixo, sem entregar navegação nenhuma em troca.
-  const secaoDaRota = inFinance ? "financeiro" : inAtendimentos ? "atendimentos" : null;
+  const secaoDaRota = inFinance
+    ? "financeiro"
+    : inAtendimentos
+      ? "atendimentos"
+      : inInteligencia
+        ? "inteligencia"
+        : null;
 
   // O "‹ Módulos" é um desvio momentâneo: vale enquanto a pessoa não sai da
   // seção. Guardar a rota em que o desvio foi pedido (e não um booleano) é o
@@ -133,6 +140,7 @@ export function Sidebar() {
     if (destino.to === "/configuracoes") return inSettings;
     if (destino.to === "/atendimentos") return inAtendimentos;
     if (destino.to === "/financeiro") return inFinance;
+    if (destino.to === "/inteligencia") return inInteligencia;
     return pathname === destino.to;
   };
   const itemAtivo = (destino: ItemDoMenu) =>

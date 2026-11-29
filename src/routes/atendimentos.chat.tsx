@@ -135,7 +135,7 @@ function ChatPage() {
   const fetchConexaoPropria = useServerFn(getConexaoPropria);
 
   // A conexão que atende. Isto já olhou as DUAS — a do CRM e a própria —, e
-  // olhar só a do CRM fazia a tela dizer "Conecte pelo Dashboard" no dia em que
+  // olhar só a do CRM fazia a tela dizer "Conecte em Conexão" no dia em que
   // o WhatsApp estava conectado. Pior que o aviso errado: desligava o refetch
   // da lista, e a conversa nova só aparecia recarregando a página.
   const propriaQuery = useQuery({
@@ -657,7 +657,7 @@ function ChatPage() {
           {!connected && (
             <p className="mt-3 text-xs text-muted-foreground">
               <Link
-                to="/atendimentos"
+                to="/atendimentos/conexao"
                 className="underline underline-offset-2 hover:text-foreground"
               >
                 Conecte pelo Dashboard

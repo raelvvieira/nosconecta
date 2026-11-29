@@ -78,6 +78,43 @@ conferir("dentista não abre /minhas-locacoes", podeAbrir("dentist", "/minhas-lo
 conferir("dentista abre /locacoes (é da agenda)", podeAbrir("dentist", "/locacoes"), true);
 conferir("financeiro não abre /locacoes", podeAbrir("finance", "/locacoes"), false);
 
+// ── A Inteligência: cada painel é da área do assunto dele ───────────────
+conferir("admin abre a visão geral", podeAbrir("admin", "/inteligencia/visao-geral"), true);
+conferir(
+  "recepção não abre a visão geral",
+  podeAbrir("reception", "/inteligencia/visao-geral"),
+  false,
+);
+conferir("recepção abre o comercial", podeAbrir("reception", "/inteligencia/comercial"), true);
+conferir("recepção abre a operação", podeAbrir("reception", "/inteligencia/operacao"), true);
+conferir(
+  "recepção não abre o financeiro",
+  podeAbrir("reception", "/inteligencia/financeiro"),
+  false,
+);
+conferir("dentista abre a operação", podeAbrir("dentist", "/inteligencia/operacao"), true);
+conferir("dentista não abre o comercial", podeAbrir("dentist", "/inteligencia/comercial"), false);
+conferir("dentista não abre o financeiro", podeAbrir("dentist", "/inteligencia/financeiro"), false);
+conferir(
+  "financeiro abre o painel financeiro",
+  podeAbrir("finance", "/inteligencia/financeiro"),
+  true,
+);
+conferir("financeiro não abre a operação", podeAbrir("finance", "/inteligencia/operacao"), false);
+conferir("toda a equipe abre a entrada", podeAbrir("finance", "/inteligencia"), true);
+conferir("locatário não abre a Inteligência", podeAbrir("tenant", "/inteligencia"), false);
+conferir("locatário não abre a operação", podeAbrir("tenant", "/inteligencia/operacao"), false);
+conferir(
+  "acesso extra abre o painel",
+  podeAbrir("dentist", "/inteligencia/financeiro", null, ["financeiro"]),
+  true,
+);
+conferir(
+  "conexão do WhatsApp é de atendimentos",
+  podeAbrir("dentist", "/atendimentos/conexao"),
+  false,
+);
+
 // ── O que o nível fecha ─────────────────────────────────────────────────
 
 conferir("recepção não vê o financeiro", podeVerArea("reception", "financeiro"), false);

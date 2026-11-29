@@ -12,13 +12,12 @@ import {
   DoorOpen,
   Gift,
   Home,
-  LayoutDashboard,
-  LayoutGrid,
   Lock,
   Package,
   Megaphone,
   MessageCircle,
   Percent,
+  Plug,
   Settings,
   Sigma,
   Sparkles,
@@ -42,7 +41,12 @@ import {
  *  é o que permite um componente de item só, tipado, para as três superfícies. */
 export type RotaDoMenu =
   | "/inicio"
-  | "/gestao"
+  | "/inteligencia"
+  | "/inteligencia/visao-geral"
+  | "/inteligencia/operacao"
+  | "/inteligencia/comercial"
+  | "/inteligencia/financeiro"
+  | "/atendimentos/conexao"
   | "/agenda"
   | "/locacoes"
   | "/pacientes"
@@ -86,7 +90,7 @@ export type ItemDoMenu = Destino | DestinoFuturo;
 
 export const MODULOS: Destino[] = [
   { label: "Início", icon: Home, to: "/inicio" },
-  { label: "Gestão", icon: Gauge, to: "/gestao" },
+  { label: "Inteligência", icon: Gauge, to: "/inteligencia" },
   { label: "Agenda", icon: CalendarDays, to: "/agenda" },
   { label: "Locações", icon: DoorOpen, to: "/locacoes" },
   { label: "Pacientes", icon: Users, to: "/pacientes" },
@@ -99,7 +103,6 @@ export const MODULOS: Destino[] = [
 ];
 
 export const ITENS_FINANCEIRO: ItemDoMenu[] = [
-  { label: "Visão Geral", icon: LayoutGrid, to: "/financeiro" },
   { label: "Recebimentos", icon: ArrowDownCircle, to: "/recebimentos" },
   { label: "Pagamentos", icon: ArrowUpCircle, to: "/pagamentos" },
   { label: "Planejamento", icon: TrendingUp, to: "/planejamento" },
@@ -119,11 +122,20 @@ export const ITENS_FINANCEIRO: ItemDoMenu[] = [
  *  só move o destaque. */
 
 export const ITENS_ATENDIMENTOS: Destino[] = [
-  { label: "Dashboard", icon: LayoutDashboard, to: "/atendimentos" },
   { label: "Chat", icon: MessageCircle, to: "/atendimentos/chat" },
   { label: "Pipeline", icon: Workflow, to: "/atendimentos/pipeline" },
   { label: "Campanhas", icon: Megaphone, to: "/atendimentos/campanhas" },
   { label: "Automação", icon: Bot, to: "/atendimentos/automacoes" },
+  { label: "Conexão", icon: Plug, to: "/atendimentos/conexao" },
+];
+
+/** Os quatro painéis da Inteligência. Cada um é da área do assunto dele, então
+ *  o filtro por nível mostra só os que a pessoa alcança. */
+export const ITENS_INTELIGENCIA: Destino[] = [
+  { label: "Visão geral", icon: Gauge, to: "/inteligencia/visao-geral" },
+  { label: "Operação", icon: CalendarDays, to: "/inteligencia/operacao" },
+  { label: "Comercial", icon: MessageCircle, to: "/inteligencia/comercial" },
+  { label: "Financeiro", icon: Wallet, to: "/inteligencia/financeiro" },
 ];
 
 /** Submenu SÓ para módulo com mais de uma página.
@@ -136,6 +148,7 @@ export const ITENS_ATENDIMENTOS: Destino[] = [
 export const SUBMENUS: Record<string, { titulo: string; itens: ItemDoMenu[] }> = {
   financeiro: { titulo: "Financeiro", itens: ITENS_FINANCEIRO },
   atendimentos: { titulo: "Atendimentos", itens: ITENS_ATENDIMENTOS },
+  inteligencia: { titulo: "Inteligência", itens: ITENS_INTELIGENCIA },
 };
 
 /** Grupos da gaveta "Mais" do celular. Deriva das mesmas listas acima, então
@@ -144,9 +157,14 @@ export const GRUPOS_DO_MAIS: { label: string; itens: ItemDoMenu[] }[] = [
   {
     label: "Módulos",
     itens: MODULOS.filter(
-      (m) => m.to !== "/atendimentos" && m.to !== "/financeiro" && m.to !== "/agente-ia",
+      (m) =>
+        m.to !== "/atendimentos" &&
+        m.to !== "/financeiro" &&
+        m.to !== "/agente-ia" &&
+        m.to !== "/inteligencia",
     ),
   },
+  { label: "Inteligência", itens: ITENS_INTELIGENCIA },
   { label: "Atendimentos", itens: ITENS_ATENDIMENTOS },
   { label: "Financeiro", itens: ITENS_FINANCEIRO.filter((i) => i.placeholder !== true) },
 ];

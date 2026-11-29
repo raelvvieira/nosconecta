@@ -30,7 +30,7 @@ import {
   type TurnoId,
 } from "@/lib/locacao/regras";
 import { clinicNowStamp, clinicTodayStr } from "@/lib/date";
-import { Segmentado } from "@/components/locacao/Segmentado";
+import { Segmentado } from "@/components/ui/segmentado";
 import { cn } from "@/lib/utils";
 
 // A única página do locatário. Ele escolhe o dia, se quer locar por hora ou por

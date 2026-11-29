@@ -99,7 +99,7 @@ export function PainelProntidao({ mandaWhatsapp }: { mandaWhatsapp: boolean }) {
           }
           acao={
             !instancia.isLoading && !conectado ? (
-              <Link to="/atendimentos" className={LINK}>
+              <Link to="/atendimentos/conexao" className={LINK}>
                 Conectar
               </Link>
             ) : null

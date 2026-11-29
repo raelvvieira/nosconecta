@@ -35,6 +35,7 @@ import { Route as AtendimentosIndexRouteImport } from './routes/atendimentos.ind
 import { Route as AtendimentosAutomacoesRouteImport } from './routes/atendimentos.automacoes'
 import { Route as AtendimentosCampanhasRouteImport } from './routes/atendimentos.campanhas'
 import { Route as AtendimentosChatRouteImport } from './routes/atendimentos.chat'
+import { Route as AtendimentosConexaoRouteImport } from './routes/atendimentos.conexao'
 import { Route as AtendimentosPipelineRouteImport } from './routes/atendimentos.pipeline'
 import { Route as ConfiguracoesIndexRouteImport } from './routes/configuracoes.index'
 import { Route as ConfiguracoesAparenciaRouteImport } from './routes/configuracoes.aparencia'
@@ -53,6 +54,11 @@ import { Route as ConfiguracoesPlanoRouteImport } from './routes/configuracoes.p
 import { Route as ConfiguracoesTagsRouteImport } from './routes/configuracoes.tags'
 import { Route as ConviteConsultorioTokenRouteImport } from './routes/convite-consultorio.$token'
 import { Route as ConviteTokenRouteImport } from './routes/convite.$token'
+import { Route as InteligenciaIndexRouteImport } from './routes/inteligencia.index'
+import { Route as InteligenciaComercialRouteImport } from './routes/inteligencia.comercial'
+import { Route as InteligenciaFinanceiroRouteImport } from './routes/inteligencia.financeiro'
+import { Route as InteligenciaOperacaoRouteImport } from './routes/inteligencia.operacao'
+import { Route as InteligenciaVisaoGeralRouteImport } from './routes/inteligencia.visao-geral'
 import { Route as PacientesIndexRouteImport } from './routes/pacientes.index'
 import { Route as PacientesPatientIdRouteImport } from './routes/pacientes.$patientId'
 import { Route as AgenteIaModulosPacienteModeloRouteImport } from './routes/agente-ia.modulos.paciente-modelo'
@@ -191,6 +197,11 @@ const AtendimentosChatRoute = AtendimentosChatRouteImport.update({
   path: '/chat',
   getParentRoute: () => AtendimentosRoute,
 } as any)
+const AtendimentosConexaoRoute = AtendimentosConexaoRouteImport.update({
+  id: '/conexao',
+  path: '/conexao',
+  getParentRoute: () => AtendimentosRoute,
+} as any)
 const AtendimentosPipelineRoute = AtendimentosPipelineRouteImport.update({
   id: '/pipeline',
   path: '/pipeline',
@@ -287,6 +298,31 @@ const ConviteTokenRoute = ConviteTokenRouteImport.update({
   path: '/convite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InteligenciaIndexRoute = InteligenciaIndexRouteImport.update({
+  id: '/inteligencia/',
+  path: '/inteligencia/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InteligenciaComercialRoute = InteligenciaComercialRouteImport.update({
+  id: '/inteligencia/comercial',
+  path: '/inteligencia/comercial',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InteligenciaFinanceiroRoute = InteligenciaFinanceiroRouteImport.update({
+  id: '/inteligencia/financeiro',
+  path: '/inteligencia/financeiro',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InteligenciaOperacaoRoute = InteligenciaOperacaoRouteImport.update({
+  id: '/inteligencia/operacao',
+  path: '/inteligencia/operacao',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InteligenciaVisaoGeralRoute = InteligenciaVisaoGeralRouteImport.update({
+  id: '/inteligencia/visao-geral',
+  path: '/inteligencia/visao-geral',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PacientesIndexRoute = PacientesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -352,6 +388,7 @@ export interface FileRoutesByFullPath {
   '/atendimentos/automacoes': typeof AtendimentosAutomacoesRouteWithChildren
   '/atendimentos/campanhas': typeof AtendimentosCampanhasRoute
   '/atendimentos/chat': typeof AtendimentosChatRoute
+  '/atendimentos/conexao': typeof AtendimentosConexaoRoute
   '/atendimentos/pipeline': typeof AtendimentosPipelineRoute
   '/configuracoes/aparencia': typeof ConfiguracoesAparenciaRoute
   '/configuracoes/campanhas': typeof ConfiguracoesCampanhasRoute
@@ -369,10 +406,15 @@ export interface FileRoutesByFullPath {
   '/configuracoes/tags': typeof ConfiguracoesTagsRoute
   '/convite-consultorio/$token': typeof ConviteConsultorioTokenRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/inteligencia/comercial': typeof InteligenciaComercialRoute
+  '/inteligencia/financeiro': typeof InteligenciaFinanceiroRoute
+  '/inteligencia/operacao': typeof InteligenciaOperacaoRoute
+  '/inteligencia/visao-geral': typeof InteligenciaVisaoGeralRoute
   '/pacientes/$patientId': typeof PacientesPatientIdRoute
   '/agente-ia/': typeof AgenteIaIndexRoute
   '/atendimentos/': typeof AtendimentosIndexRoute
   '/configuracoes/': typeof ConfiguracoesIndexRoute
+  '/inteligencia/': typeof InteligenciaIndexRoute
   '/pacientes/': typeof PacientesIndexRoute
   '/agente-ia/modulos/paciente-modelo': typeof AgenteIaModulosPacienteModeloRoute
   '/agente-ia/ofertas/$id': typeof AgenteIaOfertasIdRoute
@@ -400,6 +442,7 @@ export interface FileRoutesByTo {
   '/recebimentos': typeof RecebimentosRoute
   '/atendimentos/campanhas': typeof AtendimentosCampanhasRoute
   '/atendimentos/chat': typeof AtendimentosChatRoute
+  '/atendimentos/conexao': typeof AtendimentosConexaoRoute
   '/atendimentos/pipeline': typeof AtendimentosPipelineRoute
   '/configuracoes/aparencia': typeof ConfiguracoesAparenciaRoute
   '/configuracoes/campanhas': typeof ConfiguracoesCampanhasRoute
@@ -417,10 +460,15 @@ export interface FileRoutesByTo {
   '/configuracoes/tags': typeof ConfiguracoesTagsRoute
   '/convite-consultorio/$token': typeof ConviteConsultorioTokenRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/inteligencia/comercial': typeof InteligenciaComercialRoute
+  '/inteligencia/financeiro': typeof InteligenciaFinanceiroRoute
+  '/inteligencia/operacao': typeof InteligenciaOperacaoRoute
+  '/inteligencia/visao-geral': typeof InteligenciaVisaoGeralRoute
   '/pacientes/$patientId': typeof PacientesPatientIdRoute
   '/agente-ia': typeof AgenteIaIndexRoute
   '/atendimentos': typeof AtendimentosIndexRoute
   '/configuracoes': typeof ConfiguracoesIndexRoute
+  '/inteligencia': typeof InteligenciaIndexRoute
   '/pacientes': typeof PacientesIndexRoute
   '/agente-ia/modulos/paciente-modelo': typeof AgenteIaModulosPacienteModeloRoute
   '/agente-ia/ofertas/$id': typeof AgenteIaOfertasIdRoute
@@ -454,6 +502,7 @@ export interface FileRoutesById {
   '/atendimentos/automacoes': typeof AtendimentosAutomacoesRouteWithChildren
   '/atendimentos/campanhas': typeof AtendimentosCampanhasRoute
   '/atendimentos/chat': typeof AtendimentosChatRoute
+  '/atendimentos/conexao': typeof AtendimentosConexaoRoute
   '/atendimentos/pipeline': typeof AtendimentosPipelineRoute
   '/configuracoes/aparencia': typeof ConfiguracoesAparenciaRoute
   '/configuracoes/campanhas': typeof ConfiguracoesCampanhasRoute
@@ -471,10 +520,15 @@ export interface FileRoutesById {
   '/configuracoes/tags': typeof ConfiguracoesTagsRoute
   '/convite-consultorio/$token': typeof ConviteConsultorioTokenRoute
   '/convite/$token': typeof ConviteTokenRoute
+  '/inteligencia/comercial': typeof InteligenciaComercialRoute
+  '/inteligencia/financeiro': typeof InteligenciaFinanceiroRoute
+  '/inteligencia/operacao': typeof InteligenciaOperacaoRoute
+  '/inteligencia/visao-geral': typeof InteligenciaVisaoGeralRoute
   '/pacientes/$patientId': typeof PacientesPatientIdRoute
   '/agente-ia/': typeof AgenteIaIndexRoute
   '/atendimentos/': typeof AtendimentosIndexRoute
   '/configuracoes/': typeof ConfiguracoesIndexRoute
+  '/inteligencia/': typeof InteligenciaIndexRoute
   '/pacientes/': typeof PacientesIndexRoute
   '/agente-ia/modulos/paciente-modelo': typeof AgenteIaModulosPacienteModeloRoute
   '/agente-ia/ofertas/$id': typeof AgenteIaOfertasIdRoute
@@ -509,6 +563,7 @@ export interface FileRouteTypes {
     | '/atendimentos/automacoes'
     | '/atendimentos/campanhas'
     | '/atendimentos/chat'
+    | '/atendimentos/conexao'
     | '/atendimentos/pipeline'
     | '/configuracoes/aparencia'
     | '/configuracoes/campanhas'
@@ -526,10 +581,15 @@ export interface FileRouteTypes {
     | '/configuracoes/tags'
     | '/convite-consultorio/$token'
     | '/convite/$token'
+    | '/inteligencia/comercial'
+    | '/inteligencia/financeiro'
+    | '/inteligencia/operacao'
+    | '/inteligencia/visao-geral'
     | '/pacientes/$patientId'
     | '/agente-ia/'
     | '/atendimentos/'
     | '/configuracoes/'
+    | '/inteligencia/'
     | '/pacientes/'
     | '/agente-ia/modulos/paciente-modelo'
     | '/agente-ia/ofertas/$id'
@@ -557,6 +617,7 @@ export interface FileRouteTypes {
     | '/recebimentos'
     | '/atendimentos/campanhas'
     | '/atendimentos/chat'
+    | '/atendimentos/conexao'
     | '/atendimentos/pipeline'
     | '/configuracoes/aparencia'
     | '/configuracoes/campanhas'
@@ -574,10 +635,15 @@ export interface FileRouteTypes {
     | '/configuracoes/tags'
     | '/convite-consultorio/$token'
     | '/convite/$token'
+    | '/inteligencia/comercial'
+    | '/inteligencia/financeiro'
+    | '/inteligencia/operacao'
+    | '/inteligencia/visao-geral'
     | '/pacientes/$patientId'
     | '/agente-ia'
     | '/atendimentos'
     | '/configuracoes'
+    | '/inteligencia'
     | '/pacientes'
     | '/agente-ia/modulos/paciente-modelo'
     | '/agente-ia/ofertas/$id'
@@ -610,6 +676,7 @@ export interface FileRouteTypes {
     | '/atendimentos/automacoes'
     | '/atendimentos/campanhas'
     | '/atendimentos/chat'
+    | '/atendimentos/conexao'
     | '/atendimentos/pipeline'
     | '/configuracoes/aparencia'
     | '/configuracoes/campanhas'
@@ -627,10 +694,15 @@ export interface FileRouteTypes {
     | '/configuracoes/tags'
     | '/convite-consultorio/$token'
     | '/convite/$token'
+    | '/inteligencia/comercial'
+    | '/inteligencia/financeiro'
+    | '/inteligencia/operacao'
+    | '/inteligencia/visao-geral'
     | '/pacientes/$patientId'
     | '/agente-ia/'
     | '/atendimentos/'
     | '/configuracoes/'
+    | '/inteligencia/'
     | '/pacientes/'
     | '/agente-ia/modulos/paciente-modelo'
     | '/agente-ia/ofertas/$id'
@@ -663,6 +735,11 @@ export interface RootRouteChildren {
   RecebimentosRoute: typeof RecebimentosRoute
   ConviteConsultorioTokenRoute: typeof ConviteConsultorioTokenRoute
   ConviteTokenRoute: typeof ConviteTokenRoute
+  InteligenciaComercialRoute: typeof InteligenciaComercialRoute
+  InteligenciaFinanceiroRoute: typeof InteligenciaFinanceiroRoute
+  InteligenciaOperacaoRoute: typeof InteligenciaOperacaoRoute
+  InteligenciaVisaoGeralRoute: typeof InteligenciaVisaoGeralRoute
+  InteligenciaIndexRoute: typeof InteligenciaIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -849,6 +926,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AtendimentosChatRouteImport
       parentRoute: typeof AtendimentosRoute
     }
+    '/atendimentos/conexao': {
+      id: '/atendimentos/conexao'
+      path: '/conexao'
+      fullPath: '/atendimentos/conexao'
+      preLoaderRoute: typeof AtendimentosConexaoRouteImport
+      parentRoute: typeof AtendimentosRoute
+    }
     '/atendimentos/pipeline': {
       id: '/atendimentos/pipeline'
       path: '/pipeline'
@@ -975,6 +1059,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/inteligencia/': {
+      id: '/inteligencia/'
+      path: '/inteligencia'
+      fullPath: '/inteligencia/'
+      preLoaderRoute: typeof InteligenciaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inteligencia/comercial': {
+      id: '/inteligencia/comercial'
+      path: '/inteligencia/comercial'
+      fullPath: '/inteligencia/comercial'
+      preLoaderRoute: typeof InteligenciaComercialRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inteligencia/financeiro': {
+      id: '/inteligencia/financeiro'
+      path: '/inteligencia/financeiro'
+      fullPath: '/inteligencia/financeiro'
+      preLoaderRoute: typeof InteligenciaFinanceiroRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inteligencia/operacao': {
+      id: '/inteligencia/operacao'
+      path: '/inteligencia/operacao'
+      fullPath: '/inteligencia/operacao'
+      preLoaderRoute: typeof InteligenciaOperacaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inteligencia/visao-geral': {
+      id: '/inteligencia/visao-geral'
+      path: '/inteligencia/visao-geral'
+      fullPath: '/inteligencia/visao-geral'
+      preLoaderRoute: typeof InteligenciaVisaoGeralRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pacientes/': {
       id: '/pacientes/'
       path: '/'
@@ -1067,6 +1186,7 @@ interface AtendimentosRouteChildren {
   AtendimentosAutomacoesRoute: typeof AtendimentosAutomacoesRouteWithChildren
   AtendimentosCampanhasRoute: typeof AtendimentosCampanhasRoute
   AtendimentosChatRoute: typeof AtendimentosChatRoute
+  AtendimentosConexaoRoute: typeof AtendimentosConexaoRoute
   AtendimentosPipelineRoute: typeof AtendimentosPipelineRoute
   AtendimentosIndexRoute: typeof AtendimentosIndexRoute
 }
@@ -1075,6 +1195,7 @@ const AtendimentosRouteChildren: AtendimentosRouteChildren = {
   AtendimentosAutomacoesRoute: AtendimentosAutomacoesRouteWithChildren,
   AtendimentosCampanhasRoute: AtendimentosCampanhasRoute,
   AtendimentosChatRoute: AtendimentosChatRoute,
+  AtendimentosConexaoRoute: AtendimentosConexaoRoute,
   AtendimentosPipelineRoute: AtendimentosPipelineRoute,
   AtendimentosIndexRoute: AtendimentosIndexRoute,
 }
@@ -1161,6 +1282,11 @@ const rootRouteChildren: RootRouteChildren = {
   RecebimentosRoute: RecebimentosRoute,
   ConviteConsultorioTokenRoute: ConviteConsultorioTokenRoute,
   ConviteTokenRoute: ConviteTokenRoute,
+  InteligenciaComercialRoute: InteligenciaComercialRoute,
+  InteligenciaFinanceiroRoute: InteligenciaFinanceiroRoute,
+  InteligenciaOperacaoRoute: InteligenciaOperacaoRoute,
+  InteligenciaVisaoGeralRoute: InteligenciaVisaoGeralRoute,
+  InteligenciaIndexRoute: InteligenciaIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -218,6 +218,14 @@ export interface RecursosDoConsultorio {
 export function areaDaRota(pathname: string): AreaDoApp | null {
   const p = String(pathname ?? "").split("?")[0];
   if (p === "/" || p === "/inicio") return "inicio";
+  // A Inteligência: cada painel é da área do assunto dele. A entrada
+  // (`/inteligencia`) é de toda a equipe e leva ao painel que o nível alcança —
+  // o locatário, que não tem "inicio", fica de fora.
+  if (p === "/inteligencia") return "inicio";
+  if (p === "/inteligencia/visao-geral") return "gestao";
+  if (p === "/inteligencia/operacao") return "agenda";
+  if (p === "/inteligencia/comercial") return "atendimentos";
+  if (p === "/inteligencia/financeiro") return "financeiro";
   if (p === "/gestao" || p.startsWith("/gestao/")) return "gestao";
   if (p === "/agenda" || p.startsWith("/agenda/")) return "agenda";
   if (p === "/pacientes" || p.startsWith("/pacientes/")) return "pacientes";
