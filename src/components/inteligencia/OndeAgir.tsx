@@ -19,11 +19,9 @@ export function OndeAgir() {
   const acoes = q.data ?? [];
   if (acoes.length === 0) return null;
   return (
-    <section aria-label="Onde agir" className="mb-6">
-      <h2 className="text-2xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        Onde agir
-      </h2>
-      <div className="mt-2 grid gap-2 md:grid-cols-3">
+    <section aria-label="Onde agir" className="space-y-3">
+      <h2 className="text-[15px] font-semibold tracking-[-0.01em]">Onde agir</h2>
+      <div className="grid gap-3 md:grid-cols-3">
         {acoes.map((a) => (
           <Link
             key={a.texto}

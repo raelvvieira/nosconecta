@@ -60,7 +60,6 @@ function OperacaoPage() {
     <div className="app-bg flex h-dvh overflow-hidden">
       <Sidebar />
       <main className="custom-scroll sem-arrasto-lateral min-w-0 flex-1 overflow-y-auto px-4 py-6 pb-nav md:px-6 md:py-8 lg:px-10 lg:pb-12">
-        <AbasDaInteligencia />
         <PageHeading
           title="Operação"
           subtitle={
@@ -108,6 +107,8 @@ function OperacaoPage() {
           }
         />
 
+        <AbasDaInteligencia className="mb-0 mt-4" />
+
         {q.isError && d && (
           <p role="alert" className="mt-4 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger">
             Não foi possível atualizar. Os números abaixo são da última leitura.
@@ -126,7 +127,6 @@ function OperacaoPage() {
               q.isPlaceholderData && "opacity-60",
             )}
           >
-            <OndeAgir />
             <GrupoDeKpis>
               <KpiCard
                 label="Atendimentos realizados"
@@ -189,6 +189,7 @@ function OperacaoPage() {
                 }
               />
             </GrupoDeKpis>
+            <OndeAgir />
 
             <section className="rounded-3xl bg-card p-5 shadow-1">
               <div className="flex flex-wrap items-baseline justify-between gap-2">

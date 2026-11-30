@@ -126,6 +126,8 @@ export function PainelDeGestao({
   onUnidade,
   onMeta,
   acaoDoCaixa,
+  abas,
+  aposResumo,
 }: {
   /** O último resultado válido. Fica na tela enquanto o próximo carrega. */
   dados: VisaoDeGestao | null;
@@ -141,6 +143,10 @@ export function PainelDeGestao({
   onMeta?: (valor: number | null) => Promise<unknown>;
   /** O que fazer quando o saldo das contas não foi informado (um link). */
   acaoDoCaixa?: ReactNode;
+  /** As abas da Inteligência: ficam logo abaixo do título, dentro da coluna. */
+  abas?: ReactNode;
+  /** Um bloco a mais depois do Resumo (o "Onde agir"). */
+  aposResumo?: ReactNode;
 }) {
   const mes = dados?.mes ?? mesMaximo;
   // Mês em andamento: dinheiro e pacientes são PARCIAIS, e comparar meio mês com
@@ -160,11 +166,14 @@ export function PainelDeGestao({
       {/* ── Cabeçalho ─────────────────────────────────────────────── */}
       <header className="space-y-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Gestão</h1>
+          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">
+            Visão geral
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Resultado, eficiência e crescimento da clínica, em um só lugar.
           </p>
         </div>
+        {abas}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1" role="group" aria-label="Mês">
@@ -320,6 +329,8 @@ export function PainelDeGestao({
               />
             </GrupoDeKpis>
           </Secao>
+
+          {aposResumo}
 
           {/* ── Meta de faturamento (só com todas as unidades à vista) ───── */}
           {onMeta && !dados.unidadeSelecionada && (

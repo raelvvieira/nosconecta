@@ -21,7 +21,9 @@ export function AbasDaInteligencia({ className }: { className?: string }) {
     <nav
       aria-label="Painéis da Inteligência"
       className={cn(
-        "-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]",
+        // Só no celular: no computador os painéis já estão no menu lateral, e
+        // repetir a mesma escolha em dois lugares confunde.
+        "-mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:hidden",
         className,
       )}
     >

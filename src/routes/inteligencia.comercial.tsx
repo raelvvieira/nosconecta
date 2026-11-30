@@ -87,9 +87,8 @@ function DashboardPage() {
       <Sidebar />
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col overflow-x-clip lg:h-dvh lg:overflow-y-auto">
         <main className="flex flex-1 flex-col pb-nav lg:pb-8">
-          <AbasDaInteligencia className="mx-3 mb-0 mt-6 sm:mx-5 lg:mx-9" />
           <PageHeading
-            className="px-4 pb-4 pt-4 sm:px-6 lg:px-10"
+            className="px-4 pb-4 pt-6 sm:px-6 lg:px-10 lg:pt-7"
             title="Comercial"
             subtitle="Do primeiro contato ao atendimento: onde o paciente para."
             actions={
@@ -104,7 +103,7 @@ function DashboardPage() {
             }
           />
           <div className="px-4 sm:px-6 lg:px-10">
-            <OndeAgir />
+            <AbasDaInteligencia />
             {/* Sem isto, uma leitura que falha deixa o período ANTERIOR na tela sem
             aviso — parece que o filtro não funciona. */}
             {painel.isError && painel.data && (
@@ -134,6 +133,9 @@ function DashboardPage() {
                 })
               }
             />
+            <div className="mt-6">
+              <OndeAgir />
+            </div>
             <JornadaComercial
               dados={jornada.data ?? null}
               atualizando={jornada.isFetching && jornada.isPlaceholderData}

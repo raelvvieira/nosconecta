@@ -67,9 +67,9 @@ function GestaoPage() {
     <div className="app-bg flex h-dvh overflow-hidden">
       <Sidebar />
       <main className="custom-scroll sem-arrasto-lateral min-w-0 flex-1 overflow-y-auto px-4 py-6 pb-nav md:px-6 md:py-8 lg:px-10 lg:pb-12">
-        <AbasDaInteligencia />
-        <OndeAgir />
         <PainelDeGestao
+          abas={<AbasDaInteligencia className="mb-0" />}
+          aposResumo={<OndeAgir />}
           dados={consulta.data ?? null}
           carregando={consulta.isFetching}
           erro={consulta.error instanceof Error ? consulta.error.message : null}
