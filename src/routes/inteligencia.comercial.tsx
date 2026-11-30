@@ -87,59 +87,61 @@ function DashboardPage() {
       <Sidebar />
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col overflow-x-clip lg:h-dvh lg:overflow-y-auto">
         <main className="flex flex-1 flex-col pb-nav lg:pb-8">
-          <PageHeading
-            className="px-4 pb-4 pt-6 sm:px-6 lg:px-10 lg:pt-7"
-            title="Comercial"
-            subtitle="Do primeiro contato ao atendimento: onde o paciente para."
-            actions={
-              <FiltroDoPeriodo
-                valor={periodo}
-                onChange={(f) =>
+          <div className="mx-auto w-full max-w-[1360px]">
+            <PageHeading
+              className="px-4 pb-4 pt-6 sm:px-6 lg:px-10 lg:pt-7"
+              title="Comercial"
+              subtitle="Do primeiro contato ao atendimento: onde o paciente para."
+              actions={
+                <FiltroDoPeriodo
+                  valor={periodo}
+                  onChange={(f) =>
+                    navigate({
+                      search: (prev) => ({ ...prev, periodo: f === "hoje" ? undefined : f }),
+                    })
+                  }
+                />
+              }
+            />
+            <div className="px-4 sm:px-6 lg:px-10">
+              <AbasDaInteligencia />
+              {/* Sem isto, uma leitura que falha deixa o período ANTERIOR na tela sem
+            aviso — parece que o filtro não funciona. */}
+              {painel.isError && painel.data && (
+                <p
+                  role="alert"
+                  className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger"
+                >
+                  Não foi possível carregar este período. Os números abaixo são do período anterior.
+                  <button
+                    type="button"
+                    className="font-semibold underline"
+                    onClick={() => painel.refetch()}
+                  >
+                    Tentar de novo
+                  </button>
+                </p>
+              )}
+              <PainelDoAtendimento
+                dados={painel.data ?? null}
+                pico={pico.data ?? null}
+                funil={funil.data ?? null}
+                atualizando={painel.isFetching && painel.isPlaceholderData}
+                publico={publico}
+                onPublico={(p) =>
                   navigate({
-                    search: (prev) => ({ ...prev, periodo: f === "hoje" ? undefined : f }),
+                    search: (prev) => ({ ...prev, funil: p === PUBLICOS[0].value ? undefined : p }),
                   })
                 }
               />
-            }
-          />
-          <div className="px-4 sm:px-6 lg:px-10">
-            <AbasDaInteligencia />
-            {/* Sem isto, uma leitura que falha deixa o período ANTERIOR na tela sem
-            aviso — parece que o filtro não funciona. */}
-            {painel.isError && painel.data && (
-              <p
-                role="alert"
-                className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-danger"
-              >
-                Não foi possível carregar este período. Os números abaixo são do período anterior.
-                <button
-                  type="button"
-                  className="font-semibold underline"
-                  onClick={() => painel.refetch()}
-                >
-                  Tentar de novo
-                </button>
-              </p>
-            )}
-            <PainelDoAtendimento
-              dados={painel.data ?? null}
-              pico={pico.data ?? null}
-              funil={funil.data ?? null}
-              atualizando={painel.isFetching && painel.isPlaceholderData}
-              publico={publico}
-              onPublico={(p) =>
-                navigate({
-                  search: (prev) => ({ ...prev, funil: p === PUBLICOS[0].value ? undefined : p }),
-                })
-              }
-            />
-            <div className="mt-6">
-              <OndeAgir />
+              <div className="mt-6">
+                <OndeAgir areas={["Comercial"]} />
+              </div>
+              <JornadaComercial
+                dados={jornada.data ?? null}
+                atualizando={jornada.isFetching && jornada.isPlaceholderData}
+              />
             </div>
-            <JornadaComercial
-              dados={jornada.data ?? null}
-              atualizando={jornada.isFetching && jornada.isPlaceholderData}
-            />
           </div>
         </main>
       </div>

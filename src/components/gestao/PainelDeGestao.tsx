@@ -166,7 +166,7 @@ export function PainelDeGestao({
       {/* ── Cabeçalho ─────────────────────────────────────────────── */}
       <header className="space-y-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">
+          <h1 className="text-[26px] font-semibold leading-[1.1] tracking-tight md:text-3xl">
             Visão geral
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">

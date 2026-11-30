@@ -165,10 +165,11 @@ function FinanceiroVisaoGeral() {
       <Sidebar />
 
       <main className="flex-1 min-w-0 overflow-y-auto sem-arrasto-lateral custom-scroll px-4 md:px-6 lg:px-10 py-6 md:py-8 space-y-5 lg:space-y-6 pb-nav lg:pb-8">
-        <PageHeader acoes={<LancamentoRapido />} from={de} to={ate} onRangeChange={setRange} />
-        <AbasDaInteligencia className="mb-0" />
+        <div className="mx-auto w-full max-w-[1360px] space-y-5 lg:space-y-6">
+          <PageHeader acoes={<LancamentoRapido />} from={de} to={ate} onRangeChange={setRange} />
+          <AbasDaInteligencia className="mb-0" />
 
-        {/* ── Os quatro números do mês ─────────────────────────────────
+          {/* ── Os quatro números do mês ─────────────────────────────────
             Eram Receita · Despesas · Lucro · Inadimplência, e os três
             primeiros repetiam, com outro nome, o topo de Recebimentos e de
             Pagamentos. O painel não tinha pergunta própria.
@@ -178,130 +179,133 @@ function FinanceiroVisaoGeral() {
             quem decide precisa saber com quanto está e quanto ainda falta
             acontecer até o dia 31. Por isso cada número carrega embaixo o que
             ainda está em aberto. */}
-        <GrupoDeKpis>
-          <KpiCard
-            label="Caixa hoje"
-            value={semSaldo ? "—" : formatBRL(data.totalAvailable)}
-            icon={Wallet}
-            tone="violet"
-            highlight
-            footer={
-              semSaldo ? (
-                <Link
-                  to="/configuracoes/contas"
-                  className="text-warning font-medium underline-offset-2 hover:underline"
-                >
-                  Informe o saldo das contas
-                </Link>
-              ) : (
-                <span className="text-muted-foreground">
-                  somando {data.accounts.length} {data.accounts.length === 1 ? "conta" : "contas"}
-                </span>
-              )
-            }
-          />
-          <KpiCard
-            label="Entrou no mês"
-            value={formatBRL(kpis.revenue.current)}
-            icon={DollarSign}
-            tone="success"
-            deltaPct={kpis.revenue.deltaPct}
-            footer={
-              data.emAberto.receber > 0 ? (
-                <span className="text-muted-foreground">
-                  faltam {formatBRL(data.emAberto.receber)} a receber
-                </span>
-              ) : (
-                <span className="text-muted-foreground">vs mês anterior</span>
-              )
-            }
-          />
-          <KpiCard
-            label="Saiu no mês"
-            value={formatBRL(kpis.expenses.current)}
-            icon={TrendingDown}
-            tone="danger"
-            deltaPct={kpis.expenses.deltaPct}
-            footer={
-              data.emAberto.pagar > 0 ? (
-                <span className="text-muted-foreground">
-                  faltam {formatBRL(data.emAberto.pagar)} a pagar
-                </span>
-              ) : (
-                <span className="text-muted-foreground">vs mês anterior</span>
-              )
-            }
-          />
-          <KpiCard
-            label="Sobrou"
-            value={formatBRL(kpis.profit.current)}
-            icon={BarChart3}
-            tone={kpis.profit.current < 0 ? "danger" : "success"}
-            corNoValor
-            nota={`Margem ${kpis.margin.toFixed(0)}%`}
-            footer={
-              /* O fim do mês, e não a margem: a margem já está na nota, e o
+          <GrupoDeKpis>
+            <KpiCard
+              label="Caixa hoje"
+              value={semSaldo ? "—" : formatBRL(data.totalAvailable)}
+              icon={Wallet}
+              tone="violet"
+              highlight
+              footer={
+                semSaldo ? (
+                  <Link
+                    to="/configuracoes/contas"
+                    className="text-warning font-medium underline-offset-2 hover:underline"
+                  >
+                    Informe o saldo das contas
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">
+                    somando {data.accounts.length} {data.accounts.length === 1 ? "conta" : "contas"}
+                  </span>
+                )
+              }
+            />
+            <KpiCard
+              label="Entrou no mês"
+              value={formatBRL(kpis.revenue.current)}
+              icon={DollarSign}
+              tone="success"
+              deltaPct={kpis.revenue.deltaPct}
+              footer={
+                data.emAberto.receber > 0 ? (
+                  <span className="text-muted-foreground">
+                    faltam {formatBRL(data.emAberto.receber)} a receber
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">vs mês anterior</span>
+                )
+              }
+            />
+            <KpiCard
+              label="Saiu no mês"
+              value={formatBRL(kpis.expenses.current)}
+              icon={TrendingDown}
+              tone="danger"
+              deltaPct={kpis.expenses.deltaPct}
+              footer={
+                data.emAberto.pagar > 0 ? (
+                  <span className="text-muted-foreground">
+                    faltam {formatBRL(data.emAberto.pagar)} a pagar
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">vs mês anterior</span>
+                )
+              }
+            />
+            <KpiCard
+              label="Sobrou"
+              value={formatBRL(kpis.profit.current)}
+              icon={BarChart3}
+              tone={kpis.profit.current < 0 ? "danger" : "success"}
+              corNoValor
+              nota={`Margem ${kpis.margin.toFixed(0)}%`}
+              footer={
+                /* O fim do mês, e não a margem: a margem já está na nota, e o
                  que falta a quem olha este cartão é saber se o número ainda
                  vai mudar antes do dia 31. */
-              projecao !== null ? (
-                <span className="text-muted-foreground">fecha o mês em {formatBRL(projecao)}</span>
-              ) : (
-                <span className="text-muted-foreground">mês fechado</span>
-              )
-            }
-          />
-        </GrupoDeKpis>
+                projecao !== null ? (
+                  <span className="text-muted-foreground">
+                    fecha o mês em {formatBRL(projecao)}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">mês fechado</span>
+                )
+              }
+            />
+          </GrupoDeKpis>
 
-        <OndeAgir />
-        <PosicaoDeHoje />
+          <OndeAgir areas={["Financeiro"]} />
+          <PosicaoDeHoje />
 
-        {/* Lado a lado: o fluxo de caixa (quando o dinheiro entrou e saiu) e
+          {/* Lado a lado: o fluxo de caixa (quando o dinheiro entrou e saiu) e
             para onde ele foi (por grupo e categoria), ambos no período da
             tela. As contas ficam na linha de baixo. */}
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.4fr_1fr]">
-          <DobraNoCelular titulo="Fluxo de caixa" className="lg:contents">
-            <SobDemanda altura={360}>
-              <CashFlowChart
-                data={data.cashFlow}
-                granularity={granularity}
-                onGranularityChange={setGranularity}
-              />
-            </SobDemanda>
-          </DobraNoCelular>
-          <DobraNoCelular titulo="Para onde foi o dinheiro" className="lg:contents">
-            <GastosPorCategoria de={de} ate={ate} />
-          </DobraNoCelular>
-        </div>
-
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-4">
-          <BankAccountsCard
-            accounts={data.accounts}
-            total={data.totalAvailable}
-            onManage={() => setContasAbertas(true)}
-          />
-          {/* "Ver todos" leva para a tela cheia do assunto. Eram dois botões
-              sem `onClick` — presentes na tela e mortos ao clique. */}
-          <UpcomingReceivables
-            items={data.upcomingReceivables}
-            onVerTodos={() => navigate({ to: "/recebimentos" })}
-          />
-          <UpcomingPayables
-            items={data.upcomingPayables}
-            onVerTodos={() => navigate({ to: "/pagamentos" })}
-          />
-          <InsightsCard insights={data.insights} />
-        </div>
-
-        <DobraNoCelular titulo="Análises do mês">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-            <SobDemanda altura={280}>
-              <RevenueByProcedure data={data.procedures} />
-            </SobDemanda>
-            <RevenueByDentist data={data.dentists} />
-            <CommissionsTable data={data.commissions} />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.4fr_1fr]">
+            <DobraNoCelular titulo="Fluxo de caixa" className="lg:contents">
+              <SobDemanda altura={360}>
+                <CashFlowChart
+                  data={data.cashFlow}
+                  granularity={granularity}
+                  onGranularityChange={setGranularity}
+                />
+              </SobDemanda>
+            </DobraNoCelular>
+            <DobraNoCelular titulo="Para onde foi o dinheiro" className="lg:contents">
+              <GastosPorCategoria de={de} ate={ate} />
+            </DobraNoCelular>
           </div>
-        </DobraNoCelular>
-        <GerenciarContasSheet open={contasAbertas} onOpenChange={setContasAbertas} />
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-4">
+            <BankAccountsCard
+              accounts={data.accounts}
+              total={data.totalAvailable}
+              onManage={() => setContasAbertas(true)}
+            />
+            {/* "Ver todos" leva para a tela cheia do assunto. Eram dois botões
+              sem `onClick` — presentes na tela e mortos ao clique. */}
+            <UpcomingReceivables
+              items={data.upcomingReceivables}
+              onVerTodos={() => navigate({ to: "/recebimentos" })}
+            />
+            <UpcomingPayables
+              items={data.upcomingPayables}
+              onVerTodos={() => navigate({ to: "/pagamentos" })}
+            />
+            <InsightsCard insights={data.insights} />
+          </div>
+
+          <DobraNoCelular titulo="Análises do mês">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              <SobDemanda altura={280}>
+                <RevenueByProcedure data={data.procedures} />
+              </SobDemanda>
+              <RevenueByDentist data={data.dentists} />
+              <CommissionsTable data={data.commissions} />
+            </div>
+          </DobraNoCelular>
+          <GerenciarContasSheet open={contasAbertas} onOpenChange={setContasAbertas} />
+        </div>
       </main>
     </div>
   );

@@ -351,7 +351,8 @@ export interface AcaoSugerida {
   rotuloDoDestino: string;
 }
 
-/** Até três situações reais que pedem ação, só das áreas que a pessoa alcança. */
+/** As situações reais que pedem ação, só das áreas que a pessoa alcança. Quem
+ *  mostra escolhe quais (por painel) e corta em três. */
 export const getOndeAgir = createServerFn({ method: "GET" })
   .middleware([requireClinicMembership])
   .handler(async ({ context }): Promise<AcaoSugerida[]> => {
@@ -434,5 +435,5 @@ export const getOndeAgir = createServerFn({ method: "GET" })
           rotuloDoDestino: "Abrir Locações",
         });
     }
-    return acoes.slice(0, 3);
+    return acoes;
   });

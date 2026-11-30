@@ -67,32 +67,34 @@ function GestaoPage() {
     <div className="app-bg flex h-dvh overflow-hidden">
       <Sidebar />
       <main className="custom-scroll sem-arrasto-lateral min-w-0 flex-1 overflow-y-auto px-4 py-6 pb-nav md:px-6 md:py-8 lg:px-10 lg:pb-12">
-        <PainelDeGestao
-          abas={<AbasDaInteligencia className="mb-0" />}
-          aposResumo={<OndeAgir />}
-          dados={consulta.data ?? null}
-          carregando={consulta.isFetching}
-          erro={consulta.error instanceof Error ? consulta.error.message : null}
-          mesMaximo={mesMaximo}
-          onMes={(m) =>
-            navigate({ search: (prev) => ({ ...prev, mes: m === mesMaximo ? undefined : m }) })
-          }
-          onMeta={async (valor) => {
-            await gravarMeta({ data: { valor } });
-            await queryClient.invalidateQueries({ queryKey: ["gestao"] });
-          }}
-          onUnidade={(id) =>
-            navigate({ search: (prev) => ({ ...prev, unidade: id ?? undefined }) })
-          }
-          acaoDoCaixa={
-            <Link
-              to="/configuracoes/contas"
-              className="font-medium text-warning underline-offset-2 hover:underline"
-            >
-              Informe o saldo das contas
-            </Link>
-          }
-        />
+        <div className="mx-auto w-full max-w-[1360px]">
+          <PainelDeGestao
+            abas={<AbasDaInteligencia className="mb-0" />}
+            aposResumo={<OndeAgir />}
+            dados={consulta.data ?? null}
+            carregando={consulta.isFetching}
+            erro={consulta.error instanceof Error ? consulta.error.message : null}
+            mesMaximo={mesMaximo}
+            onMes={(m) =>
+              navigate({ search: (prev) => ({ ...prev, mes: m === mesMaximo ? undefined : m }) })
+            }
+            onMeta={async (valor) => {
+              await gravarMeta({ data: { valor } });
+              await queryClient.invalidateQueries({ queryKey: ["gestao"] });
+            }}
+            onUnidade={(id) =>
+              navigate({ search: (prev) => ({ ...prev, unidade: id ?? undefined }) })
+            }
+            acaoDoCaixa={
+              <Link
+                to="/configuracoes/contas"
+                className="font-medium text-warning underline-offset-2 hover:underline"
+              >
+                Informe o saldo das contas
+              </Link>
+            }
+          />
+        </div>
       </main>
     </div>
   );
