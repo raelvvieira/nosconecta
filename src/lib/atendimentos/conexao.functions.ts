@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
+import { exigeAtendimentos } from "@/lib/auth/area.middleware";
 import { erroDaEdgeFunction } from "@/lib/atendimentos/erro-de-edge-function";
 
 /**
@@ -84,4 +85,35 @@ export const desconectarConexaoPropria = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await chamar(context.ownerId, "desconectar");
     return { ok: true };
+  });
+
+export interface ResultadoDaAtualizacao {
+  ok: boolean;
+  motivo?: string;
+  /** Quantas mensagens faltavam e foram gravadas no espelho. */
+  gravadas?: number;
+  /** Das gravadas, quantas são de pacientes (recebidas). */
+  recebidas?: number;
+  encontradas?: number;
+  falhas?: number;
+  /** Parou por tempo: vale rodar de novo. */
+  incompleto?: boolean;
+}
+
+/**
+ * "Atualizar conversas": busca na conexão do WhatsApp as mensagens das últimas
+ * horas que não chegaram ao sistema e grava as que faltam. Só o espelho — não
+ * avisa nem aciona a assistente, porque são mensagens antigas.
+ */
+export const atualizarConversas = createServerFn({ method: "POST" })
+  .middleware([exigeAtendimentos])
+  .inputValidator((input: { horas?: number } | undefined) => ({
+    horas: Math.min(168, Math.max(1, Number(input?.horas) || 48)),
+  }))
+  .handler(async ({ data, context }): Promise<ResultadoDaAtualizacao> => {
+    const { callEdgeFunction } = await import("@/lib/atendimentos/atendimentos.functions");
+    return (await callEdgeFunction("wa-ressincronizar", {
+      ownerId: context.ownerId,
+      horas: data.horas,
+    })) as ResultadoDaAtualizacao;
   });

@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { atualizarConversas } from "@/lib/atendimentos/conexao.functions";
 import { PageHeading } from "@/components/layout/PageHeading";
 import { ResponsiveRouteState } from "@/components/layout/ResponsiveRouteState";
 import { WhatsappConnectionCard } from "@/components/atendimentos/WhatsappConnectionCard";
@@ -27,6 +31,26 @@ function ConexaoPage() {
     queryFn: () => buscarUso(),
     staleTime: 15_000,
   });
+  const qc = useQueryClient();
+  const doAtualizar = useServerFn(atualizarConversas);
+  const atualizar = useMutation({
+    mutationFn: () => doAtualizar({ data: { horas: 48 } }),
+    onSuccess: (r) => {
+      if (!r.ok) {
+        toast.error(r.motivo || "Não foi possível atualizar as conversas.");
+        return;
+      }
+      const n = r.gravadas ?? 0;
+      toast.success(
+        n === 0
+          ? "Nada faltando: as conversas já estão em dia."
+          : `${n} ${n === 1 ? "mensagem recuperada" : "mensagens recuperadas"} (${r.recebidas ?? 0} de pacientes).${r.incompleto ? " Ainda há mais: clique de novo." : ""}`,
+      );
+      void qc.invalidateQueries();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   return (
     <main className="flex flex-1 flex-col pb-nav lg:pb-8">
       <PageHeading
@@ -36,6 +60,22 @@ function ConexaoPage() {
       />
       <div className="max-w-xl px-4 sm:px-6 lg:px-10">
         <WhatsappConnectionCard dailyUsage={uso.data} />
+        <section className="mt-4 rounded-3xl bg-card p-5 shadow-1">
+          <h2 className="text-base font-semibold tracking-[-0.01em]">Atualizar conversas</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Se alguma mensagem chegou no WhatsApp e não apareceu aqui, busque as das últimas 48
+            horas. Só traz o que falta; nada é respondido automaticamente.
+          </p>
+          <Button
+            variant="premium"
+            className="press mt-3 rounded-full"
+            disabled={atualizar.isPending}
+            onClick={() => atualizar.mutate()}
+          >
+            <RefreshCw className={atualizar.isPending ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+            {atualizar.isPending ? "Buscando…" : "Atualizar conversas"}
+          </Button>
+        </section>
       </div>
     </main>
   );
