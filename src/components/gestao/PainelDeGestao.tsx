@@ -162,7 +162,7 @@ export function PainelDeGestao({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1100px] space-y-9">
+    <div className="w-full space-y-9">
       {/* ── Cabeçalho ─────────────────────────────────────────────── */}
       <header className="space-y-4">
         <div>
