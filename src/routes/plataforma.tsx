@@ -5,8 +5,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Copy, Loader2, LogIn, Plus, Ticket, X } from "lucide-react";
 import { toast } from "sonner";
 import { Sidebar } from "@/components/finance/Sidebar";
-import { PrecosEPagamentos } from "@/components/plataforma/PrecosEPagamentos";
-import { Cupons } from "@/components/plataforma/Cupons";
 import { PageHeading } from "@/components/layout/PageHeading";
 import { ResponsiveRouteState } from "@/components/layout/ResponsiveRouteState";
 import { Button } from "@/components/ui/button";
@@ -37,7 +35,6 @@ import {
   revogarConviteDeConsultorio,
   salvarConsultorio,
   type Consultorio,
-  type Plano,
   type Situacao,
 } from "@/lib/plataforma/plataforma.functions";
 
@@ -63,9 +60,7 @@ export const Route = createFileRoute("/plataforma")({
   component: PaginaDaPlataforma,
 });
 
-const NOME_DO_PLANO: Record<Plano, string> = { basico: "Básico", ia: "Com IA" };
 const NOME_DA_SITUACAO: Record<Situacao, string> = {
-  teste: "Em teste",
   ativa: "Ativa",
   suspensa: "Suspensa",
 };
@@ -73,11 +68,6 @@ const NOME_DA_SITUACAO: Record<Situacao, string> = {
 function dataCurta(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-}
-
-function diasAte(iso: string | null): number | null {
-  if (!iso) return null;
-  return Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
 }
 
 function linkDoConvite(token: string): string {
@@ -107,7 +97,7 @@ function PaginaDaPlataforma() {
           icon={Building2}
           kicker="Plataforma"
           title="Consultórios"
-          subtitle="Plano, teste, conversas e custo da IA de cada consultório."
+          subtitle="Conversas e custo da IA de cada consultório."
         />
 
         <section className="mt-6 space-y-3">
@@ -133,14 +123,6 @@ function PaginaDaPlataforma() {
         </section>
 
         <Convites />
-
-        <Cupons />
-
-        <PrecosEPagamentos
-          nomes={Object.fromEntries(
-            (lista.data?.consultorios ?? []).map((c) => [c.ownerId, c.nome]),
-          )}
-        />
       </main>
 
       {editando && <EditarConsultorio c={editando} onFechar={() => setEditando(null)} />}
@@ -162,7 +144,6 @@ function CartaoDoConsultorio({
 }) {
   const entrar = useServerFn(entrarNaConta);
   const [entrando, setEntrando] = useState(false);
-  const dias = c.situacao === "teste" ? diasAte(c.testeAte) : null;
   const limite = c.franquia + c.extras;
   const uso = limite > 0 ? Math.min(100, Math.round((c.conversasNoMes / limite) * 100)) : 0;
   const custo =
@@ -182,21 +163,15 @@ function CartaoDoConsultorio({
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5 text-xs font-medium">
-          <span className="rounded-full bg-surface-muted px-2.5 py-1">
-            {NOME_DO_PLANO[c.plano]}
-          </span>
           <span
             className={cn(
               "rounded-full px-2.5 py-1",
               c.situacao === "suspensa"
                 ? "bg-destructive/10 text-destructive"
-                : c.situacao === "teste"
-                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
             )}
           >
             {NOME_DA_SITUACAO[c.situacao]}
-            {dias !== null && (dias >= 0 ? ` · ${dias} dia(s)` : " · vencido")}
           </span>
           {c.clubLigado && <span className="rounded-full bg-surface-muted px-2.5 py-1">Club</span>}
         </div>
@@ -267,9 +242,7 @@ function EditarConsultorio({ c, onFechar }: { c: Consultorio; onFechar: () => vo
   const salvar = useServerFn(salvarConsultorio);
   const qc = useQueryClient();
   const [nome, setNome] = useState(c.nome);
-  const [plano, setPlano] = useState<Plano>(c.plano);
   const [situacao, setSituacao] = useState<Situacao>(c.situacao);
-  const [testeAte, setTesteAte] = useState(c.testeAte ? c.testeAte.slice(0, 10) : "");
   const [responsavel, setResponsavel] = useState(c.responsavelAvaliacao);
   const [club, setClub] = useState(c.clubLigado);
   const [franquia, setFranquia] = useState(String(c.franquia));
@@ -283,10 +256,7 @@ function EditarConsultorio({ c, onFechar }: { c: Consultorio; onFechar: () => vo
         data: {
           ownerId: c.ownerId,
           nome,
-          plano,
           situacao,
-          // Fim do dia no Brasil: "teste até 15/11" vale o dia 15 inteiro.
-          testeAte: testeAte ? `${testeAte}T23:59:59-03:00` : null,
           responsavelAvaliacao: responsavel,
           clubLigado: club,
           franquia: Number(franquia),
@@ -318,19 +288,7 @@ function EditarConsultorio({ c, onFechar }: { c: Consultorio; onFechar: () => vo
               onChange={(e) => setNome(e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Plano</Label>
-              <Select value={plano} onValueChange={(v) => setPlano(v as Plano)}>
-                <SelectTrigger className="mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ia">Com IA</SelectItem>
-                  <SelectItem value="basico">Básico</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          <div>
             <div>
               <Label>Situação</Label>
               <Select value={situacao} onValueChange={(v) => setSituacao(v as Situacao)}>
@@ -338,25 +296,12 @@ function EditarConsultorio({ c, onFechar }: { c: Consultorio; onFechar: () => vo
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="teste">Em teste</SelectItem>
                   <SelectItem value="ativa">Ativa</SelectItem>
                   <SelectItem value="suspensa">Suspensa</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
-          {situacao === "teste" && (
-            <div>
-              <Label htmlFor="p-teste">Teste até</Label>
-              <Input
-                id="p-teste"
-                type="date"
-                className="mt-1"
-                value={testeAte}
-                onChange={(e) => setTesteAte(e.target.value)}
-              />
-            </div>
-          )}
           <div>
             <Label htmlFor="p-resp">Quem faz a avaliação</Label>
             <Input
@@ -487,8 +432,6 @@ function Convites() {
   const convites = useQuery({ queryKey: ["plataforma", "convites"], queryFn: () => listar() });
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
-  const [plano, setPlano] = useState<Plano>("ia");
-  const [dias, setDias] = useState("14");
   const [criando, setCriando] = useState(false);
 
   async function enviar(e: React.FormEvent) {
@@ -496,7 +439,7 @@ function Convites() {
     setCriando(true);
     try {
       const { token } = await criar({
-        data: { nomeConsultorio: nome, email, plano, diasDeTeste: Number(dias) },
+        data: { nomeConsultorio: nome, email },
       });
       await qc.invalidateQueries({ queryKey: ["plataforma", "convites"] });
       await copiar(linkDoConvite(token));
@@ -515,12 +458,12 @@ function Convites() {
         <Ticket className="h-4 w-4" /> Convidar um consultório novo
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Quem abrir o link cria a própria conta e vira dono do consultório, já com o plano e o teste
-        definidos aqui. O link vale 14 dias e serve para um consultório só.
+        Quem abrir o link cria a própria conta e vira dono do consultório. O link vale 14 dias e
+        serve para um consultório só.
       </p>
 
       <form
-        className="surface-card mt-3 grid gap-3 p-5 sm:grid-cols-[2fr_2fr_1fr_1fr_auto]"
+        className="surface-card mt-3 grid gap-3 p-5 sm:grid-cols-[2fr_2fr_auto]"
         onSubmit={enviar}
       >
         <div>
@@ -543,29 +486,6 @@ function Convites() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        <div>
-          <Label>Plano</Label>
-          <Select value={plano} onValueChange={(v) => setPlano(v as Plano)}>
-            <SelectTrigger className="mt-1">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ia">Com IA</SelectItem>
-              <SelectItem value="basico">Básico</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label htmlFor="c-dias">Dias de teste</Label>
-          <Input
-            id="c-dias"
-            type="number"
-            min={0}
-            className="mt-1"
-            value={dias}
-            onChange={(e) => setDias(e.target.value)}
-          />
-        </div>
         <div className="flex items-end">
           <Button type="submit" variant="premium" disabled={criando} className="w-full">
             {criando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -583,11 +503,7 @@ function Convites() {
             >
               <span className="min-w-0">
                 <span className="font-medium">{c.nomeConsultorio}</span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · {NOME_DO_PLANO[c.plano]} · {c.diasDeTeste} dias de teste · vence{" "}
-                  {dataCurta(c.expiraEm)}
-                </span>
+                <span className="text-muted-foreground"> · vence {dataCurta(c.expiraEm)}</span>
               </span>
               <span className="flex gap-1">
                 <Button variant="outline" size="sm" onClick={() => copiar(linkDoConvite(c.token))}>

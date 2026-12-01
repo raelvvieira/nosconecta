@@ -129,7 +129,6 @@ conferir("financeiro não abre /gestao", podeAbrir("finance", "/gestao"), false)
 conferir("administrador abre /gestao", podeAbrir("admin", "/gestao"), true);
 conferir("recepção vê o agente de IA", podeVerArea("reception", "agente_ia"), true);
 conferir("recepção não abre Pessoal", podeAbrir("reception", "/configuracoes/pessoal"), false);
-conferir("recepção não abre o Plano", podeAbrir("reception", "/configuracoes/plano"), false);
 conferir("recepção não abre Contas", podeAbrir("reception", "/configuracoes/contas"), false);
 conferir(
   "recepção não abre o Grupo do financeiro",

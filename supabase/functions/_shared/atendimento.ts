@@ -533,7 +533,7 @@ export async function atender(
   // ── O plano do consultório ──────────────────────────────────────────────
   //
   // Depois da espera, para não gastar uma conversa do saldo extra com uma
-  // mensagem que vai desistir. Plano básico, teste vencido, consultório
+  // mensagem que vai desistir. Consultório
   // suspenso ou franquia do mês esgotada: a conversa fica com a equipe. A
   // simulação da tela não conta conversa nenhuma.
   let motivoDoPlano: string | null = null;

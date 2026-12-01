@@ -5,11 +5,10 @@ import type { RecursosDoConsultorio } from "@/lib/auth/niveis-de-acesso";
 import {
   consultorioParado,
   semIaPorque,
-  testeVencido,
   type FichaDoPlano,
 } from "../../../supabase/functions/_shared/plano-do-consultorio";
 
-export { consultorioParado, semIaPorque, testeVencido, type FichaDoPlano };
+export { consultorioParado, semIaPorque, type FichaDoPlano };
 
 export interface FichaDoSite extends FichaDoPlano {
   club_ligado: boolean | null;
@@ -19,7 +18,7 @@ export interface FichaDoSite extends FichaDoPlano {
  *  tira nada de ninguém por falta de cadastro. */
 export function recursosDaFicha(ficha: FichaDoSite | null, agora: Date): RecursosDoConsultorio {
   if (!ficha) return { ia: true, club: true };
-  return { ia: semIaPorque(ficha, agora) === null, club: !!ficha.club_ligado };
+  return { ia: semIaPorque(ficha) === null, club: !!ficha.club_ligado };
 }
 
 /** A ficha de quem está logado, pela própria sessão (a regra de leitura de
@@ -31,7 +30,7 @@ export async function lerFichaDoSite(
 ): Promise<FichaDoSite | null> {
   const { data, error } = await supabase
     .from("clinicas")
-    .select("plano, situacao, teste_ate, pago_ate, club_ligado")
+    .select("situacao, club_ligado")
     .eq("owner_id", ownerId)
     .maybeSingle();
   if (error) return null;

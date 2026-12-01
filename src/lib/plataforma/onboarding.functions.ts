@@ -160,7 +160,7 @@ export const getPrimeirosPassos = createServerFn({ method: "GET" })
       await Promise.all([
         db
           .from("clinicas")
-          .select("plano, situacao, teste_ate, responsavel_avaliacao")
+          .select("situacao, responsavel_avaliacao")
           .eq("owner_id", dono)
           .maybeSingle(),
         contar("clinic_units", (q) =>

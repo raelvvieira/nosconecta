@@ -6,12 +6,7 @@ import {
   type AreaDoApp,
   type RecursosDoConsultorio,
 } from "@/lib/auth/niveis-de-acesso";
-import {
-  consultorioParado,
-  lerFichaDoSite,
-  recursosDaFicha,
-  testeVencido,
-} from "@/lib/plataforma/recursos";
+import { consultorioParado, lerFichaDoSite, recursosDaFicha } from "@/lib/plataforma/recursos";
 
 export interface MembershipStatus {
   status: "pending" | "active" | "rejected" | "disabled";
@@ -24,7 +19,7 @@ export interface MembershipStatus {
   recursos: RecursosDoConsultorio | null;
   /** O consultório inteiro parou: o teste venceu ou a plataforma suspendeu.
    *  `null` = funcionando. */
-  parado: "teste_vencido" | "suspenso" | "pagamento_atrasado" | null;
+  parado: "suspenso" | null;
   /** "Entrar na conta": o consultório parceiro que a plataforma está visitando. */
   visita?: { nome: string; expiraEm: string } | null;
 }
@@ -90,14 +85,6 @@ export const getMembershipStatus = createServerFn({ method: "GET" })
       unitId: data.unit_id ?? null,
       name: data.name ?? null,
       recursos: data.status === "active" ? recursosDaFicha(ficha, agora) : null,
-      parado: !consultorioParado(ficha, agora)
-        ? null
-        : ficha?.situacao === "suspensa"
-          ? "suspenso"
-          : ficha?.situacao === "ativa"
-            ? "pagamento_atrasado"
-            : testeVencido(ficha?.teste_ate ?? null, agora)
-              ? "teste_vencido"
-              : "suspenso",
+      parado: consultorioParado(ficha) ? "suspenso" : null,
     };
   });

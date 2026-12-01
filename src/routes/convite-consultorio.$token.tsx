@@ -18,8 +18,7 @@ import {
  * O convite para abrir um consultório novo no sistema.
  *
  * Diferente de `/convite/$token`, que põe uma pessoa na equipe de um
- * consultório que já existe: aqui quem abre vira DONO de um consultório novo,
- * com o plano e o teste que a plataforma definiu no convite.
+ * consultório que já existe: aqui quem abre vira DONO de um consultório novo.
  *
  * Pública como `/convite`: o prefixo `/convite` já a deixa fora do login
  * obrigatório e do `MembershipGate` (quem chega aqui ainda não tem
@@ -149,9 +148,6 @@ function PaginaDoConvite() {
           />
           <h1 className="mt-3 text-xl font-semibold">Crie a conta do seu negócio</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {convite.data.diasDeTeste > 0
-              ? `São ${convite.data.diasDeTeste} dias para testar tudo. `
-              : ""}
             Leva um minuto, e depois o sistema te mostra o que cadastrar primeiro.
           </p>
         </div>

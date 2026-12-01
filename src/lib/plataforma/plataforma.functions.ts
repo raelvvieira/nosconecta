@@ -46,17 +46,14 @@ export const souDaPlataforma = createServerFn({ method: "GET" })
 
 // ── A lista ─────────────────────────────────────────────────────────────
 
-export type Plano = "basico" | "ia";
-export type Situacao = "teste" | "ativa" | "suspensa";
+export type Situacao = "ativa" | "suspensa";
 
 export interface Consultorio {
   ownerId: string;
   nome: string;
   cidade: string;
   whatsapp: string;
-  plano: Plano;
   situacao: Situacao;
-  testeAte: string | null;
   responsavelAvaliacao: string;
   clubLigado: boolean;
   franquia: number;
@@ -124,9 +121,7 @@ export const listarConsultorios = createServerFn({ method: "GET" })
         nome: String(c.nome ?? ""),
         cidade: String(c.cidade ?? ""),
         whatsapp: String(c.whatsapp ?? ""),
-        plano: c.plano as Plano,
-        situacao: c.situacao as Situacao,
-        testeAte: c.teste_ate ?? null,
+        situacao: (c.situacao === "suspensa" ? "suspensa" : "ativa") as Situacao,
         responsavelAvaliacao: String(c.responsavel_avaliacao ?? ""),
         clubLigado: !!c.club_ligado,
         franquia: Number(c.franquia_conversas_mes ?? 0),
@@ -151,28 +146,21 @@ export const salvarConsultorio = createServerFn({ method: "POST" })
     (input: {
       ownerId: string;
       nome: string;
-      plano: Plano;
       situacao: Situacao;
-      testeAte: string | null;
       responsavelAvaliacao: string;
       clubLigado: boolean;
       franquia: number;
     }) => {
-      if (!["basico", "ia"].includes(input.plano)) throw new Error("Plano inválido.");
-      if (!["teste", "ativa", "suspensa"].includes(input.situacao)) {
+      if (!["ativa", "suspensa"].includes(input.situacao)) {
         throw new Error("Situação inválida.");
       }
       const nome = String(input.nome ?? "").trim();
       if (!nome) throw new Error("O consultório precisa de um nome.");
       const franquia = Math.max(0, Math.floor(Number(input.franquia) || 0));
-      const testeAte = input.testeAte ? new Date(input.testeAte) : null;
-      if (testeAte && Number.isNaN(testeAte.getTime())) throw new Error("Data de teste inválida.");
       return {
         ownerId: String(input.ownerId),
         nome: nome.slice(0, 120),
-        plano: input.plano,
         situacao: input.situacao,
-        testeAte: testeAte ? testeAte.toISOString() : null,
         responsavelAvaliacao: String(input.responsavelAvaliacao ?? "")
           .trim()
           .slice(0, 120),
@@ -188,9 +176,7 @@ export const salvarConsultorio = createServerFn({ method: "POST" })
       .from("clinicas")
       .update({
         nome: data.nome,
-        plano: data.plano,
         situacao: data.situacao,
-        teste_ate: data.testeAte,
         responsavel_avaliacao: data.responsavelAvaliacao || null,
         club_ligado: data.clubLigado,
         franquia_conversas_mes: data.franquia,
@@ -267,8 +253,6 @@ export interface ConviteDeConsultorio {
   token: string;
   nomeConsultorio: string;
   email: string;
-  plano: Plano;
-  diasDeTeste: number;
   criadoEm: string;
   expiraEm: string;
 }
@@ -279,31 +263,27 @@ function novoToken(): string {
 
 export const criarConviteDeConsultorio = createServerFn({ method: "POST" })
   .middleware([exigePlataforma])
-  .inputValidator(
-    (input: { nomeConsultorio?: string; email?: string; plano: Plano; diasDeTeste: number }) => {
-      // Sem nome é válido: o link genérico deixa quem abre dizer o nome do negócio.
-      const nome = String(input.nomeConsultorio ?? "").trim();
-      if (!["basico", "ia"].includes(input.plano)) throw new Error("Plano inválido.");
-      return {
-        nome: nome.slice(0, 120),
-        email:
-          String(input.email ?? "")
-            .trim()
-            .toLowerCase()
-            .slice(0, 200) || null,
-        plano: input.plano,
-        dias: Math.max(0, Math.min(365, Math.floor(Number(input.diasDeTeste) || 0))),
-      };
-    },
-  )
+  .inputValidator((input: { nomeConsultorio?: string; email?: string }) => {
+    // Sem nome é válido: o link genérico deixa quem abre dizer o nome do negócio.
+    const nome = String(input.nomeConsultorio ?? "").trim();
+    return {
+      nome: nome.slice(0, 120),
+      email:
+        String(input.email ?? "")
+          .trim()
+          .toLowerCase()
+          .slice(0, 200) || null,
+    };
+  })
   .handler(async ({ data, context }): Promise<{ token: string }> => {
     const token = novoToken();
     const { error } = await (await admin()).from("convites_de_consultorio").insert({
       token,
       nome_consultorio: data.nome,
       email: data.email,
-      plano: data.plano,
-      dias_de_teste: data.dias,
+      // Não há mais plano nem teste: todo consultório nasce completo e ativo.
+      plano: "ia",
+      dias_de_teste: 0,
       criado_por: context.userId,
     });
     if (error) throw new Error(error.message);
@@ -315,7 +295,7 @@ export const listarConvitesDeConsultorio = createServerFn({ method: "GET" })
   .handler(async (): Promise<ConviteDeConsultorio[]> => {
     const { data, error } = await (await admin())
       .from("convites_de_consultorio")
-      .select("id, token, nome_consultorio, email, plano, dias_de_teste, criado_em, expira_em")
+      .select("id, token, nome_consultorio, email, criado_em, expira_em")
       .is("usado_em", null)
       .is("revogado_em", null)
       .gt("expira_em", new Date().toISOString())
@@ -326,8 +306,6 @@ export const listarConvitesDeConsultorio = createServerFn({ method: "GET" })
       token: String(c.token),
       nomeConsultorio: String(c.nome_consultorio),
       email: String(c.email ?? ""),
-      plano: c.plano as Plano,
-      diasDeTeste: Number(c.dias_de_teste),
       criadoEm: c.criado_em,
       expiraEm: c.expira_em,
     }));
@@ -352,7 +330,7 @@ async function conviteValido(token: string): Promise<any | null> {
   if (!/^[a-f0-9]{64}$/.test(t)) return null;
   const { data, error } = await (await admin())
     .from("convites_de_consultorio")
-    .select("nome_consultorio, email, plano, dias_de_teste")
+    .select("nome_consultorio, email")
     .eq("token", t)
     .is("usado_em", null)
     .is("revogado_em", null)
@@ -365,20 +343,15 @@ async function conviteValido(token: string): Promise<any | null> {
 /** O convite visto por quem o abriu: vale? para que consultório? */
 export const conviteDeConsultorioPublico = createServerFn({ method: "GET" })
   .inputValidator((input: { token: string }) => ({ token: String(input.token ?? "") }))
-  .handler(
-    async ({
-      data,
-    }): Promise<{ ok: boolean; nomeConsultorio: string; email: string; diasDeTeste: number }> => {
-      const c = await conviteValido(data.token);
-      if (!c) return { ok: false, nomeConsultorio: "", email: "", diasDeTeste: 0 };
-      return {
-        ok: true,
-        nomeConsultorio: String(c.nome_consultorio),
-        email: String(c.email ?? ""),
-        diasDeTeste: Number(c.dias_de_teste),
-      };
-    },
-  );
+  .handler(async ({ data }): Promise<{ ok: boolean; nomeConsultorio: string; email: string }> => {
+    const c = await conviteValido(data.token);
+    if (!c) return { ok: false, nomeConsultorio: "", email: "" };
+    return {
+      ok: true,
+      nomeConsultorio: String(c.nome_consultorio),
+      email: String(c.email ?? ""),
+    };
+  });
 
 /**
  * Cria a conta do dono, já confirmada, a partir do convite.

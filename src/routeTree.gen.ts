@@ -50,7 +50,6 @@ import { Route as ConfiguracoesNotificacoesRouteImport } from './routes/configur
 import { Route as ConfiguracoesNovosNegociosRouteImport } from './routes/configuracoes.novos-negocios'
 import { Route as ConfiguracoesOfertasRouteImport } from './routes/configuracoes.ofertas'
 import { Route as ConfiguracoesPessoalRouteImport } from './routes/configuracoes.pessoal'
-import { Route as ConfiguracoesPlanoRouteImport } from './routes/configuracoes.plano'
 import { Route as ConfiguracoesTagsRouteImport } from './routes/configuracoes.tags'
 import { Route as ConviteConsultorioTokenRouteImport } from './routes/convite-consultorio.$token'
 import { Route as ConviteTokenRouteImport } from './routes/convite.$token'
@@ -278,11 +277,6 @@ const ConfiguracoesPessoalRoute = ConfiguracoesPessoalRouteImport.update({
   path: '/pessoal',
   getParentRoute: () => ConfiguracoesRoute,
 } as any)
-const ConfiguracoesPlanoRoute = ConfiguracoesPlanoRouteImport.update({
-  id: '/plano',
-  path: '/plano',
-  getParentRoute: () => ConfiguracoesRoute,
-} as any)
 const ConfiguracoesTagsRoute = ConfiguracoesTagsRouteImport.update({
   id: '/tags',
   path: '/tags',
@@ -402,7 +396,6 @@ export interface FileRoutesByFullPath {
   '/configuracoes/novos-negocios': typeof ConfiguracoesNovosNegociosRoute
   '/configuracoes/ofertas': typeof ConfiguracoesOfertasRoute
   '/configuracoes/pessoal': typeof ConfiguracoesPessoalRoute
-  '/configuracoes/plano': typeof ConfiguracoesPlanoRoute
   '/configuracoes/tags': typeof ConfiguracoesTagsRoute
   '/convite-consultorio/$token': typeof ConviteConsultorioTokenRoute
   '/convite/$token': typeof ConviteTokenRoute
@@ -456,7 +449,6 @@ export interface FileRoutesByTo {
   '/configuracoes/novos-negocios': typeof ConfiguracoesNovosNegociosRoute
   '/configuracoes/ofertas': typeof ConfiguracoesOfertasRoute
   '/configuracoes/pessoal': typeof ConfiguracoesPessoalRoute
-  '/configuracoes/plano': typeof ConfiguracoesPlanoRoute
   '/configuracoes/tags': typeof ConfiguracoesTagsRoute
   '/convite-consultorio/$token': typeof ConviteConsultorioTokenRoute
   '/convite/$token': typeof ConviteTokenRoute
@@ -516,7 +508,6 @@ export interface FileRoutesById {
   '/configuracoes/novos-negocios': typeof ConfiguracoesNovosNegociosRoute
   '/configuracoes/ofertas': typeof ConfiguracoesOfertasRoute
   '/configuracoes/pessoal': typeof ConfiguracoesPessoalRoute
-  '/configuracoes/plano': typeof ConfiguracoesPlanoRoute
   '/configuracoes/tags': typeof ConfiguracoesTagsRoute
   '/convite-consultorio/$token': typeof ConviteConsultorioTokenRoute
   '/convite/$token': typeof ConviteTokenRoute
@@ -577,7 +568,6 @@ export interface FileRouteTypes {
     | '/configuracoes/novos-negocios'
     | '/configuracoes/ofertas'
     | '/configuracoes/pessoal'
-    | '/configuracoes/plano'
     | '/configuracoes/tags'
     | '/convite-consultorio/$token'
     | '/convite/$token'
@@ -631,7 +621,6 @@ export interface FileRouteTypes {
     | '/configuracoes/novos-negocios'
     | '/configuracoes/ofertas'
     | '/configuracoes/pessoal'
-    | '/configuracoes/plano'
     | '/configuracoes/tags'
     | '/convite-consultorio/$token'
     | '/convite/$token'
@@ -690,7 +679,6 @@ export interface FileRouteTypes {
     | '/configuracoes/novos-negocios'
     | '/configuracoes/ofertas'
     | '/configuracoes/pessoal'
-    | '/configuracoes/plano'
     | '/configuracoes/tags'
     | '/convite-consultorio/$token'
     | '/convite/$token'
@@ -1031,13 +1019,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConfiguracoesPessoalRouteImport
       parentRoute: typeof ConfiguracoesRoute
     }
-    '/configuracoes/plano': {
-      id: '/configuracoes/plano'
-      path: '/plano'
-      fullPath: '/configuracoes/plano'
-      preLoaderRoute: typeof ConfiguracoesPlanoRouteImport
-      parentRoute: typeof ConfiguracoesRoute
-    }
     '/configuracoes/tags': {
       id: '/configuracoes/tags'
       path: '/tags'
@@ -1217,7 +1198,6 @@ interface ConfiguracoesRouteChildren {
   ConfiguracoesNovosNegociosRoute: typeof ConfiguracoesNovosNegociosRoute
   ConfiguracoesOfertasRoute: typeof ConfiguracoesOfertasRoute
   ConfiguracoesPessoalRoute: typeof ConfiguracoesPessoalRoute
-  ConfiguracoesPlanoRoute: typeof ConfiguracoesPlanoRoute
   ConfiguracoesTagsRoute: typeof ConfiguracoesTagsRoute
   ConfiguracoesIndexRoute: typeof ConfiguracoesIndexRoute
 }
@@ -1235,7 +1215,6 @@ const ConfiguracoesRouteChildren: ConfiguracoesRouteChildren = {
   ConfiguracoesNovosNegociosRoute: ConfiguracoesNovosNegociosRoute,
   ConfiguracoesOfertasRoute: ConfiguracoesOfertasRoute,
   ConfiguracoesPessoalRoute: ConfiguracoesPessoalRoute,
-  ConfiguracoesPlanoRoute: ConfiguracoesPlanoRoute,
   ConfiguracoesTagsRoute: ConfiguracoesTagsRoute,
   ConfiguracoesIndexRoute: ConfiguracoesIndexRoute,
 }

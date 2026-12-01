@@ -638,7 +638,7 @@ Deno.serve(async (req) => {
       // Um consultório não derruba os outros: o erro de um vira a linha dele
       // no resultado, e a rodada segue.
       try {
-        // Plano básico, suspenso ou teste vencido: ninguém é retomado.
+        // Consultório pausado: ninguém é retomado.
         const semIa = await semIaNoConsultorio(supabase, a.owner_id, new Date());
         if (semIa) resultado.push({ ownerId: a.owner_id, motivo: semIa });
         // Só o Recovery Engine. O follow-up simples (20h e 72h) saiu em 30/10:

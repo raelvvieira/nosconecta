@@ -2,9 +2,8 @@
 //
 // ── As três perguntas ────────────────────────────────────────────────────
 //
-// 1. O consultório pode usar IA? Plano "Com IA", e situação ativa ou teste
-//    dentro do prazo. Básico, suspenso ou teste vencido: a assistente não
-//    responde, não retoma conversa, não escreve lição nem relatório.
+// 1. O consultório pode usar IA? Sempre, a não ser que a plataforma o tenha
+//    pausado à mão.
 // 2. Cabe mais uma conversa no mês? A franquia é PROTEÇÃO, não cobrança
 //    (decisão de 29/10): segura um caso fora da curva, como um robô
 //    conversando com a assistente em loop. Conversa que já foi contada no mês
@@ -17,65 +16,25 @@
 // `plano-no-banco.ts`. O mesmo arquivo serve ao site (`src/`), que importa
 // daqui para não ter duas regras.
 
-export type Plano = "basico" | "ia";
-export type Situacao = "teste" | "ativa" | "suspensa";
+export type Situacao = "ativa" | "suspensa";
 
 export interface FichaDoPlano {
-  plano: Plano | string | null;
   situacao: Situacao | string | null;
-  teste_ate: string | null;
-  /** Até quando a assinatura está paga (Asaas). Nulo = não se aplica: a NÓS,
-   *  quem a plataforma ativou à mão, quem está em teste. */
-  pago_ate?: string | null;
 }
 
-export type MotivoSemIa =
-  | "plano básico"
-  | "consultório suspenso"
-  | "teste vencido"
-  | "pagamento atrasado";
+export type MotivoSemIa = "consultório suspenso";
 
-/** Dias de folga depois do "pago até" antes de parar: um cartão recusado
- *  num dia não pode fechar o consultório no dia seguinte. */
-export const FOLGA_DO_PAGAMENTO_DIAS = 7;
-
-/** A assinatura venceu há mais que a folga, sem pagamento novo? */
-export function pagamentoAtrasado(pagoAte: string | null | undefined, agora: Date): boolean {
-  if (!pagoAte) return false;
-  const fim = new Date(pagoAte).getTime();
-  if (!Number.isFinite(fim)) return false;
-  return agora.getTime() > fim + FOLGA_DO_PAGAMENTO_DIAS * 86_400_000;
+/** O consultório pode usar a assistente agora? `null` = pode.
+ *
+ *  Não há mais plano, teste nem cobrança (decisão de 01/12): todo consultório
+ *  tem tudo. Só a pausa manual, feita pela plataforma, desliga. */
+export function semIaPorque(ficha: FichaDoPlano | null, _agora?: Date): MotivoSemIa | null {
+  return ficha?.situacao === "suspensa" ? "consultório suspenso" : null;
 }
 
-/** O consultório pode usar a assistente agora? `null` = pode. */
-export function semIaPorque(ficha: FichaDoPlano | null, agora: Date): MotivoSemIa | null {
-  // Sem ficha nenhuma: consultório de antes das fichas. Não se desliga a
-  // assistente de ninguém por falta de cadastro.
-  if (!ficha) return null;
-  if (ficha.situacao === "suspensa") return "consultório suspenso";
-  if (ficha.situacao === "teste" && testeVencido(ficha.teste_ate, agora)) return "teste vencido";
-  if (ficha.situacao === "ativa" && pagamentoAtrasado(ficha.pago_ate, agora)) {
-    return "pagamento atrasado";
-  }
-  if (ficha.plano !== "ia") return "plano básico";
-  return null;
-}
-
-/** Teste sem data de fim não vence: quem cria com prazo é a plataforma. */
-export function testeVencido(testeAte: string | null, agora: Date): boolean {
-  if (!testeAte) return false;
-  const fim = new Date(testeAte).getTime();
-  return Number.isFinite(fim) && fim < agora.getTime();
-}
-
-/** O consultório inteiro está parado (teste vencido ou suspenso)? É o que
- *  fecha o sistema na tela "seu teste terminou". Plano básico NÃO para o
- *  sistema: só a assistente. */
-export function consultorioParado(ficha: FichaDoPlano | null, agora: Date): boolean {
-  if (!ficha) return false;
-  if (ficha.situacao === "suspensa") return true;
-  if (ficha.situacao === "ativa" && pagamentoAtrasado(ficha.pago_ate, agora)) return true;
-  return ficha.situacao === "teste" && testeVencido(ficha.teste_ate, agora);
+/** O consultório inteiro está pausado pela plataforma? */
+export function consultorioParado(ficha: FichaDoPlano | null, _agora?: Date): boolean {
+  return ficha?.situacao === "suspensa";
 }
 
 export type Franquia = "ja_contada" | "dentro" | "usa_extra" | "estourou";

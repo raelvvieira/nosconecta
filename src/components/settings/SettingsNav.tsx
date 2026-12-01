@@ -15,7 +15,6 @@ import {
   MessageCircle,
   Receipt,
   Share2,
-  CreditCard,
   Link2,
   Users,
   Wallet,
@@ -197,13 +196,6 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
         label: "Integrações",
         description: "Meta Pixel e Conversions API",
         icon: Share2,
-      },
-      {
-        kind: "link",
-        to: "/configuracoes/plano",
-        label: "Plano e pagamento",
-        description: "Assinatura e conversas extras",
-        icon: CreditCard,
       },
       {
         kind: "link",

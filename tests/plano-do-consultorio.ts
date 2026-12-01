@@ -1,8 +1,8 @@
 // O plano do consultório: quem tem assistente, quando ela para, e a franquia
 // de conversas como proteção (decisões de 29/10).
 //
-// O que não pode acontecer: a NÓS (com IA, ativa) perder a assistente;
-// consultório Básico, suspenso ou com teste vencido ter assistente; uma
+// O que não pode acontecer: um consultório ativo perder a assistente;
+// consultório pausado pela plataforma ter assistente; uma
 // conversa em andamento ser cortada no meio por causa da franquia; o mesmo
 // aviso chegar duas vezes no mês.
 import {
@@ -25,40 +25,21 @@ function conferir(nome: string, obtido: unknown, esperado: unknown) {
 }
 
 const agora = new Date("2026-10-30T15:00:00Z");
-const NOS = { plano: "ia", situacao: "ativa", teste_ate: null, club_ligado: true };
+const NOS = { situacao: "ativa", club_ligado: true };
 
 // ── Quem tem assistente ──────────────────────────────────────────────────
-conferir("NÓS: com IA e ativa", semIaPorque(NOS, agora), null);
+// Não há mais plano, teste nem cobrança: só a pausa manual desliga.
+conferir("NÓS: ativa", semIaPorque(NOS, agora), null);
 conferir("sem ficha: nada se desliga", semIaPorque(null, agora), null);
-conferir("básico", semIaPorque({ ...NOS, plano: "basico" }, agora), "plano básico");
 conferir("suspenso", semIaPorque({ ...NOS, situacao: "suspensa" }, agora), "consultório suspenso");
-conferir(
-  "teste no prazo",
-  semIaPorque({ plano: "ia", situacao: "teste", teste_ate: "2026-11-10T02:59:59Z" }, agora),
-  null,
-);
-conferir(
-  "teste vencido",
-  semIaPorque({ plano: "ia", situacao: "teste", teste_ate: "2026-10-29T02:59:59Z" }, agora),
-  "teste vencido",
-);
-conferir(
-  "teste sem data não vence",
-  semIaPorque({ plano: "ia", situacao: "teste", teste_ate: null }, agora),
-  null,
-);
+conferir("ficha antiga 'em teste' tem assistente", semIaPorque({ situacao: "teste" }, agora), null);
 
 // ── O sistema inteiro para? ──────────────────────────────────────────────
-conferir("básico não para o sistema", consultorioParado({ ...NOS, plano: "basico" }, agora), false);
+conferir("ativa não para", consultorioParado(NOS, agora), false);
 conferir("suspenso para", consultorioParado({ ...NOS, situacao: "suspensa" }, agora), true);
 conferir(
-  "teste vencido para",
-  consultorioParado({ plano: "ia", situacao: "teste", teste_ate: "2026-10-01T00:00:00Z" }, agora),
-  true,
-);
-conferir(
-  "ativa com data antiga não para",
-  consultorioParado({ ...NOS, teste_ate: "2020-01-01" }, agora),
+  "ficha antiga 'em teste' não para",
+  consultorioParado({ situacao: "teste" }, agora),
   false,
 );
 
@@ -132,13 +113,13 @@ conferir(
 conferir("começo do mês", comecoDoMesDoBrasil(agora).toISOString(), "2026-10-01T03:00:00.000Z");
 
 // ── Menu e rotas ─────────────────────────────────────────────────────────
-const basico = recursosDaFicha({ ...NOS, plano: "basico", club_ligado: false }, agora);
-conferir("recursos do básico", basico, { ia: false, club: false });
+const basico = recursosDaFicha({ situacao: "suspensa", club_ligado: false }, agora);
+conferir("recursos do pausado", basico, { ia: false, club: false });
 conferir("recursos da NÓS", recursosDaFicha(NOS, agora), { ia: true, club: true });
 conferir("recursos sem ficha", recursosDaFicha(null, agora), { ia: true, club: true });
-conferir("admin do básico não abre a assistente", podeAbrir("admin", "/agente-ia", basico), false);
-conferir("admin do básico não abre o Club", podeVerArea("admin", "club", basico), false);
-conferir("admin do básico abre a agenda", podeAbrir("admin", "/agenda", basico), true);
+conferir("admin do pausado não abre a assistente", podeAbrir("admin", "/agente-ia", basico), false);
+conferir("admin do pausado não abre o Club", podeVerArea("admin", "club", basico), false);
+conferir("admin do pausado abre a agenda", podeAbrir("admin", "/agenda", basico), true);
 conferir("sem recursos (carregando) vale o nível", podeAbrir("admin", "/agente-ia", null), true);
 conferir(
   "plano não dá ao nível o que ele não tem",
