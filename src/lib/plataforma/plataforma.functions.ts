@@ -487,8 +487,11 @@ export const minhaFranquia = createServerFn({ method: "GET" })
       .select("owner_id, status")
       .eq("user_id", context.userId)
       .maybeSingle();
-    if (!membro || membro.status !== "active") return null;
-    const ownerId = String(membro.owner_id);
+    // Dentro da conta de um parceiro, a franquia mostrada é a dele.
+    const { suporteAtivo } = await import("@/lib/plataforma/suporte.server");
+    const visita = await suporteAtivo(context.userId);
+    if (!visita && (!membro || membro.status !== "active")) return null;
+    const ownerId = visita ? visita.ownerId : String(membro.owner_id);
     const [ficha, contagem] = await Promise.all([
       db
         .from("clinicas")
@@ -503,4 +506,59 @@ export const minhaFranquia = createServerFn({ method: "GET" })
       franquia: Number(ficha.data.franquia_conversas_mes ?? 0),
       extras: Number(ficha.data.conversas_extras ?? 0),
     };
+  });
+
+// ── Entrar na conta de um consultório ────────────────────────────────────
+
+/**
+ * Abre o sistema de um consultório parceiro como o administrador dele, por
+ * tempo limitado. Só quem administra a plataforma; cada entrada fica
+ * registrada em `plataforma_acessos_de_suporte`.
+ */
+export const entrarNaConta = createServerFn({ method: "POST" })
+  .middleware([exigePlataforma])
+  .inputValidator((input: { ownerId: string }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(String(input?.ownerId ?? "")))
+      throw new Error("Consultório inválido.");
+    return { ownerId: String(input.ownerId) };
+  })
+  .handler(async ({ data, context }): Promise<{ expiraEm: string }> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { MINUTOS_DE_SUPORTE } = await import("@/lib/plataforma/suporte.server");
+    const adm: any = supabaseAdmin;
+    const { data: clinica } = await adm
+      .from("clinicas")
+      .select("owner_id")
+      .eq("owner_id", data.ownerId)
+      .maybeSingle();
+    if (!clinica) throw new Error("Consultório não encontrado.");
+    const agora = new Date();
+    // Uma visita por vez: encerra a que estiver aberta.
+    await adm
+      .from("plataforma_acessos_de_suporte")
+      .update({ encerrado_em: agora.toISOString() })
+      .eq("user_id", context.userId)
+      .is("encerrado_em", null);
+    const expiraEm = new Date(agora.getTime() + MINUTOS_DE_SUPORTE * 60_000).toISOString();
+    const { error } = await adm.from("plataforma_acessos_de_suporte").insert({
+      user_id: context.userId,
+      owner_id: data.ownerId,
+      expira_em: expiraEm,
+    });
+    if (error) throw new Error(error.message);
+    return { expiraEm };
+  });
+
+/** Sai da conta visitada e volta para a própria. */
+export const sairDaConta = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await (supabaseAdmin as any)
+      .from("plataforma_acessos_de_suporte")
+      .update({ encerrado_em: new Date().toISOString() })
+      .eq("user_id", context.userId)
+      .is("encerrado_em", null);
+    if (error) throw new Error(error.message);
+    return { ok: true as const };
   });

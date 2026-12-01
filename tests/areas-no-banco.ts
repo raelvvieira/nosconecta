@@ -20,7 +20,7 @@ const sql = readFileSync(
 
 // O mapa vigente é o da migration mais recente que redefine `areas_do_membro`.
 const sqlDoMapa = readFileSync(
-  new URL("../supabase/migrations/20261127160000_locatario.sql", import.meta.url),
+  new URL("../supabase/migrations/20261201120000_entrar_na_conta.sql", import.meta.url),
   "utf8",
 );
 

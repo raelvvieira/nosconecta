@@ -35,6 +35,24 @@ export const requireClinicMembership = createMiddleware({ type: "function" })
       .maybeSingle();
 
     if (error) throw new Error("Falha ao verificar associação da conta à clínica.");
+
+    // "Entrar na conta": quem administra a plataforma e abriu a conta de um
+    // consultório parceiro age como o administrador de lá, até o prazo acabar.
+    // O banco aplica a mesma troca em `current_owner_id()`.
+    const { suporteAtivo } = await import("@/lib/plataforma/suporte.server");
+    const visita = await suporteAtivo(context.userId);
+    if (visita) {
+      return next({
+        context: {
+          ownerId: visita.ownerId,
+          memberRole: "admin" as MemberRole | null,
+          acessosExtras: extrasValidos([]),
+          permissions: [] as string[],
+          unitId: null as string | null,
+          isAdmin: true,
+        },
+      });
+    }
     if (!member || member.status !== "active") {
       throw new Error("ACCOUNT_NOT_APPROVED");
     }

@@ -25,6 +25,8 @@ export interface MembershipStatus {
   /** O consultório inteiro parou: o teste venceu ou a plataforma suspendeu.
    *  `null` = funcionando. */
   parado: "teste_vencido" | "suspenso" | "pagamento_atrasado" | null;
+  /** "Entrar na conta": o consultório parceiro que a plataforma está visitando. */
+  visita?: { nome: string; expiraEm: string } | null;
 }
 
 /**
@@ -42,6 +44,33 @@ export const getMembershipStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<MembershipStatus | null> => {
     const supabase: any = context.supabase;
+
+    // Em visita a um consultório parceiro, a pessoa é o administrador de lá.
+    const { suporteAtivo } = await import("@/lib/plataforma/suporte.server");
+    const visita = await suporteAtivo(context.userId);
+    if (visita) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabelas fora de types.ts
+      const adm: any = supabaseAdmin;
+      const ficha = await lerFichaDoSite(adm, visita.ownerId);
+      const { data: clinica } = await adm
+        .from("clinicas")
+        .select("nome")
+        .eq("owner_id", visita.ownerId)
+        .maybeSingle();
+      return {
+        status: "active",
+        role: "admin",
+        acessosExtras: [],
+        unitId: null,
+        name: null,
+        recursos: recursosDaFicha(ficha, new Date()),
+        // Quem dá suporte nunca fica trancado pela conta parada do cliente.
+        parado: null,
+        visita: { nome: String(clinica?.nome ?? "consultório"), expiraEm: visita.expiraEm },
+      };
+    }
+
     const { data, error } = await supabase
       .from("clinic_members")
       .select("status, role, unit_id, name, owner_id, acessos_extras")

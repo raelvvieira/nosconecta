@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Copy, Loader2, Plus, Ticket, X } from "lucide-react";
+import { Building2, Copy, Loader2, LogIn, Plus, Ticket, X } from "lucide-react";
 import { toast } from "sonner";
 import { Sidebar } from "@/components/finance/Sidebar";
 import { PrecosEPagamentos } from "@/components/plataforma/PrecosEPagamentos";
@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   criarConviteDeConsultorio,
+  entrarNaConta,
   lancarPacote,
   listarConsultorios,
   listarConvitesDeConsultorio,
@@ -159,6 +160,8 @@ function CartaoDoConsultorio({
   onEditar: () => void;
   onPacote: () => void;
 }) {
+  const entrar = useServerFn(entrarNaConta);
+  const [entrando, setEntrando] = useState(false);
   const dias = c.situacao === "teste" ? diasAte(c.testeAte) : null;
   const limite = c.franquia + c.extras;
   const uso = limite > 0 ? Math.min(100, Math.round((c.conversasNoMes / limite) * 100)) : 0;
@@ -235,6 +238,25 @@ function CartaoDoConsultorio({
         </Button>
         <Button variant="outline" size="sm" onClick={onPacote}>
           <Plus className="mr-1 h-4 w-4" /> Pacote de conversas
+        </Button>
+        <Button
+          variant="premium"
+          size="sm"
+          className="ml-auto"
+          disabled={entrando}
+          onClick={async () => {
+            setEntrando(true);
+            try {
+              await entrar({ data: { ownerId: c.ownerId } });
+              // Recarrega tudo: a tela seguinte já abre com os dados do cliente.
+              window.location.href = "/inicio";
+            } catch (e) {
+              setEntrando(false);
+              toast.error(e instanceof Error ? e.message : "Não foi possível entrar na conta.");
+            }
+          }}
+        >
+          <LogIn className="mr-1 h-4 w-4" /> {entrando ? "Entrando…" : "Entrar na conta"}
         </Button>
       </div>
     </article>
