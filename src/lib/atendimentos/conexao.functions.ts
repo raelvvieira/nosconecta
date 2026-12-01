@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
 import { exigeAtendimentos } from "@/lib/auth/area.middleware";
+import { horaEDia } from "@/lib/atendimentos/painel/metricas";
+import { avaliarConexao, type AvisoDaConexao } from "@/lib/atendimentos/saude-da-conexao";
 import { erroDaEdgeFunction } from "@/lib/atendimentos/erro-de-edge-function";
 
 /**
@@ -116,4 +118,47 @@ export const atualizarConversas = createServerFn({ method: "POST" })
       ownerId: context.ownerId,
       horas: data.horas,
     })) as ResultadoDaAtualizacao;
+  });
+
+/**
+ * O aviso de saúde da conexão: desconectada, ou "aberta" mas sem receber nada
+ * há horas em horário comercial. `null` = tudo certo (ou a pessoa não é da
+ * área de atendimentos: aí não há o que avisar a ela).
+ */
+export const getAvisoDaConexao = createServerFn({ method: "GET" })
+  .middleware([requireClinicMembership])
+  .handler(async ({ context }): Promise<AvisoDaConexao | null> => {
+    const { podeVerArea } = await import("@/lib/auth/niveis-de-acesso");
+    if (!podeVerArea(context.memberRole, "atendimentos", null, context.acessosExtras)) return null;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const adm: any = supabaseAdmin;
+    const [{ data: instancias }, { data: ultima }] = await Promise.all([
+      adm.from("wa_instances").select("status, phone_e164").eq("owner_id", context.ownerId),
+      adm
+        .from("wa_messages")
+        .select("sent_at")
+        .eq("owner_id", context.ownerId)
+        .eq("from_me", false)
+        .like("crm_conversation_id", "%@s.whatsapp.net")
+        .order("sent_at", { ascending: false })
+        .limit(1),
+    ]);
+    const lista = (instancias ?? []) as { status: string | null; phone_e164: string | null }[];
+    // Só conta a conexão que já teve um número: instância criada e nunca
+    // conectada não é defeito.
+    const usadas = lista.filter((i) => i.phone_e164);
+    const status = usadas.length
+      ? usadas.some((i) => i.status === "open")
+        ? "open"
+        : (usadas[0].status ?? "close")
+      : null;
+    const agora = Date.now();
+    const { hora, dia } = horaEDia(agora);
+    return avaliarConexao({
+      status,
+      ultimaRecebida: ultima?.[0]?.sent_at ? Date.parse(ultima[0].sent_at) : null,
+      agora,
+      hora,
+      diaDaSemana: dia,
+    });
   });

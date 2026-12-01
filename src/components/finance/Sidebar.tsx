@@ -1,3 +1,4 @@
+import { AvisoDaConexao } from "@/components/atendimentos/AvisoDaConexao";
 import {
   Building2,
   Home,
@@ -252,6 +253,7 @@ export function Sidebar() {
 
   return (
     <TooltipProvider delayDuration={150}>
+      <AvisoDaConexao />
       {/* Espaçador no fluxo.
           A ilha em si é `fixed`, mas alguma coisa precisa reservar o lugar
           dela — senão o conteúdo passa por baixo do vidro. Reservar aqui, e
