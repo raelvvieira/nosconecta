@@ -1,3 +1,4 @@
+import { OrigemNoAgendamento } from "@/components/agenda/OrigemNoAgendamento";
 import { useState } from "react";
 import { getConfigDoConsultorio } from "@/lib/settings/consultorio.functions";
 import { z } from "zod";
@@ -464,9 +465,8 @@ function PersonalInfoCard({ patient }: { patient: PatientDetail }) {
   const contato = !!patient.email;
   const cuidado = !!patient.professionalName;
 
-  if (!identificacao && !contato && !cuidado && !hasAddress && !hasGuardian && !patient.notes) {
-    return null;
-  }
+  // O cartão aparece sempre: a origem do paciente mora aqui, mesmo quando o
+  // resto do cadastro está em branco.
 
   return (
     <section className="surface-card p-5">
@@ -478,6 +478,10 @@ function PersonalInfoCard({ patient }: { patient: PatientDetail }) {
           <p className="text-xs text-muted-foreground">Dados do paciente</p>
 
           <div className="mt-3 divide-y divide-border">
+            {/* De onde veio: o mesmo registro da agenda e do chat. */}
+            <div className="py-1.5">
+              <OrigemNoAgendamento patientId={patient.id} />
+            </div>
             <Linha rotulo="CPF" valor={patient.cpf} />
             <Linha
               rotulo="Nascimento"

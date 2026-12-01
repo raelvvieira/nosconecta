@@ -873,7 +873,7 @@ export function AppointmentDrawer({
                   {/* De onde veio o lead. Só quando dá para saber QUEM é: paciente com
                       ficha, ou um telefone válido (o do contato do chat ou o digitado
                       para a ficha nova). */}
-                  {(form.patientId || contact?.phone || telefoneOk) && (
+                  {form.patientId || contact?.phone || telefoneOk ? (
                     <OrigemNoAgendamento
                       patientId={form.patientId}
                       phone={
@@ -882,6 +882,15 @@ export function AppointmentDrawer({
                           : (contact?.phone ?? (telefoneOk ? telefoneNovo : null))
                       }
                     />
+                  ) : (
+                    // Sempre à vista: escondido até escolher o paciente, ninguém
+                    // sabia que o campo existia.
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-foreground-secondary">Origem do lead</span>
+                      <span className="text-xs text-muted-foreground">
+                        Escolha o paciente primeiro
+                      </span>
+                    </div>
                   )}
 
                   {/* NÓS Club: a pergunta que a clínica faz no balcão.
