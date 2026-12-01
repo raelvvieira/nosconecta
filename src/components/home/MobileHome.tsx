@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ReceberDoPaciente } from "@/components/finance/ReceberDoPaciente";
 import {
   AlertTriangle,
   ArrowDownCircle,
@@ -244,8 +246,9 @@ function ProximosAtendimentos({ dados }: { dados: HomeData }) {
   );
 }
 
-function AcoesRapidas() {
+function AcoesRapidas({ verFinanceiro }: { verFinanceiro: boolean }) {
   const navigate = useNavigate();
+  const [recebendo, setRecebendo] = useState(false);
   const acoes = [
     {
       label: "Agendar",
@@ -266,7 +269,7 @@ function AcoesRapidas() {
       icon: ArrowDownCircle,
       principal: false,
       iconClass: "bg-success-soft text-success",
-      onClick: () => navigate({ to: "/recebimentos" }),
+      onClick: () => setRecebendo(true),
     },
     {
       label: "Pagamento",
@@ -279,6 +282,11 @@ function AcoesRapidas() {
 
   return (
     <section className="px-6 pt-7">
+      <ReceberDoPaciente
+        aberto={recebendo}
+        onFechar={() => setRecebendo(false)}
+        verFinanceiro={verFinanceiro}
+      />
       <h2 className="mb-3 text-xl font-bold text-foreground">Ações rápidas</h2>
       <div className="grid grid-cols-2 gap-3">
         {acoes.map((a) => (
@@ -358,7 +366,7 @@ export function MobileHome({ dados }: { dados: HomeData }) {
       <PrimeirosPassos className="mx-4 mb-4" />
       <Resumo dados={dados} />
       <ProximosAtendimentos dados={dados} />
-      <AcoesRapidas />
+      <AcoesRapidas verFinanceiro={dados.verFinanceiro} />
       <PrecisaAtencao dados={dados} />
     </div>
   );

@@ -1,5 +1,6 @@
 import { OrigemNoAgendamento } from "@/components/agenda/OrigemNoAgendamento";
 import { useState } from "react";
+import { ReceberDoPaciente } from "@/components/finance/ReceberDoPaciente";
 import { getConfigDoConsultorio } from "@/lib/settings/consultorio.functions";
 import { z } from "zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -107,6 +108,7 @@ function PatientDetailPage() {
   const irParaAba = (nova: typeof aba) =>
     navigate({ to: ".", params: { patientId }, search: { aba: nova }, replace: true });
   const [editOpen, setEditOpen] = useState(false);
+  const [recebendo, setRecebendo] = useState(false);
 
   // O botão abre o chat do sistema sempre — a conversa existente ou uma nova.
   const conversa = useAbrirConversa(patientId);
@@ -125,11 +127,9 @@ function PatientDetailPage() {
       to: "/agenda",
       search: { patientId: patient.id, patientName: patient.name, newAppointment: true },
     });
-  const receive = () =>
-    navigate({
-      to: "/recebimentos",
-      search: { status: "all", patient: patient.id, newReceivable: true },
-    });
+  // Numa janela, e não na tela de Recebimentos: quem atende no balcão recebe
+  // todo dia e não tem a área financeira.
+  const receive = () => setRecebendo(true);
 
   const statusDoPaciente =
     patient.status === "delinquent"
@@ -145,6 +145,11 @@ function PatientDetailPage() {
   return (
     <div className="min-h-dvh app-bg lg:flex">
       <Sidebar />
+      <ReceberDoPaciente
+        aberto={recebendo}
+        onFechar={() => setRecebendo(false)}
+        paciente={{ id: patient.id, nome: patient.name }}
+      />
       {/* Largura máxima de propósito: em Full HD a ficha se esticava por dois
           mil pixels, com três botões gigantes e abas a meio metro uma da
           outra. Uma coluna de leitura é mais fácil de bater o olho. */}

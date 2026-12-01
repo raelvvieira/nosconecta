@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ReceberDoPaciente } from "@/components/finance/ReceberDoPaciente";
 import {
   AlertTriangle,
   ArrowDownCircle,
@@ -21,9 +23,15 @@ import { PrimeirosPassos } from "@/components/home/PrimeirosPassos";
 export function DesktopHome({ dados }: { dados: HomeData }) {
   const navigate = useNavigate();
   const { firstName, greeting } = useGreetingUser();
+  const [recebendo, setRecebendo] = useState(false);
 
   return (
     <div className="space-y-6 md:space-y-8">
+      <ReceberDoPaciente
+        aberto={recebendo}
+        onFechar={() => setRecebendo(false)}
+        verFinanceiro={dados.verFinanceiro}
+      />
       <header className="flex flex-col xl:flex-row xl:items-end xl:justify-between gap-4 min-h-[80px]">
         <div>
           <h1 className="text-2xl md:text-3xl font-semibold leading-[1.1]">
@@ -151,7 +159,7 @@ export function DesktopHome({ dados }: { dados: HomeData }) {
           <Button
             variant="secondary"
             className="h-auto flex-row items-center justify-start gap-3 px-4 py-4"
-            onClick={() => navigate({ to: "/recebimentos" })}
+            onClick={() => setRecebendo(true)}
           >
             <ArrowDownCircle className="h-5 w-5 shrink-0" />
             <span className="text-sm font-semibold whitespace-normal text-left">
