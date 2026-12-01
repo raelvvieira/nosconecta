@@ -8,6 +8,8 @@ export interface AvisoDaConexao {
   tipo: "desconectado" | "silencio";
   titulo: string;
   texto: string;
+  /** A última mensagem RECEBIDA de paciente, em ms (para a tela dizer quando foi). */
+  ultimaRecebida: number | null;
 }
 
 /** Horas sem receber, em horário comercial, a partir das quais avisamos. */
@@ -30,6 +32,7 @@ export function avaliarConexao(e: {
       tipo: "desconectado",
       titulo: "WhatsApp desconectado",
       texto: "As mensagens não estão chegando nem saindo. Reconecte o número.",
+      ultimaRecebida: e.ultimaRecebida,
     };
   }
   // Silêncio só é estranho em dia útil, e depois que o expediente já teve
@@ -40,9 +43,10 @@ export function avaliarConexao(e: {
   if (horas < HORAS_DE_SILENCIO) return null;
   return {
     tipo: "silencio",
-    titulo: "Nenhuma mensagem recebida há horas",
+    titulo: "Pacientes sem mensagens no sistema há horas",
     texto:
-      "A conexão do WhatsApp aparece como aberta, mas não chega mensagem há mais de " +
-      `${HORAS_DE_SILENCIO} horas. Confira no celular e, se houver mensagens lá, reconecte e use "Atualizar conversas".`,
+      "O envio funciona, mas nenhuma mensagem DE PACIENTE entra no sistema há mais de " +
+      `${HORAS_DE_SILENCIO} horas. Se no celular há mensagens novas, a conexão travou: desconecte e conecte o número de novo.`,
+    ultimaRecebida: e.ultimaRecebida,
   };
 }
