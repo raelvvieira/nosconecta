@@ -217,7 +217,10 @@ async function lerClinica(agente: {
         modelo: agente.model,
         instrucao,
         pergunta: perguntaDaLeitura(anterior, transcricaoNumerada(msgs)),
-        maxTokens: 700,
+        // Eram 700, e a resposta média saía com 692: o JSON era cortado no
+        // meio e não dava para ler. O teto existe para segurar um caso fora da
+        // curva, não para caber justo.
+        maxTokens: 2500,
         formato: FORMATO_DA_LEITURA_DO_LEAD,
         nomeDoFormato: "leitura_do_lead",
         anotarUso: (uso) => void anotarConsumo(supabase, ownerId, "lead", uso),
@@ -233,7 +236,23 @@ async function lerClinica(agente: {
     try {
       bruto = JSON.parse(texto);
     } catch {
+      // Marca como vista mesmo assim. Sem isto a mesma conversa voltava a cada
+      // 10 minutos, para sempre: em novembro foram ~1.900 chamadas por dia para
+      // gravar ~12 leituras, e foi isso que zerou o crédito da OpenAI em 01/12.
+      // A leitura anterior fica como estava; mensagem nova traz a conversa de
+      // volta, que é quando há o que ler de novo.
       console.warn(`[lead] resposta ilegível para ${p.crmContactId}`);
+      await supabase.from("lead_inteligencia").upsert(
+        {
+          owner_id: ownerId,
+          fone: p.fone,
+          crm_contact_id: p.crmContactId,
+          conversation_id: p.conversas[0],
+          lido_ate: p.ultima,
+          atualizado_em: new Date().toISOString(),
+        },
+        { onConflict: "owner_id,fone" },
+      );
       continue;
     }
 
