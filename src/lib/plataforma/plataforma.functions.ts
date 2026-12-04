@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tabelas novas, fora do types.ts do Lovable */
+import { menusOcultosValidos, type MenuOcultavel } from "@/lib/auth/niveis-de-acesso";
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { custoEmUsd, precoDoModelo, type PrecoDoModelo } from "@/lib/agente-ia/consumo";
@@ -56,6 +57,8 @@ export interface Consultorio {
   situacao: Situacao;
   responsavelAvaliacao: string;
   clubLigado: boolean;
+  /** Menus escondidos para a equipe deste consultório. */
+  menusOcultos: MenuOcultavel[];
   franquia: number;
   extras: number;
   criadoEm: string;
@@ -124,6 +127,7 @@ export const listarConsultorios = createServerFn({ method: "GET" })
         situacao: (c.situacao === "suspensa" ? "suspensa" : "ativa") as Situacao,
         responsavelAvaliacao: String(c.responsavel_avaliacao ?? ""),
         clubLigado: !!c.club_ligado,
+        menusOcultos: menusOcultosValidos(c.menus_ocultos),
         franquia: Number(c.franquia_conversas_mes ?? 0),
         extras: Number(c.conversas_extras ?? 0),
         criadoEm: c.criado_em,
@@ -149,6 +153,7 @@ export const salvarConsultorio = createServerFn({ method: "POST" })
       situacao: Situacao;
       responsavelAvaliacao: string;
       clubLigado: boolean;
+      menusOcultos?: string[];
       franquia: number;
     }) => {
       if (!["ativa", "suspensa"].includes(input.situacao)) {
@@ -165,6 +170,7 @@ export const salvarConsultorio = createServerFn({ method: "POST" })
           .trim()
           .slice(0, 120),
         clubLigado: !!input.clubLigado,
+        menusOcultos: menusOcultosValidos(input.menusOcultos),
         franquia,
       };
     },
@@ -179,6 +185,7 @@ export const salvarConsultorio = createServerFn({ method: "POST" })
         situacao: data.situacao,
         responsavel_avaliacao: data.responsavelAvaliacao || null,
         club_ligado: data.clubLigado,
+        menus_ocultos: data.menusOcultos,
         franquia_conversas_mes: data.franquia,
         atualizado_em: new Date().toISOString(),
       })

@@ -1,7 +1,7 @@
 // O que o plano do consultório liga no site. A regra é a mesma das Edge
 // Functions: vem de `supabase/functions/_shared/plano-do-consultorio.ts`,
 // importada daqui para não existir uma segunda versão.
-import type { RecursosDoConsultorio } from "@/lib/auth/niveis-de-acesso";
+import { menusOcultosValidos, type RecursosDoConsultorio } from "@/lib/auth/niveis-de-acesso";
 import {
   consultorioParado,
   semIaPorque,
@@ -12,13 +12,18 @@ export { consultorioParado, semIaPorque, type FichaDoPlano };
 
 export interface FichaDoSite extends FichaDoPlano {
   club_ligado: boolean | null;
+  menus_ocultos?: string[] | null;
 }
 
 /** Sem ficha (consultório de antes das fichas), tudo continua ligado: não se
  *  tira nada de ninguém por falta de cadastro. */
 export function recursosDaFicha(ficha: FichaDoSite | null, agora: Date): RecursosDoConsultorio {
   if (!ficha) return { ia: true, club: true };
-  return { ia: semIaPorque(ficha) === null, club: !!ficha.club_ligado };
+  return {
+    ia: semIaPorque(ficha) === null,
+    club: !!ficha.club_ligado,
+    ocultos: menusOcultosValidos(ficha.menus_ocultos),
+  };
 }
 
 /** A ficha de quem está logado, pela própria sessão (a regra de leitura de
@@ -30,7 +35,7 @@ export async function lerFichaDoSite(
 ): Promise<FichaDoSite | null> {
   const { data, error } = await supabase
     .from("clinicas")
-    .select("situacao, club_ligado")
+    .select("situacao, club_ligado, menus_ocultos")
     .eq("owner_id", ownerId)
     .maybeSingle();
   if (error) return null;

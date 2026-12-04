@@ -48,6 +48,9 @@ export const getMembershipStatus = createServerFn({ method: "GET" })
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabelas fora de types.ts
       const adm: any = supabaseAdmin;
       const ficha = await lerFichaDoSite(adm, visita.ownerId);
+      // Quem administra a plataforma vê tudo; o que está escondido para o
+      // cliente vai à parte, para o menu mostrar que só ela enxerga.
+      const doCliente = recursosDaFicha(ficha, new Date());
       const { data: clinica } = await adm
         .from("clinicas")
         .select("nome")
@@ -59,7 +62,7 @@ export const getMembershipStatus = createServerFn({ method: "GET" })
         acessosExtras: [],
         unitId: null,
         name: null,
-        recursos: recursosDaFicha(ficha, new Date()),
+        recursos: { ...doCliente, ocultos: [], soVoce: doCliente.ocultos ?? [] },
         // Quem dá suporte nunca fica trancado pela conta parada do cliente.
         parado: null,
         visita: { nome: String(clinica?.nome ?? "consultório"), expiraEm: visita.expiraEm },

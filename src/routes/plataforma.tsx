@@ -25,6 +25,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  MENUS_OCULTAVEIS,
+  ROTULO_DO_MENU_OCULTAVEL,
+  type MenuOcultavel,
+} from "@/lib/auth/niveis-de-acesso";
 import { cn } from "@/lib/utils";
 import {
   criarConviteDeConsultorio,
@@ -174,6 +179,11 @@ function CartaoDoConsultorio({
             {NOME_DA_SITUACAO[c.situacao]}
           </span>
           {c.clubLigado && <span className="rounded-full bg-surface-muted px-2.5 py-1">Club</span>}
+          {c.menusOcultos.length > 0 && (
+            <span className="rounded-full bg-surface-muted px-2.5 py-1">
+              {c.menusOcultos.length} menu(s) escondido(s)
+            </span>
+          )}
         </div>
       </div>
 
@@ -245,6 +255,7 @@ function EditarConsultorio({ c, onFechar }: { c: Consultorio; onFechar: () => vo
   const [situacao, setSituacao] = useState<Situacao>(c.situacao);
   const [responsavel, setResponsavel] = useState(c.responsavelAvaliacao);
   const [club, setClub] = useState(c.clubLigado);
+  const [ocultos, setOcultos] = useState<MenuOcultavel[]>(c.menusOcultos);
   const [franquia, setFranquia] = useState(String(c.franquia));
   const [salvando, setSalvando] = useState(false);
 
@@ -259,6 +270,7 @@ function EditarConsultorio({ c, onFechar }: { c: Consultorio; onFechar: () => vo
           situacao,
           responsavelAvaliacao: responsavel,
           clubLigado: club,
+          menusOcultos: ocultos,
           franquia: Number(franquia),
         },
       });
@@ -326,6 +338,28 @@ function EditarConsultorio({ c, onFechar }: { c: Consultorio; onFechar: () => vo
           <div className="flex items-center justify-between">
             <Label htmlFor="p-club">Club do paciente</Label>
             <Switch id="p-club" checked={club} onCheckedChange={setClub} />
+          </div>
+          <div className="space-y-2 rounded-xl border border-border p-3">
+            <div>
+              <p className="text-sm font-medium">Menus escondidos</p>
+              <p className="text-xs text-muted-foreground">
+                Somem para toda a equipe deste consultório. Você continua vendo ao entrar na conta.
+              </p>
+            </div>
+            {MENUS_OCULTAVEIS.map((m) => (
+              <div key={m} className="flex items-center justify-between">
+                <Label htmlFor={`p-oculto-${m}`}>{ROTULO_DO_MENU_OCULTAVEL[m]}</Label>
+                <Switch
+                  id={`p-oculto-${m}`}
+                  checked={ocultos.includes(m)}
+                  onCheckedChange={(ligado) =>
+                    setOcultos((atual) =>
+                      ligado ? [...new Set([...atual, m])] : atual.filter((x) => x !== m),
+                    )
+                  }
+                />
+              </div>
+            ))}
           </div>
           <DialogFooter>
             <Button type="submit" variant="premium" disabled={salvando}>

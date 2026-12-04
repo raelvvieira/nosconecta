@@ -50,6 +50,8 @@ export const requireClinicMembership = createMiddleware({ type: "function" })
           permissions: [] as string[],
           unitId: null as string | null,
           isAdmin: true,
+          /** A plataforma dentro da conta de um cliente: vê os menus escondidos. */
+          emVisita: true,
         },
       });
     }
@@ -70,6 +72,7 @@ export const requireClinicMembership = createMiddleware({ type: "function" })
         // null = admin, enxerga todas as unidades da clínica.
         unitId: (member.unit_id ?? null) as string | null,
         isAdmin: member.role === "admin",
+        emVisita: false,
       },
     });
   });

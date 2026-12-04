@@ -149,7 +149,42 @@ export function podeVerArea(
   // recursos informados (carregando, ou quem chama não sabe), vale só o nível.
   if (recursos && area === "agente_ia" && !recursos.ia) return false;
   if (recursos && area === "club" && !recursos.club) return false;
+  // Menu que a plataforma escondeu deste consultório: some para toda a equipe,
+  // inclusive para quem administra a clínica.
+  if ((recursos?.ocultos as readonly string[] | undefined)?.includes(area)) return false;
   return true;
+}
+
+/**
+ * Os menus que a plataforma pode esconder de um consultório.
+ *
+ * Três são áreas inteiras; "locacoes" é uma rota só (a tela de Locações é da
+ * área da agenda, e a agenda fica).
+ */
+export const MENUS_OCULTAVEIS = ["financeiro", "estoque", "agente_ia", "locacoes"] as const;
+export type MenuOcultavel = (typeof MENUS_OCULTAVEIS)[number];
+
+export const ROTULO_DO_MENU_OCULTAVEL: Record<MenuOcultavel, string> = {
+  financeiro: "Financeiro",
+  estoque: "Estoque",
+  agente_ia: "Agente de IA",
+  locacoes: "Locações",
+};
+
+/** Só o que é de fato um menu ocultável; o resto é descartado. */
+export function menusOcultosValidos(valor: unknown): MenuOcultavel[] {
+  if (!Array.isArray(valor)) return [];
+  return [...new Set(valor)].filter((m): m is MenuOcultavel =>
+    (MENUS_OCULTAVEIS as readonly unknown[]).includes(m),
+  );
+}
+
+/** A chave do menu ocultável a que esta rota pertence, se pertence a algum. */
+export function menuOcultavelDaRota(pathname: string): MenuOcultavel | null {
+  const p = String(pathname ?? "").split("?")[0];
+  if (p === "/locacoes") return "locacoes";
+  const area = areaDaRota(p);
+  return area === "financeiro" || area === "estoque" || area === "agente_ia" ? area : null;
 }
 
 /**
@@ -202,6 +237,12 @@ export interface RecursosDoConsultorio {
   ia: boolean;
   /** O Club do paciente: só onde a plataforma ligou (a NÓS). */
   club: boolean;
+  /** Menus que a plataforma escondeu deste consultório. Vazio para quem
+   *  administra a plataforma e entrou na conta: ela vê tudo. */
+  ocultos?: readonly MenuOcultavel[];
+  /** Só na visita da plataforma: o que está escondido para o cliente. O menu
+   *  mostra esses itens à parte, para ficar claro que só ela os vê. */
+  soVoce?: readonly MenuOcultavel[];
 }
 
 /**
@@ -270,7 +311,14 @@ export function podeAbrir(
 ): boolean {
   const area = areaDaRota(pathname);
   if (!area) return true;
+  if (rotaOculta(pathname, recursos)) return false;
   return podeVerArea(nivel, area, recursos, extras);
+}
+
+/** A rota está entre os menus que a plataforma escondeu deste consultório? */
+export function rotaOculta(pathname: string, recursos?: RecursosDoConsultorio | null): boolean {
+  const menu = menuOcultavelDaRota(pathname);
+  return !!menu && !!recursos?.ocultos?.includes(menu);
 }
 
 /**

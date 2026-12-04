@@ -1,3 +1,4 @@
+import { menuOcultavelDaRota } from "@/lib/auth/niveis-de-acesso";
 import { AvisoDaConexao } from "@/components/atendimentos/AvisoDaConexao";
 import { FaixaDeVisita } from "@/components/plataforma/FaixaDeVisita";
 import {
@@ -83,6 +84,10 @@ export function Sidebar() {
   // O menu passa a mostrar só o que o nível alcança. Até 20/10 todo mundo via
   // tudo — a recepção abria o faturamento da clínica pelo menu lateral. Ver
   // `niveis-de-acesso.ts`.
+  const soVoce = (rota: string) => {
+    const menu = menuOcultavelDaRota(rota);
+    return !!menu && !!recursos?.soVoce?.includes(menu);
+  };
   const modulos = useMemo(
     () => doNivel(MODULOS, nivel, recursos, acessosExtras),
     [nivel, recursos, acessosExtras],
@@ -389,7 +394,7 @@ export function Sidebar() {
             onVoltar={submenu ? () => setVoltouAosModulos(true) : undefined}
           />
 
-          {(submenu ? submenu.itens : modulos).map((destino) => (
+          {(submenu ? submenu.itens : modulos.filter((m) => !soVoce(m.to))).map((destino) => (
             <div key={destino.to}>
               <ItemDeMenu
                 destino={destino}
@@ -398,6 +403,35 @@ export function Sidebar() {
               />
             </div>
           ))}
+
+          {/* A plataforma dentro da conta de um cliente: os módulos que estão
+              escondidos para ele ficam à parte, para não haver dúvida de que
+              só ela os vê. */}
+          {!submenu && modulos.some((m) => soVoce(m.to)) && (
+            <>
+              <div
+                className={cn(
+                  "mt-3 border-t border-border/60 pt-3",
+                  !collapsed &&
+                    "px-3 text-3xs font-semibold uppercase tracking-[0.06em] text-muted-foreground",
+                )}
+                title="Escondidos para este consultório. Só você vê."
+              >
+                {!collapsed && "Outros · só você vê"}
+              </div>
+              {modulos
+                .filter((m) => soVoce(m.to))
+                .map((destino) => (
+                  <div key={destino.to}>
+                    <ItemDeMenu
+                      destino={destino}
+                      ativo={moduloAtivo(destino)}
+                      collapsed={collapsed}
+                    />
+                  </div>
+                ))}
+            </>
+          )}
         </nav>
 
         {/* ── O cartão da conta ────────────────────────────────────────────

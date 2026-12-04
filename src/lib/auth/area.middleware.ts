@@ -30,9 +30,12 @@ export function exigeArea(area: AreaDoApp) {
       // O plano do consultório só pesa nas áreas que ele liga e desliga. Nas
       // outras, nada a ler.
       const recursos =
-        area === "agente_ia" || area === "club"
+        area === "agente_ia" || area === "club" || area === "financeiro" || area === "estoque"
           ? recursosDaFicha(await lerFichaDoSite(context.supabase, context.ownerId), new Date())
           : null;
+      // Menu escondido pela plataforma vale para a equipe do consultório, não
+      // para a própria plataforma em visita.
+      if (recursos && context.emVisita) recursos.ocultos = [];
       if (!podeVerArea(context.memberRole, area, recursos, context.acessosExtras)) {
         // Mensagem curta e sem detalhe: quem chegou aqui ou errou o caminho,
         // ou está tentando. Nenhum dos dois ganha nada sabendo mais.

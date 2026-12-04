@@ -1,6 +1,7 @@
 import {
   areaDaRota,
   podeVerArea,
+  rotaOculta,
   type NivelDeAcesso,
   type RecursosDoConsultorio,
 } from "@/lib/auth/niveis-de-acesso";
@@ -189,6 +190,7 @@ export function doNivel<T extends ItemDoMenu>(
     const area = areaDaRota(i.to);
     // Destino fora das áreas conhecidas não é escondido por nível — quem o
     // criou decide, e esconder calado seria pior que mostrar.
+    if (rotaOculta(i.to, recursos)) return false;
     return area === null || podeVerArea(nivel, area, recursos, extras);
   });
 }

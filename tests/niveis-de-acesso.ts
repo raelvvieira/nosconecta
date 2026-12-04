@@ -211,6 +211,44 @@ conferir("administrador abre tudo", podeAbrir("admin", "/configuracoes/dias-de-v
 conferir("o login passa sem nível", podeAbrir(null, "/auth"), true);
 conferir("o convite também", podeAbrir(null, "/convite/xyz"), true);
 
+// ── Menus escondidos pela plataforma ─────────────────────────────────────
+// O consultório simplificado: Financeiro, Estoque, Agente de IA e Locações
+// somem para toda a equipe, até para quem administra a clínica. A plataforma,
+// em visita, continua vendo tudo.
+const simples = {
+  ia: true,
+  club: false,
+  ocultos: ["financeiro", "estoque", "agente_ia", "locacoes"] as const,
+};
+conferir(
+  "admin do simples não abre o Financeiro",
+  podeAbrir("admin", "/recebimentos", simples),
+  false,
+);
+conferir("nem o Estoque", podeAbrir("admin", "/estoque", simples), false);
+conferir("nem o Agente de IA", podeAbrir("admin", "/agente-ia", simples), false);
+conferir("nem as Locações", podeAbrir("admin", "/locacoes", simples), false);
+conferir("mas abre a Agenda", podeAbrir("admin", "/agenda", simples), true);
+conferir("e o funil", podeAbrir("admin", "/atendimentos/pipeline", simples), true);
+conferir("e a Inteligência", podeAbrir("admin", "/inteligencia/comercial", simples), true);
+conferir(
+  "acesso extra não fura o que a plataforma escondeu",
+  podeAbrir("reception", "/recebimentos", simples, ["financeiro"]),
+  false,
+);
+const visita = { ia: true, club: false, ocultos: [], soVoce: simples.ocultos };
+conferir(
+  "a plataforma em visita abre o Financeiro",
+  podeAbrir("admin", "/recebimentos", visita),
+  true,
+);
+conferir("e as Locações", podeAbrir("admin", "/locacoes", visita), true);
+conferir(
+  "sem nada escondido, tudo como antes",
+  podeAbrir("admin", "/estoque", { ia: true, club: true }),
+  true,
+);
+
 if (falhas.length) {
   console.error(`${falhas.length} falha(s):`);
   for (const f of falhas) console.error("  - " + f);

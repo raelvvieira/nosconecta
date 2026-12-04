@@ -114,8 +114,8 @@ conferir("começo do mês", comecoDoMesDoBrasil(agora).toISOString(), "2026-10-0
 
 // ── Menu e rotas ─────────────────────────────────────────────────────────
 const basico = recursosDaFicha({ situacao: "suspensa", club_ligado: false }, agora);
-conferir("recursos do pausado", basico, { ia: false, club: false });
-conferir("recursos da NÓS", recursosDaFicha(NOS, agora), { ia: true, club: true });
+conferir("recursos do pausado", basico, { ia: false, club: false, ocultos: [] });
+conferir("recursos da NÓS", recursosDaFicha(NOS, agora), { ia: true, club: true, ocultos: [] });
 conferir("recursos sem ficha", recursosDaFicha(null, agora), { ia: true, club: true });
 conferir("admin do pausado não abre a assistente", podeAbrir("admin", "/agente-ia", basico), false);
 conferir("admin do pausado não abre o Club", podeVerArea("admin", "club", basico), false);
