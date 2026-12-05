@@ -59,6 +59,7 @@ async function lerClinica(agente: {
   owner_id: string;
   api_key: string | null;
   model: string | null;
+  modelo_rotinas?: string | null;
 }) {
   const ownerId = agente.owner_id;
   const agora = Date.now();
@@ -214,7 +215,9 @@ async function lerClinica(agente: {
     try {
       texto = await chamarModelo({
         chave: agente.api_key,
-        modelo: agente.model,
+        // Organizar o funil é rotina de bastidor: modelo mais barato quando
+        // configurado; sem ele, o mesmo da conversa.
+        modelo: agente.modelo_rotinas?.trim() || agente.model,
         instrucao,
         pergunta: perguntaDaLeitura(anterior, transcricaoNumerada(msgs)),
         // Eram 700, e a resposta média saía com 692: o JSON era cortado no
@@ -303,7 +306,7 @@ Deno.serve(async (req) => {
   try {
     const { data: agentes, error } = await supabase
       .from("ai_agents")
-      .select("owner_id, api_key, model");
+      .select("owner_id, api_key, model, modelo_rotinas");
     if (error) throw new Error(error.message);
 
     const resultado = [];
