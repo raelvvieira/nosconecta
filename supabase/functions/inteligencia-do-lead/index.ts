@@ -14,6 +14,11 @@
 // ── O que NÃO acontece aqui ─────────────────────────────────────────────
 //
 // Nenhuma mensagem é enviada e nada muda na agenda.
+//
+// ── Modelo ──────────────────────────────────────────────────────────────
+//
+// Usa `ai_agents.modelo_rotinas` (mais barato) quando configurado; sem ele, o
+// mesmo modelo da conversa com o paciente.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamarModelo } from "../_shared/modelo-de-atendimento.ts";
 import { anotarConsumo } from "../_shared/consumo-da-ia.ts";
