@@ -6,7 +6,7 @@ import { TriangleAlert, X } from "lucide-react";
 import { getAvisoDaConexao } from "@/lib/atendimentos/conexao.functions";
 
 /**
- * Aviso fixo no topo quando o WhatsApp está desconectado, ou "aberto" mas sem
+ * Aviso discreto, no canto de baixo, quando o WhatsApp está desconectado, ou "aberto" mas sem
  * receber nada há horas. Aparece em qualquer tela, para quem é de atendimentos
  * — foi um dia inteiro sem mensagens antes de alguém perceber.
  */
@@ -51,39 +51,35 @@ export function AvisoDaConexao() {
         minute: "2-digit",
       })
     : null;
+  // Uma pílula discreta no canto, e não um quadro por cima da tela: o aviso
+  // precisa existir (a conexão trava sem ninguém notar), mas não pode cobrir
+  // o que a pessoa está fazendo. O texto completo fica na dica.
+  const rotulo = aviso.tipo === "desconectado" ? "WhatsApp desconectado" : "WhatsApp sem receber";
+  const dica = [aviso.texto, quando ? `Última mensagem de paciente recebida: ${quando}.` : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div
-      role="alert"
-      className="fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-3 [pointer-events:none]"
+      role="status"
+      title={dica}
+      className="fixed bottom-3 right-3 z-40 flex items-center gap-1 rounded-full border border-danger/30 bg-card/95 py-1 pl-3 pr-1 text-xs shadow-1 backdrop-blur-xl"
     >
-      <div className="flex max-w-2xl items-start gap-3 rounded-2xl border border-danger/30 bg-card/95 px-4 py-3 shadow-2 backdrop-blur-xl [pointer-events:auto]">
-        <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
-        <div className="min-w-0 text-sm">
-          <p className="font-semibold text-danger">{aviso.titulo}</p>
-          <p className="mt-0.5 text-muted-foreground">{aviso.texto}</p>
-          {quando && (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Última mensagem de paciente recebida: {quando}.
-            </p>
-          )}
-          {pathname !== "/atendimentos/conexao" && (
-            <Link
-              to="/atendimentos/conexao"
-              className="mt-1 inline-block font-medium text-pink hover:underline"
-            >
-              Abrir a Conexão
-            </Link>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={fechar}
-          aria-label="Fechar o aviso por uma hora"
-          className="press -mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+      <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-danger" />
+      {pathname !== "/atendimentos/conexao" ? (
+        <Link to="/atendimentos/conexao" className="font-medium text-danger hover:underline">
+          {rotulo}
+        </Link>
+      ) : (
+        <span className="font-medium text-danger">{rotulo}</span>
+      )}
+      <button
+        type="button"
+        onClick={fechar}
+        aria-label="Fechar o aviso por uma hora"
+        className="press grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
     </div>
   );
 }
