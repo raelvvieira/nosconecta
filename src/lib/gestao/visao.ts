@@ -36,6 +36,20 @@ export interface PontoDaEvolucao {
   margem: number | null;
 }
 
+export interface RetratoDoMes {
+  receita: number;
+  custosVariaveis: number;
+  despesasFixas: number;
+  financeiro: number;
+  investimento: number;
+  /** Receita menos tudo o que saiu. */
+  sobra: number;
+  /** Parte da receita do mês que ainda não foi recebida. */
+  aReceber: number;
+  /** As maiores despesas do mês, por categoria, da maior para a menor. */
+  maiores: { nome: string; valor: number }[];
+}
+
 export interface UnidadeNoPainel {
   id: string;
   nome: string;
@@ -84,6 +98,9 @@ export interface VisaoDeGestao {
     club: { indicadas: number; confirmadas: number } | null;
   };
   evolucao: PontoDaEvolucao[];
+  /** O caminho da receita até a sobra do mês, pelos grupos da DRE, e as
+   *  maiores despesas. É o que o topo da tela conta em uma frase e um gráfico. */
+  retrato: RetratoDoMes;
   /** Só com todas as unidades à vista e mais de uma ativa. */
   porUnidade: UnidadeNoPainel[];
   /** A meta de faturamento do mês. `valor` nulo = ainda não cadastrada; `andamento`
@@ -242,6 +259,37 @@ export async function montarVisaoDeGestao(
   const atual = evolucao[5];
   const anterior = evolucao[4];
 
+  const doGrupo = (g: "custo_variavel" | "despesa_fixa" | "financeiro" | "investimento") =>
+    dre.linhas[g].porMes[5] ?? 0;
+  const centavos = (n: number) => Math.round(n * 100) / 100;
+  const retrato: RetratoDoMes = {
+    receita: atual.receita,
+    custosVariaveis: doGrupo("custo_variavel"),
+    despesasFixas: doGrupo("despesa_fixa"),
+    financeiro: doGrupo("financeiro"),
+    investimento: doGrupo("investimento"),
+    sobra: centavos(
+      atual.receita -
+        doGrupo("custo_variavel") -
+        doGrupo("despesa_fixa") -
+        doGrupo("financeiro") -
+        doGrupo("investimento"),
+    ),
+    aReceber: centavos(
+      lancamentos
+        .filter(
+          (l) => l.tipo === "receivable" && l.status !== "paid" && l.dueDate.slice(0, 7) === mes,
+        )
+        .reduce((a, l) => a + l.amount, 0),
+    ),
+    maiores: (["custo_variavel", "despesa_fixa", "financeiro", "investimento"] as const)
+      .flatMap((g) => dre.linhas[g].categorias)
+      .map((c) => ({ nome: c.nome, valor: centavos(c.porMes[5] ?? 0) }))
+      .filter((c) => c.valor > 0)
+      .sort((a, b) => b.valor - a.valor)
+      .slice(0, 7),
+  };
+
   // ── Indicadores do mês e do anterior ───────────────────────────────
   const doPeriodo = (m: string) => {
     const lista = doMes(m);
@@ -378,6 +426,7 @@ export async function montarVisaoDeGestao(
     },
     pacientes: { ...pAtual.grupos, club },
     evolucao,
+    retrato,
     porUnidade,
     meta: { valor: valorDaMeta, andamento: andamentoDaMeta },
     avisos,

@@ -1,3 +1,4 @@
+import { CascataDoMes, fraseDoMes, MaioresDespesas } from "@/components/inteligencia/RetratoDoMes";
 import { lazy, type ReactNode } from "react";
 import {
   CalendarCheck,
@@ -166,11 +167,14 @@ export function PainelDeGestao({
       {/* ── Cabeçalho ─────────────────────────────────────────────── */}
       <header className="space-y-4">
         <div>
-          <h1 className="text-[26px] font-semibold leading-[1.1] tracking-tight md:text-3xl">
-            Visão geral
+          <h1 className="max-w-[24ch] text-[26px] font-semibold leading-[1.1] tracking-tight md:text-[34px]">
+            {dados ? fraseDoMes(nomeDoMes(mes), dados.retrato, parcial) : "Visão geral"}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Resultado, eficiência e crescimento da clínica, em um só lugar.
+          <p className="mt-2 text-sm text-muted-foreground">
+            Sobra é o que fica da receita depois de todas as despesas lançadas no mês.
+            {dados && dados.retrato.aReceber > 0 && (
+              <> A receita inclui {reais(dados.retrato.aReceber)} que ainda não foram recebidos.</>
+            )}
           </p>
         </div>
         {abas}
@@ -237,8 +241,26 @@ export function PainelDeGestao({
         <Esqueleto />
       ) : (
         <div className={cn("space-y-9 transition-opacity", carregando && "opacity-60")}>
+          {/* ── O mês em um gráfico ─────────────────────────────────── */}
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <section className="rounded-2xl bg-muted/50 p-5 md:p-6">
+              <h2 className="text-lg font-semibold tracking-tight">Da receita à sobra</h2>
+              <p className="mb-5 mt-0.5 text-sm text-muted-foreground">
+                Cada barra é o que sai da receita até chegar ao que ficou.
+              </p>
+              <CascataDoMes retrato={dados.retrato} />
+            </section>
+            <section className="rounded-2xl bg-muted/50 p-5 md:p-6">
+              <h2 className="text-lg font-semibold tracking-tight">Para onde foi o dinheiro</h2>
+              <p className="mb-5 mt-0.5 text-sm text-muted-foreground">
+                As maiores despesas do mês.
+              </p>
+              <MaioresDespesas retrato={dados.retrato} />
+            </section>
+          </div>
+
           {/* ── 1. Resumo ───────────────────────────────────────────── */}
-          <Secao titulo="Resumo">
+          <Secao titulo="Os números do mês">
             <GrupoDeKpis colunas="xl:grid-cols-3">
               <KpiCard
                 label="Receita realizada"
