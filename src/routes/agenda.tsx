@@ -452,7 +452,7 @@ function AgendaPage() {
         />
 
         {/* O empenho da recepção no WhatsApp, hoje */}
-        <EmpenhoDaRecepcao />
+        <EmpenhoDaRecepcao appointments={appointments} date={todayStr} />
 
         {/* Stats */}
         <AgendaStatsCards
