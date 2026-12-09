@@ -9,6 +9,7 @@ import { CalendarDays, Plus, Lock, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sidebar } from "@/components/finance/Sidebar";
 import { AgendaStatsCards } from "@/components/agenda/AgendaStatsCards";
+import { EmpenhoDaRecepcao } from "@/components/agenda/EmpenhoDaRecepcao";
 import { WeeklyCalendar } from "@/components/agenda/WeeklyCalendar";
 import { AppointmentDrawer, type OpcoesDoSave } from "@/components/agenda/AppointmentDrawer";
 import { ResumoDoPaciente } from "@/components/agenda/ResumoDoPaciente";
@@ -449,6 +450,9 @@ function AgendaPage() {
             </>
           }
         />
+
+        {/* O empenho da recepção no WhatsApp, hoje */}
+        <EmpenhoDaRecepcao />
 
         {/* Stats */}
         <AgendaStatsCards
