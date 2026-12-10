@@ -28,9 +28,8 @@ import {
 // O quadro de Leads: o funil que se organiza sozinho.
 //
 // Sem arrastar, como Clientes: a coluna sai do ponto da conversa (lido pela
-// Inteligência do Lead) e da agenda. Quem sumiu fica na coluna onde parou,
-// escondido até alguém pedir "ver parados" — o valor dele continua somando no
-// topo, que é o que diz quanto ficou para trás.
+// Inteligência do Lead) e da agenda. Quem sumiu (mais de 7 dias sem mensagem)
+// fica na coluna onde parou, sempre visível: abaixo dos ativos e mais apagado.
 
 // ── Peças ──────────────────────────────────────────────────────────────────
 
@@ -285,6 +284,7 @@ function Coluna({
             é o número que diz quanto está em jogo ali. */}
         <span className="ml-auto shrink-0 text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{resumo?.ativos ?? 0}</span> ativos
+          {resumo && resumo.parados > 0 && ` · ${resumo.parados} parados`}
           {resumo && resumo.valor > 0 && ` · ${valorCurto(resumo.valor)}`}
         </span>
       </div>
@@ -550,7 +550,6 @@ function Detalhe({
 export function QuadroDeLeads({ busca, publico }: { busca: string; publico: Publico }) {
   const { abrir, dialogo } = useDisparoDeColuna();
   const buscarFunil = useServerFn(getFunilDeLeads);
-  const [verParados, setVerParados] = useState(false);
   const [aberto, setAberto] = useState<LeadNoFunil | null>(null);
 
   const funil = useQuery({
@@ -560,19 +559,17 @@ export function QuadroDeLeads({ busca, publico }: { busca: string; publico: Publ
     refetchInterval: 5 * 60_000,
   });
 
-  const { porEtapa, parados } = useMemo(() => {
+  // Todo mundo aparece, parados inclusive. Na coluna, os ativos vêm antes;
+  // dentro de cada grupo, a ordem que veio do servidor (melhor nota primeiro).
+  const porEtapa = useMemo(() => {
     const mapa = new Map<string, LeadNoFunil[]>();
-    let parados = 0;
     for (const l of funil.data?.leads ?? []) {
       if (!pessoaCasa(busca, { name: l.name, phone: l.fone })) continue;
-      if (l.parado) {
-        parados++;
-        if (!verParados) continue;
-      }
       mapa.set(l.stage, [...(mapa.get(l.stage) ?? []), l]);
     }
-    return { porEtapa: mapa, parados };
-  }, [funil.data, busca, verParados]);
+    for (const lista of mapa.values()) lista.sort((a, b) => Number(a.parado) - Number(b.parado));
+    return mapa;
+  }, [funil.data, busca]);
 
   if (funil.data?.indisponivel) {
     return (
@@ -594,21 +591,6 @@ export function QuadroDeLeads({ busca, publico }: { busca: string; publico: Publ
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 pt-1">
-        <button
-          type="button"
-          onClick={() => setVerParados((v) => !v)}
-          className={cn(
-            "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-            verParados
-              ? "border-foreground bg-foreground text-white"
-              : "border-border bg-white text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {verParados ? "Esconder parados" : `Ver parados (${parados})`}
-        </button>
-      </div>
-
       <div className="custom-scroll mt-3 flex min-h-0 flex-1 gap-3 overflow-x-auto pb-2">
         {colunas.map((regra) => (
           <Coluna
