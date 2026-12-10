@@ -151,29 +151,36 @@ function AnelDoScore({ lead, tamanho = 34 }: { lead: LeadNoFunil; tamanho?: numb
 }
 
 function Sinal({ lead }: { lead: LeadNoFunil }) {
-  if (lead.risco.curto) {
-    const alto = lead.risco.nivel === "alto";
-    return (
-      <span
-        className={cn(
-          "inline-flex min-w-0 items-center gap-1 truncate rounded-full px-2 py-0.5 text-3xs font-medium",
-          alto ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning",
-        )}
-        title={lead.risco.motivo ?? undefined}
-      >
-        <span
-          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", alto ? "bg-danger" : "bg-warning")}
-        />
-        <span className="truncate">{lead.risco.curto}</span>
-      </span>
-    );
-  }
+  // O tempo desde a última mensagem aparece SEMPRE; o alerta, quando há, vem
+  // ao lado. Antes um escondia o outro e metade dos cards ficava sem tempo.
   const ha = haQuanto(lead.ultimaMensagem);
-  if (!ha) return null;
+  const alto = lead.risco.nivel === "alto";
   return (
-    <span className="inline-flex items-center gap-1 text-3xs text-muted-foreground">
-      <Clock className="h-3 w-3" />
-      {ha}
+    <span className="flex min-w-0 items-center gap-1.5">
+      {lead.risco.curto && (
+        <span
+          className={cn(
+            "inline-flex min-w-0 items-center gap-1 truncate rounded-full px-2 py-0.5 text-3xs font-medium",
+            alto ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning",
+          )}
+          title={lead.risco.motivo ?? undefined}
+        >
+          <span
+            className={cn("h-1.5 w-1.5 shrink-0 rounded-full", alto ? "bg-danger" : "bg-warning")}
+          />
+          {/* O tempo já aparece ao lado: "Responder · 3d" vira "Responder". */}
+          <span className="truncate">{lead.risco.curto.split(" · ")[0]}</span>
+        </span>
+      )}
+      {ha && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1 text-3xs text-muted-foreground"
+          title="Desde a última mensagem"
+        >
+          <Clock className="h-3 w-3" />
+          {ha}
+        </span>
+      )}
     </span>
   );
 }
