@@ -108,8 +108,15 @@ export function PatientFormSheet({ open, patient, onOpenChange, onSaved }: Props
       // para a única unidade ativa sozinho quando não há escolha.
       return createFn({ data: { ...payload, unitId: selectedUnitId ?? undefined } });
     },
-    onSuccess: ({ id }) => {
-      toast.success(patient ? "Paciente atualizado" : "Paciente criado");
+    onSuccess: (r: { id: string; jaExistia?: boolean }) => {
+      const { id } = r;
+      toast.success(
+        patient
+          ? "Paciente atualizado"
+          : r.jaExistia
+            ? "Este paciente já tinha cadastro. Usamos o mesmo, sem duplicar."
+            : "Paciente criado",
+      );
       onOpenChange(false);
       onSaved(id);
     },

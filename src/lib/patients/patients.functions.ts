@@ -689,11 +689,35 @@ export const createPatient = createServerFn({ method: "POST" })
     // banco recusaria o cadastro novo (ainda sem agendamento). Ela cadastra
     // pelo servidor, que fixa a clínica; o paciente passa a ser visível para
     // ela quando o agendamento dela é gravado, logo em seguida.
-    const supabase: any =
-      context.memberRole === "dentist"
-        ? await (await import("@/lib/auth/cliente-admin")).clienteAdmin()
-        : context.supabase;
+    const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+    const admin = await clienteAdmin();
+    // Sem cadastro duplicado: mesmo CPF, ou mesmo telefone com o mesmo nome,
+    // é a mesma pessoa — usa o cadastro que já existe. A busca é na clínica
+    // inteira e só devolve o id (a parceira não vê a ficha por causa disso:
+    // só depois que a clínica aprovar o horário dela).
+    const { data: existente } = await admin.rpc("paciente_existente", {
+      p_owner: context.ownerId,
+      p_cpf: data.cpf ?? null,
+      p_fone: data.phone ?? null,
+      p_nome: data.name,
+    });
+    if (existente) return { id: String(existente), jaExistia: true as const };
+
+    const parceira = context.memberRole === "dentist";
+    const supabase: any = parceira ? admin : context.supabase;
+    let meuProfissional: string | null = null;
+    if (parceira) {
+      const { data: auth } = await context.supabase.auth.getUser();
+      const { data: m } = await admin
+        .from("clinic_members")
+        .select("professional_id")
+        .eq("owner_id", context.ownerId)
+        .eq("user_id", auth?.user?.id ?? "")
+        .maybeSingle();
+      meuProfissional = m?.professional_id ?? null;
+    }
     const linha = {
+      ...(meuProfissional ? { cadastrado_por_profissional: meuProfissional } : {}),
       owner_id: context.ownerId,
       unit_id: unitId,
       name: data.name,
@@ -743,7 +767,7 @@ export const createPatient = createServerFn({ method: "POST" })
       patientId: created.id,
       contactName: data.name,
     });
-    return { id: created.id };
+    return { id: created.id, jaExistia: false as const };
   });
 
 export const updatePatient = createServerFn({ method: "POST" })
