@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarClock,
+  CalendarDays,
   CalendarPlus,
   FileText,
   GalleryHorizontalEnd,
@@ -23,6 +24,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { MiniAgenda } from "./MiniAgenda";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import {
   DropdownMenu,
@@ -100,7 +102,8 @@ export function ChatComposer({
   contactName: string | null;
   /** Abre o formulário de agendamento da Agenda (mesmo formulário, mesma
    *  gravação) com o contato desta conversa já preenchido. */
-  onScheduleAppointment: () => void;
+  /** Abre o agendamento desta conversa; a miniagenda manda o dia e a hora. */
+  onScheduleAppointment: (preset?: { date: string; time?: string | null }) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
@@ -108,6 +111,7 @@ export function ChatComposer({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [agendaOpen, setAgendaOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -362,7 +366,8 @@ export function ChatComposer({
               <Sparkles className="mr-2 h-4 w-4" />
               Assistência de IA
             </DropdownMenuItem>
-            <DropdownMenuItem className="sm:hidden" disabled>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled>
               <Zap className="mr-2 h-4 w-4" />
               Macros — nenhuma disponível
             </DropdownMenuItem>
@@ -392,30 +397,34 @@ export function ChatComposer({
           </PopoverContent>
         </Popover>
 
-        {/* Macros */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        {/* Agenda do consultório, em miniatura */}
+        <Popover open={agendaOpen} onOpenChange={setAgendaOpen}>
+          <PopoverTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon"
               className="hidden h-10 w-10 shrink-0 text-coral sm:inline-flex"
-              aria-label="Macros"
+              aria-label="Consultar agenda"
+              title="Consultar agenda"
             >
-              <Zap className="h-5 w-5" />
+              <CalendarDays className="h-5 w-5" />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="top" className="w-56">
-            <DropdownMenuLabel className="font-normal">
-              <span className="block text-sm font-medium">Macros</span>
-              <span className="block text-xs text-muted-foreground">Executar automações</span>
-            </DropdownMenuLabel>
-            <div className="grid place-items-center gap-1.5 rounded-xl bg-coral-soft/50 px-3 py-4 text-center">
-              <Zap className="h-4 w-4 text-coral" />
-              <span className="text-xs text-coral">Nenhuma macro disponível</span>
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            side="top"
+            sideOffset={10}
+            className="w-auto overflow-hidden rounded-2xl p-0 shadow-2"
+          >
+            <MiniAgenda
+              onAgendar={(preset) => {
+                setAgendaOpen(false);
+                onScheduleAppointment(preset);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
 
         <Textarea
           ref={textareaRef}
