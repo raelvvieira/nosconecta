@@ -1,11 +1,15 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, ChevronsUpDown, UserPlus } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, UserPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  Command, CommandGroup, CommandInput, CommandItem, CommandList,
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
 } from "@/components/ui/command";
 import { searchPatients, type PatientSearchResult } from "@/lib/patients/patients.functions";
 
@@ -33,12 +37,24 @@ export function PatientCombobox({
   const [query, setQuery] = useState("");
   const fetchPatients = useServerFn(searchPatients);
 
-  const { data: results = [] } = useQuery({
-    queryKey: ["patients-search", query],
-    queryFn: () => fetchPatients({ data: { q: query } }) as Promise<PatientSearchResult[]>,
+  // Espera a pessoa parar de digitar (250 ms) antes de buscar: menos idas ao
+  // servidor e nenhuma lista piscando a cada letra.
+  const [termo, setTermo] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setTermo(query), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const { data: results = [], isFetching } = useQuery({
+    queryKey: ["patients-search", termo],
+    queryFn: () => fetchPatients({ data: { q: termo } }) as Promise<PatientSearchResult[]>,
     enabled: open,
     staleTime: 15_000,
+    placeholderData: keepPreviousData,
   });
+  // Buscando = digitou e ainda não chegou a resposta do que digitou.
+  const buscando = query.trim().length > 0 && (isFetching || termo !== query);
+  const naoAchou = query.trim().length > 0 && !buscando && results.length === 0;
 
   const pick = (patient: PatientSearchResult) => {
     onChange({ id: patient.id, name: patient.name });
@@ -53,7 +69,13 @@ export function PatientCombobox({
   };
 
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQuery(""); }}>
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setQuery("");
+      }}
+    >
       <PopoverTrigger asChild disabled={disabled}>
         <button
           type="button"
@@ -73,13 +95,29 @@ export function PatientCombobox({
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
         <Command shouldFilter={false}>
-          <CommandInput
-            placeholder="Nome do paciente..."
-            value={query}
-            onValueChange={setQuery}
-          />
+          <div className="relative">
+            <CommandInput
+              placeholder="Nome do paciente..."
+              value={query}
+              onValueChange={setQuery}
+            />
+            {buscando && (
+              <Loader2
+                aria-label="Buscando"
+                className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground/70"
+              />
+            )}
+          </div>
           <CommandList>
             <CommandGroup>
+              {buscando && results.length === 0 && (
+                <div className="px-2 py-3 text-xs text-muted-foreground">Buscando…</div>
+              )}
+              {naoAchou && (
+                <div className="px-2 py-3 text-xs text-muted-foreground">
+                  Nenhum paciente cadastrado com esse nome.
+                </div>
+              )}
               {results.map((p) => (
                 <CommandItem
                   key={p.id}
@@ -88,14 +126,19 @@ export function PatientCombobox({
                   className="flex items-center gap-2"
                 >
                   <Check
-                    className={cn("h-4 w-4 shrink-0", patientId === p.id ? "opacity-100" : "opacity-0")}
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      patientId === p.id ? "opacity-100" : "opacity-0",
+                    )}
                   />
                   <span className="flex-1 min-w-0 truncate">{p.name}</span>
-                  {p.phone && <span className="shrink-0 text-xs text-muted-foreground">{p.phone}</span>}
+                  {p.phone && (
+                    <span className="shrink-0 text-xs text-muted-foreground">{p.phone}</span>
+                  )}
                 </CommandItem>
               ))}
 
-              {query.trim().length > 0 && (
+              {query.trim().length > 0 && !buscando && (
                 <CommandItem
                   value={`__free__${query}`}
                   onSelect={useTyped}
