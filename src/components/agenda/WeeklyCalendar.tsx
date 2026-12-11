@@ -373,10 +373,24 @@ export function WeeklyCalendar({
                   const dayLocacoes = locacoes.filter(
                     (l) => l.date === ds && (!filters.roomId || l.roomId === filters.roomId),
                   );
-                  // Quem divide largura com quem. Só entre consultas: o
-                  // compromisso bloqueado é fundo hachurado e fica atrás, e
-                  // espremê-lo junto faria a grade parecer mais cheia do que é.
-                  const lugares = lugaresNaColuna(dayAppts);
+                  // Quem divide largura com quem. TUDO que ocupa a grade entra
+                  // na mesma conta — consulta, locação e compromisso —, para
+                  // nada ficar desenhado por cima de nada: o que acontece ao
+                  // mesmo tempo fica lado a lado, cada um na sua faixa.
+                  // (Antes só as consultas dividiam; locação e compromisso
+                  // ocupavam a largura toda e ficavam por baixo delas.)
+                  const lugares = lugaresNaColuna([
+                    ...dayAppts,
+                    ...dayLocacoes.map((l) => ({ ...l, id: `loc:${l.id}` })),
+                    ...dayBlocked.map((b) => ({ ...b, id: `blk:${b.id}` })),
+                  ]);
+                  const faixa = (id: string) => {
+                    const lugar = lugares.get(id) ?? COLUNA_INTEIRA;
+                    return {
+                      left: `calc(${lugar.esquerda * 100}% + 4px)`,
+                      width: `calc(${lugar.largura * 100}% - 8px)`,
+                    };
+                  };
 
                   return (
                     <div
@@ -458,8 +472,7 @@ export function WeeklyCalendar({
                           style={{
                             position: "absolute",
                             top: apptTop(l.startTime),
-                            left: 4,
-                            right: 4,
+                            ...faixa(`loc:${l.id}`),
                             height: Math.max(apptHeight(l.startTime, l.endTime), 28),
                             overflow: "hidden",
                             background:
@@ -471,20 +484,25 @@ export function WeeklyCalendar({
                             padding: "4px 8px",
                             display: "flex",
                             flexDirection: "column",
-                            justifyContent: "center",
+                            justifyContent: "flex-start",
+                            gap: 1,
                           }}
                         >
                           <span
-                            className="text-3xs font-semibold truncate"
+                            className="text-3xs tabular-nums truncate"
                             style={{ color: "var(--violet)" }}
                           >
-                            Locação · {l.locatario || "Locatário"}
+                            {l.startTime} – {l.endTime}
                           </span>
-                          {l.status === "pending" && (
-                            <span className="text-3xs truncate" style={{ color: "var(--violet)" }}>
-                              Aguardando confirmação
-                            </span>
-                          )}
+                          <span
+                            className="text-2xs font-semibold truncate"
+                            style={{ color: "var(--violet)" }}
+                          >
+                            {l.locatario || "Locatário"}
+                          </span>
+                          <span className="text-3xs truncate" style={{ color: "var(--violet)" }}>
+                            {l.status === "pending" ? "Locação · aguardando" : "Locação"}
+                          </span>
                         </a>
                       ))}
 
@@ -516,8 +534,7 @@ export function WeeklyCalendar({
                           style={{
                             position: "absolute",
                             top: apptTop(b.startTime),
-                            left: 4,
-                            right: 4,
+                            ...faixa(`blk:${b.id}`),
                             height: Math.max(apptHeight(b.startTime, b.endTime), 28),
                             overflow: "hidden",
                             touchAction: onMove ? "none" : undefined,
@@ -528,10 +545,15 @@ export function WeeklyCalendar({
                             borderRadius: "var(--radius-chip)",
                             padding: "4px 8px",
                             display: "flex",
-                            alignItems: "center",
+                            flexDirection: "column",
+                            alignItems: "flex-start",
+                            gap: 1,
                           }}
                         >
-                          <span className="text-3xs text-muted-foreground font-medium truncate">
+                          <span className="text-3xs tabular-nums text-muted-foreground truncate">
+                            {b.startTime} – {b.endTime}
+                          </span>
+                          <span className="text-2xs text-muted-foreground font-medium truncate max-w-full">
                             {b.reason}
                           </span>
                         </button>
