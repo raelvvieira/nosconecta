@@ -307,7 +307,7 @@ async function conversasDoEspelho(
     lotes.map((lote) =>
       supabase
         .from("wa_contacts")
-        .select("origem, crm_contact_id, name, phone_raw, avatar_url")
+        .select("origem, crm_contact_id, name, phone_raw, avatar_url, patient_id")
         .eq("owner_id", ownerId)
         .in("crm_contact_id", lote),
     ),
@@ -329,6 +329,48 @@ async function conversasDoEspelho(
     }
   }
 
+  // O nome do CADASTRO vale mais que o do perfil do WhatsApp (11/12): o
+  // Felipe aparecia como "Dypis", o apelido que ele usa no aplicativo. O
+  // paciente é achado pelo contato vinculado à ficha (dos dois lados).
+  const nomeDoPaciente = new Map<string, string>();
+  const idsDePaciente = new Set<string>();
+  for (const c of porContato.values()) if (c.patient_id) idsDePaciente.add(String(c.patient_id));
+  const consultasDePaciente = [
+    ...lotes.map((lote) =>
+      supabase
+        .from("patients")
+        .select("id, name, crm_contact_id")
+        .eq("owner_id", ownerId)
+        .in("crm_contact_id", lote),
+    ),
+    ...(idsDePaciente.size
+      ? [
+          supabase
+            .from("patients")
+            .select("id, name, crm_contact_id")
+            .eq("owner_id", ownerId)
+            .in("id", [...idsDePaciente].slice(0, 500)),
+        ]
+      : []),
+  ];
+  const porPacienteId = new Map<string, string>();
+  for (const r of await Promise.all(consultasDePaciente)) {
+    if (r.error) {
+      console.error("[getConversations] nomes dos pacientes:", r.error.message);
+      continue;
+    }
+    for (const p of (r.data ?? []) as {
+      id: string;
+      name: string | null;
+      crm_contact_id: string | null;
+    }[]) {
+      const nome = String(p.name ?? "").trim();
+      if (!nome) continue;
+      porPacienteId.set(String(p.id), nome);
+      if (p.crm_contact_id) nomeDoPaciente.set(String(p.crm_contact_id), nome);
+    }
+  }
+
   const origens = await origensDasConversas(
     supabase,
     ownerId,
@@ -347,7 +389,11 @@ async function conversasDoEspelho(
     return {
       id: String(row.crm_conversation_id),
       contactId: row.crm_contact_id ? String(row.crm_contact_id) : null,
-      contactName: contato?.name ?? null,
+      contactName:
+        (row.crm_contact_id ? nomeDoPaciente.get(String(row.crm_contact_id)) : undefined) ??
+        (contato?.patient_id ? porPacienteId.get(String(contato.patient_id)) : undefined) ??
+        contato?.name ??
+        null,
       phone: contato?.phone_raw ?? null,
       avatarUrl: contato?.avatar_url ?? null,
       lastMessagePreview: row.last_message_preview ?? null,
@@ -474,6 +520,7 @@ interface LinhaDeContato {
   name: string | null;
   phone_raw: string | null;
   avatar_url: string | null;
+  patient_id?: string | null;
 }
 
 /**
