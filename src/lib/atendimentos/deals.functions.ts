@@ -1,3 +1,4 @@
+import { foneCanonico } from "../../../supabase/functions/_shared/inteligencia-do-lead.ts";
 import { createServerFn } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
 import { resolveUnitId } from "@/lib/auth/resolve-unit";
@@ -248,14 +249,15 @@ export const saveDealStatus = createServerFn({ method: "POST" })
       status: data.status,
       loss_reason: lossReason,
     });
-    await logEvent(
-      supabase,
-      context.ownerId,
-      data.itemId,
-      "status",
-      lossReason,
-      { status: data.status },
-    );
+    await logEvent(supabase, context.ownerId, data.itemId, "status", lossReason, {
+      status: data.status,
+    });
+
+    // "Perdido" na conversa é o mesmo "perdido" do Pipeline (11/12): a pessoa
+    // sai do funil de Leads e vai para o de Perdidos, na hora. Reabrir a
+    // negociação devolve. Antes eram duas marcas soltas, e o funil principal
+    // seguia cheio de quem a clínica já tinha dado como perdido.
+    await sincronizarPerdido(supabase, context, data, lossReason);
 
     // O valor entra no evento quando o gatilho estiver configurado como "valor
     // do evento". Relido do banco porque esta chamada não o recebe.
@@ -401,37 +403,42 @@ export const confirmarGanho = createServerFn({ method: "POST" })
 
     if (!jaConsolidado) {
       const { criarAgendamento } = await import("@/lib/agenda/agenda.functions");
-      const criado = await criarAgendamento(supabase, context.ownerId, {
-        unit_id: unitId,
-        patient_id: paciente?.id ?? null,
-        patient_name: paciente?.name ?? data.contactName.trim(),
-        procedure_name: data.procedureName?.trim() || "Atendimento",
-        professional_id: null,
-        professional_name: "",
-        room_id: null,
-        room_name: null,
-        date: data.realizadoEm,
-        // Sem horário no funil: uma hora cheia guarda o lugar na agenda sem
-        // fingir precisão que ninguém informou.
-        start_time: "09:00",
-        end_time: "10:00",
-        status: "completed",
-        type: "consultation",
-        expected_revenue: data.valor,
-        actual_revenue: data.valor,
-        notes: "Registrado a partir do funil de atendimentos.",
-        generate_financial: data.gerarCobranca ?? true,
-      }, {
-        // Ganho é sempre retroativo: o atendimento já aconteceu. Sem isto, um
-        // ganho confirmado hoje dispara "confirme sua consulta" no WhatsApp
-        // (a guarda `jaAconteceu` compara com `<`, e hoje não é passado).
-        skipConfirmation: true,
-        // Antes aqui se CALCULAVA a data: `pagamentoRecebido ? realizadoEm :
-        // null`. A regra morava no chamador, e foi por isso que a Agenda não
-        // a tinha — ela não passava por este arquivo. Agora sobe só a
-        // intenção; a data sai da linha do agendamento, do outro lado.
-        pagamentoRecebido: data.pagamentoRecebido ?? true,
-      });
+      const criado = await criarAgendamento(
+        supabase,
+        context.ownerId,
+        {
+          unit_id: unitId,
+          patient_id: paciente?.id ?? null,
+          patient_name: paciente?.name ?? data.contactName.trim(),
+          procedure_name: data.procedureName?.trim() || "Atendimento",
+          professional_id: null,
+          professional_name: "",
+          room_id: null,
+          room_name: null,
+          date: data.realizadoEm,
+          // Sem horário no funil: uma hora cheia guarda o lugar na agenda sem
+          // fingir precisão que ninguém informou.
+          start_time: "09:00",
+          end_time: "10:00",
+          status: "completed",
+          type: "consultation",
+          expected_revenue: data.valor,
+          actual_revenue: data.valor,
+          notes: "Registrado a partir do funil de atendimentos.",
+          generate_financial: data.gerarCobranca ?? true,
+        },
+        {
+          // Ganho é sempre retroativo: o atendimento já aconteceu. Sem isto, um
+          // ganho confirmado hoje dispara "confirme sua consulta" no WhatsApp
+          // (a guarda `jaAconteceu` compara com `<`, e hoje não é passado).
+          skipConfirmation: true,
+          // Antes aqui se CALCULAVA a data: `pagamentoRecebido ? realizadoEm :
+          // null`. A regra morava no chamador, e foi por isso que a Agenda não
+          // a tinha — ela não passava por este arquivo. Agora sobe só a
+          // intenção; a data sai da linha do agendamento, do outro lado.
+          pagamentoRecebido: data.pagamentoRecebido ?? true,
+        },
+      );
       appointmentId = criado.id;
     }
 
@@ -498,3 +505,43 @@ export const logDealAppointment = createServerFn({ method: "POST" })
     await logEvent(supabase, context.ownerId, data.itemId, "appointment", data.body);
     return { ok: true };
   });
+
+/** O telefone da pessoa a partir da chave da negociação ("conv:<jid>"). */
+function foneDaNegociacao(itemId: string, crmContactId?: string | null): string | null {
+  const jid = itemId.startsWith("conv:") ? itemId.slice(5) : (crmContactId ?? "");
+  return foneCanonico(String(jid).split("@")[0]) ?? null;
+}
+
+async function sincronizarPerdido(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cliente sem tipos gerados
+  supabase: any,
+  context: { ownerId: string; userId?: string },
+  data: { itemId: string; status: string; contactName?: string; crmContactId?: string | null },
+  motivo: string | null,
+) {
+  const fone = foneDaNegociacao(data.itemId, data.crmContactId);
+  if (!fone) return;
+  const conversa = data.itemId.startsWith("conv:") ? data.itemId.slice(5) : null;
+  const r =
+    data.status === "lost"
+      ? await supabase.from("leads_perdidos").upsert(
+          {
+            owner_id: context.ownerId,
+            fone,
+            crm_contact_id: data.crmContactId ?? conversa,
+            conversation_id: conversa,
+            name: data.contactName ?? "",
+            motivo: motivo ?? "Outro",
+            perdido_por: context.userId ?? null,
+            perdido_em: new Date().toISOString(),
+          },
+          { onConflict: "owner_id,fone" },
+        )
+      : await supabase
+          .from("leads_perdidos")
+          .delete()
+          .eq("owner_id", context.ownerId)
+          .eq("fone", fone);
+  // Não derruba a mudança de status: o funil ainda pode ser corrigido à mão.
+  if (r.error) console.error("[perdido] funil não sincronizado:", r.error.message);
+}

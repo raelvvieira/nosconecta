@@ -529,6 +529,34 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
     }
 
     const manuais = await posicoesManuais(supabase, context.ownerId);
+
+    // O nome no card é o do CADASTRO (11/12): o paciente, ou o nome que a
+    // clínica deu no chat. O do perfil do WhatsApp ("Dypis") só sobra quando
+    // não há nenhum dos dois.
+    const nomeCerto = new Map<string, string>();
+    {
+      const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+      const admin = await clienteAdmin();
+      const [{ data: pacs }, { data: definidos }] = await Promise.all([
+        admin.from("patients").select("name, phone").eq("owner_id", context.ownerId).limit(10000),
+        admin
+          .from("wa_contacts")
+          .select("nome_definido, phone_e164, crm_contact_id")
+          .eq("owner_id", context.ownerId)
+          .not("nome_definido", "is", null)
+          .limit(5000),
+      ]);
+      for (const d of (definidos ?? []) as any[]) {
+        const f = foneCanonico(
+          String(d.phone_e164 ?? String(d.crm_contact_id ?? "").split("@")[0]),
+        );
+        if (f && d.nome_definido?.trim()) nomeCerto.set(f, d.nome_definido.trim());
+      }
+      for (const p of (pacs ?? []) as any[]) {
+        const f = foneCanonico(String(p.phone ?? ""));
+        if (f && p.name?.trim()) nomeCerto.set(f, p.name.trim());
+      }
+    }
     const agora = new Date();
     const contagem: Record<string, number> = {};
     const resumo: Record<string, ResumoDaColuna> = {};
@@ -631,7 +659,7 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
       return {
         fone: String(row.fone),
         crmContactId: row.crm_contact_id ?? null,
-        name: row.name || "Sem nome",
+        name: nomeCerto.get(foneCanonico(String(row.fone)) ?? "") || row.name || "Sem nome",
         ultimaMensagem: row.ultima_mensagem ?? null,
         diasEmSilencio: row.dias_em_silencio ?? null,
         temAgendamento: !!row.tem_agendamento,
