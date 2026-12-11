@@ -133,7 +133,10 @@ export const getAvisoDaConexao = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const adm: any = supabaseAdmin;
     const [{ data: instancias }, { data: ultima }] = await Promise.all([
-      adm.from("wa_instances").select("status, phone_e164").eq("owner_id", context.ownerId),
+      adm
+        .from("wa_instances")
+        .select("status, phone_e164, updated_at")
+        .eq("owner_id", context.ownerId),
       adm
         .from("wa_messages")
         .select("sent_at")
@@ -143,16 +146,26 @@ export const getAvisoDaConexao = createServerFn({ method: "GET" })
         .order("sent_at", { ascending: false })
         .limit(1),
     ]);
-    const lista = (instancias ?? []) as { status: string | null; phone_e164: string | null }[];
+    const lista = (instancias ?? []) as {
+      status: string | null;
+      phone_e164: string | null;
+      updated_at: string | null;
+    }[];
     // Só conta a conexão que já teve um número: instância criada e nunca
     // conectada não é defeito.
     const usadas = lista.filter((i) => i.phone_e164);
+    const agora = Date.now();
+    // O WhatsApp oscila: a conexão passa alguns segundos em "connecting" e
+    // volta sozinha, e o aviso de "desconectado" acendia com a conexão de pé
+    // (11/12). Só conta como desconectado depois de 10 minutos sem voltar.
+    const TOLERANCIA_MS = 10 * 60_000;
+    const aberta = (i: (typeof usadas)[number]) =>
+      i.status === "open" || (!!i.updated_at && agora - Date.parse(i.updated_at) < TOLERANCIA_MS);
     const status = usadas.length
-      ? usadas.some((i) => i.status === "open")
+      ? usadas.some(aberta)
         ? "open"
         : (usadas[0].status ?? "close")
       : null;
-    const agora = Date.now();
     const { hora, dia } = horaEDia(agora);
     return avaliarConexao({
       status,
