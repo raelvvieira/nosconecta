@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Select,
   SelectContent,
@@ -39,6 +39,7 @@ import { formatBRL } from "@/lib/finance/format";
 import { diaParaLer } from "@/lib/date";
 import { formatWhatsappNumber } from "@/lib/atendimentos/phone";
 import { montarPainel } from "@/lib/atendimentos/painelDoContato";
+import { renomearPessoa } from "@/lib/atendimentos/atendimentos.functions";
 import {
   createPatient,
   getPatientByCrmContact,
@@ -324,6 +325,7 @@ export function PainelDoContato({
           resumo={painel.dados.find((d) => d.rotulo === "Telefone")?.valor ?? undefined}
         >
           <div className="divide-y divide-border">
+            <NomeEditavel nome={nome} patientId={patientId} crmContactId={contactId ?? null} />
             {painel.dados.map((d) => (
               <LinhaDoPainel key={d.rotulo} rotulo={d.rotulo} valor={d.valor} />
             ))}
@@ -577,4 +579,67 @@ function quando(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/**
+ * O nome, editável ali mesmo (11/12). Clica, digita e pronto: salva ao sair do
+ * campo ou no Enter. Esc desfaz. Com ficha, muda o nome do paciente; sem
+ * ficha, o nome que a clínica deu ao contato.
+ */
+function NomeEditavel({
+  nome,
+  patientId,
+  crmContactId,
+}: {
+  nome: string;
+  patientId: string | null;
+  crmContactId: string | null;
+}) {
+  const queryClient = useQueryClient();
+  const renomear = useServerFn(renomearPessoa);
+  const [texto, setTexto] = useState(nome);
+  const [salvo, setSalvo] = useState(nome);
+  useEffect(() => {
+    setTexto(nome);
+    setSalvo(nome);
+  }, [nome]);
+  const m = useMutation({
+    mutationFn: (novo: string) => renomear({ data: { nome: novo, patientId, crmContactId } }),
+    onSuccess: (_r, novo) => {
+      setSalvo(novo);
+      toast.success("Nome salvo.");
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      queryClient.invalidateQueries({ queryKey: ["patient-detail"] });
+    },
+    onError: (e: Error) => {
+      setTexto(salvo);
+      toast.error(e.message);
+    },
+  });
+  const salvar = () => {
+    const novo = texto.replace(/\s+/g, " ").trim();
+    if (!novo) return setTexto(salvo);
+    if (novo === salvo || m.isPending) return;
+    m.mutate(novo);
+  };
+  return (
+    <label className="flex items-center justify-between gap-3 py-1.5 text-sm">
+      <span className="shrink-0 text-xs text-muted-foreground">Nome</span>
+      <input
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        onBlur={salvar}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setTexto(salvo);
+            requestAnimationFrame(() => (e.target as HTMLInputElement).blur());
+          }
+        }}
+        aria-label="Nome da pessoa"
+        title="Clique para editar"
+        className="min-w-0 flex-1 rounded-md bg-transparent px-1.5 py-0.5 text-right text-foreground outline-none transition-colors hover:bg-muted/60 focus:bg-muted/60 focus:ring-1 focus:ring-ring/40"
+      />
+    </label>
+  );
 }

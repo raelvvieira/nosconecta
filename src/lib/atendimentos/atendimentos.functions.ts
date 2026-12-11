@@ -307,7 +307,7 @@ async function conversasDoEspelho(
     lotes.map((lote) =>
       supabase
         .from("wa_contacts")
-        .select("origem, crm_contact_id, name, phone_raw, avatar_url, patient_id")
+        .select("origem, crm_contact_id, name, nome_definido, phone_raw, avatar_url, patient_id")
         .eq("owner_id", ownerId)
         .in("crm_contact_id", lote),
     ),
@@ -392,6 +392,7 @@ async function conversasDoEspelho(
       contactName:
         (row.crm_contact_id ? nomeDoPaciente.get(String(row.crm_contact_id)) : undefined) ??
         (contato?.patient_id ? porPacienteId.get(String(contato.patient_id)) : undefined) ??
+        (contato?.nome_definido?.trim() || undefined) ??
         contato?.name ??
         null,
       phone: contato?.phone_raw ?? null,
@@ -521,6 +522,8 @@ interface LinhaDeContato {
   phone_raw: string | null;
   avatar_url: string | null;
   patient_id?: string | null;
+  /** O nome que a clínica deu, no painel do chat. Vale mais que `name`. */
+  nome_definido?: string | null;
 }
 
 /**
@@ -1151,3 +1154,59 @@ async function avisarWhatsappQueLeu(ownerId: string, conversationId: string): Pr
     console.warn("[wa-lida] não avisou o aparelho:", e instanceof Error ? e.message : e);
   }
 }
+
+/**
+ * Renomeia a pessoa a partir do painel do chat (11/12).
+ *
+ * Com ficha: o nome do paciente (nome, primeiro nome e sobrenome). Sem ficha:
+ * o nome que a clínica deu ao contato — guardado à parte, porque o WhatsApp
+ * reescreve o nome do perfil a cada mensagem.
+ */
+export const renomearPessoa = createServerFn({ method: "POST" })
+  .middleware([exigeAtendimentos])
+  .inputValidator(
+    (input: { nome: string; patientId?: string | null; crmContactId?: string | null }) => {
+      const nome = String(input?.nome ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120);
+      if (!nome) throw new Error("Informe o nome.");
+      if (!input?.patientId && !input?.crmContactId) throw new Error("Contato inválido.");
+      return {
+        nome,
+        patientId: input.patientId ? String(input.patientId) : null,
+        crmContactId: input.crmContactId ? String(input.crmContactId) : null,
+      };
+    },
+  )
+  .handler(async ({ data, context }) => {
+    if (data.patientId) {
+      const espaco = data.nome.indexOf(" ");
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- colunas novas fora de types.ts
+      const { data: linhas, error } = await (context.supabase as any)
+        .from("patients")
+        .update({
+          name: data.nome,
+          first_name: espaco < 0 ? data.nome : data.nome.slice(0, espaco),
+          last_name: espaco < 0 ? null : data.nome.slice(espaco + 1),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", data.patientId)
+        .eq("owner_id", context.ownerId)
+        .select("id");
+      if (error) throw new Error(error.message);
+      if (!linhas?.length) throw new Error("Paciente não encontrado.");
+      return { ok: true as const };
+    }
+    const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+    const admin = await clienteAdmin();
+    const { data: linhas, error } = await admin
+      .from("wa_contacts")
+      .update({ nome_definido: data.nome })
+      .eq("owner_id", context.ownerId)
+      .eq("crm_contact_id", data.crmContactId)
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!linhas?.length) throw new Error("Contato não encontrado.");
+    return { ok: true as const };
+  });
