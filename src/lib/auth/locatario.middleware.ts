@@ -20,8 +20,10 @@ export const exigeLocatario = createMiddleware({ type: "function" })
       .eq("user_id", context.userId)
       .maybeSingle();
     if (error) throw new Error("Falha ao verificar seu cadastro.");
-    if (!m || m.status !== "active" || m.role !== "tenant")
-      throw new Error("Esta área é só para locatários.");
+    // A profissional parceira também aluga sala quando quer: mesma tela,
+    // mesmo pedido, a clínica aprova.
+    if (!m || m.status !== "active" || (m.role !== "tenant" && m.role !== "dentist"))
+      throw new Error("Esta área é só para quem aluga sala.");
     if (!m.unit_id) throw new Error("Seu cadastro não tem unidade. Fale com a clínica.");
     return next({
       context: {

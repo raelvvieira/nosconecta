@@ -50,6 +50,7 @@ export type RotaDoMenu =
   | "/atendimentos/conexao"
   | "/agenda"
   | "/locacoes"
+  | "/minhas-locacoes"
   | "/pacientes"
   | "/atendimentos"
   | "/agente-ia"
@@ -94,6 +95,8 @@ export const MODULOS: Destino[] = [
   { label: "Inteligência", icon: Gauge, to: "/inteligencia" },
   { label: "Agenda", icon: CalendarDays, to: "/agenda" },
   { label: "Locações", icon: DoorOpen, to: "/locacoes" },
+  // A profissional parceira pede sala por aqui (a equipe usa "Locações").
+  { label: "Alugar sala", icon: DoorOpen, to: "/minhas-locacoes" },
   { label: "Pacientes", icon: Users, to: "/pacientes" },
   { label: "Atendimentos", icon: MessageCircle, to: "/atendimentos" },
   { label: "Agente de IA", icon: Sparkles, to: "/agente-ia" },

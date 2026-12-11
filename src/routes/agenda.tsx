@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Sidebar } from "@/components/finance/Sidebar";
 import { AgendaStatsCards } from "@/components/agenda/AgendaStatsCards";
 import { EmpenhoDaRecepcao } from "@/components/agenda/EmpenhoDaRecepcao";
+import { AguardandoAprovacao } from "@/components/agenda/AguardandoAprovacao";
 import { WeeklyCalendar } from "@/components/agenda/WeeklyCalendar";
 import { AppointmentDrawer, type OpcoesDoSave } from "@/components/agenda/AppointmentDrawer";
 import { ResumoDoPaciente } from "@/components/agenda/ResumoDoPaciente";
@@ -96,12 +97,16 @@ function AgendaPage() {
   const enviarReciboFn = useServerFn(enviarReciboDoAtendimento);
   const updateApptFn = useServerFn(updateAppointment);
   const createBlockFn = useServerFn(createBlockedTime);
-  const { selectedUnitId } = useUnitSelection();
+  const { selectedUnitId, nivel } = useUnitSelection();
+  // Profissional parceira: vê os próprios atendimentos e o resto como ocupado.
+  const parceira = nivel === "dentist";
   const updateBlockFn = useServerFn(updateBlockedTime);
   const deleteBlockFn = useServerFn(deleteBlockedTime);
 
   const { data: agenda } = useSuspenseQuery(agendaOverviewOpts(fetchOverview as any));
   const appointments = agenda.appointments;
+  // Os números do topo são dela: horário de outra profissional não conta.
+  const meusAgendamentos = parceira ? appointments.filter((a) => !a.oculto) : appointments;
   const blocked = agenda.blockedTimes;
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["agenda-overview"] });
@@ -302,6 +307,8 @@ function AgendaPage() {
   const [abrirEditando, setAbrirEditando] = useState(false);
 
   const handleApptClick = (appt: Appointment, editando = false) => {
+    // Horário de outra profissional (visto pela parceira): não abre nada.
+    if (appt.oculto) return;
     setSelectedAppt(appt);
     setAbrirEditando(editando);
     setApptDrawerOpen(true);
@@ -451,12 +458,21 @@ function AgendaPage() {
           }
         />
 
-        {/* O empenho da recepção no WhatsApp, hoje */}
-        <EmpenhoDaRecepcao appointments={appointments} date={todayStr} />
+        {/* O empenho da recepção no WhatsApp, hoje (não é da parceira) */}
+        {!parceira && <EmpenhoDaRecepcao appointments={appointments} date={todayStr} />}
+
+        {parceira && (
+          <p className="text-sm text-muted-foreground">
+            Você vê os seus pacientes. Os outros horários aparecem como ocupados. O que você marca
+            fica tracejado até a clínica aprovar.
+          </p>
+        )}
+
+        {!parceira && <AguardandoAprovacao appointments={appointments} onAbrir={handleApptClick} />}
 
         {/* Stats */}
         <AgendaStatsCards
-          appointments={appointments}
+          appointments={meusAgendamentos}
           date={todayStr}
           remarcacoes={agenda.remarcacoesNoMes}
         />
@@ -464,7 +480,7 @@ function AgendaPage() {
         {/* Main layout */}
         <div className="grid grid-cols-1 xl:grid-cols-4 gap-5">
           {/* Calendar */}
-          <div className="xl:col-span-3">
+          <div className={parceira ? "xl:col-span-4" : "xl:col-span-3"}>
             <WeeklyCalendar
               appointments={appointments}
               blockedTimes={blocked}
@@ -489,8 +505,8 @@ function AgendaPage() {
             />
           </div>
 
-          {/* Right sidebar */}
-          <div className="hidden xl:block">
+          {/* Right sidebar (retornos e fila de espera são da clínica) */}
+          <div className={parceira ? "hidden" : "hidden xl:block"}>
             <RightSidebar
               selectedDate={selectedDate}
               appointments={appointments}

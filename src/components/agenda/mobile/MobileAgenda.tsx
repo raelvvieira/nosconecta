@@ -650,7 +650,11 @@ export function MobileAgenda({
                       <AppointmentCard
                         appt={item.data}
                         comAviso={comAviso.get(item.data.id) ?? null}
-                        onClick={() => setDetailAppt(item.data)}
+                        onClick={() => {
+                          // Horário de outra profissional: só ocupa espaço.
+                          if (item.data.oculto) return;
+                          setDetailAppt(item.data);
+                        }}
                       />
                     ) : (
                       <BlockCard block={item.data} />

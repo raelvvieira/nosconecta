@@ -573,9 +573,11 @@ export function WeeklyCalendar({
                               .join(" · ")}
                             onClick={() => {
                               if (arrasteConsulta.consumiuClique()) return;
+                              // Horário de outra profissional: só ocupa espaço.
+                              if (appt.oculto) return;
                               onAppointmentClick(appt);
                             }}
-                            {...(onMove
+                            {...(onMove && !appt.oculto
                               ? {
                                   ...arrasteConsulta.handlers,
                                   onPointerDown: arrasteConsulta.handlers.onPointerDown({
@@ -609,13 +611,20 @@ export function WeeklyCalendar({
                               // Faixa na cor do status: nos cartões estreitos
                               // ela leva o que o pontinho levaria.
                               borderLeft: dividido ? `3px solid ${s.badge}` : undefined,
+                              // Marcado por uma parceira e ainda sem a
+                              // aprovação da clínica: tracejado, como a
+                              // locação pendente.
+                              ...(appt.aguardaAprovacao
+                                ? { borderStyle: "dashed", borderWidth: 2, opacity: 0.85 }
+                                : {}),
+                              ...(appt.oculto ? { opacity: 0.55 } : {}),
                               borderRadius: "var(--radius-chip)",
                               padding: dividido ? "3px 6px" : "4px 8px",
                               textAlign: "left",
                               // `touch-action: none` é o que deixa o dedo
                               // arrastar o card em vez de rolar a grade.
-                              touchAction: onMove ? "none" : undefined,
-                              cursor: onMove ? "grab" : "pointer",
+                              touchAction: onMove && !appt.oculto ? "none" : undefined,
+                              cursor: appt.oculto ? "default" : onMove ? "grab" : "pointer",
                               transition: "box-shadow 0.15s ease",
                             }}
                             // `@container`: os filhos mudam conforme a largura

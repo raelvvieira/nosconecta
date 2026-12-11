@@ -56,7 +56,11 @@ conferir("administrador vê o estoque", podeVerArea("admin", "estoque"), true);
 conferir("dentista não vê o estoque", podeVerArea("dentist", "estoque"), false);
 conferir("financeiro não vê o estoque", podeVerArea("finance", "estoque"), false);
 conferir("dentista não abre o estoque", podeAbrir("dentist", "/estoque"), false);
-conferir("dentista vê três", [...AREAS_DO_NIVEL.dentist], ["inicio", "agenda", "pacientes"]);
+conferir(
+  "profissional parceira vê quatro",
+  [...AREAS_DO_NIVEL.dentist],
+  ["inicio", "agenda", "pacientes", "locacao"],
+);
 conferir("financeiro vê duas", [...AREAS_DO_NIVEL.finance], ["inicio", "financeiro"]);
 
 // O Início é de todos: um nível sem página nenhuma é uma conta que entra e não
@@ -74,8 +78,10 @@ conferir("locatário não vê agenda", podeVerArea("tenant", "agenda"), false);
 conferir("locatário não vê financeiro", podeVerArea("tenant", "financeiro"), false);
 conferir("locatário não abre /pacientes", podeAbrir("tenant", "/pacientes"), false);
 conferir("locatário abre /minhas-locacoes", podeAbrir("tenant", "/minhas-locacoes"), true);
-conferir("dentista não abre /minhas-locacoes", podeAbrir("dentist", "/minhas-locacoes"), false);
-conferir("dentista abre /locacoes (é da agenda)", podeAbrir("dentist", "/locacoes"), true);
+conferir("parceira abre /minhas-locacoes", podeAbrir("dentist", "/minhas-locacoes"), true);
+conferir("parceira não abre /locacoes (é da clínica)", podeAbrir("dentist", "/locacoes"), false);
+conferir("recepção abre /locacoes", podeAbrir("reception", "/locacoes"), true);
+conferir("parceira não abre a Inteligência", podeAbrir("dentist", "/inteligencia/operacao"), false);
 conferir("financeiro não abre /locacoes", podeAbrir("finance", "/locacoes"), false);
 
 // ── A Inteligência: cada painel é da área do assunto dele ───────────────
@@ -92,7 +98,8 @@ conferir(
   podeAbrir("reception", "/inteligencia/financeiro"),
   false,
 );
-conferir("dentista abre a operação", podeAbrir("dentist", "/inteligencia/operacao"), true);
+conferir("parceira não abre a operação", podeAbrir("dentist", "/inteligencia/operacao"), false);
+conferir("recepção abre a operação", podeAbrir("reception", "/inteligencia/operacao"), true);
 conferir("dentista não abre o comercial", podeAbrir("dentist", "/inteligencia/comercial"), false);
 conferir("dentista não abre o financeiro", podeAbrir("dentist", "/inteligencia/financeiro"), false);
 conferir(
@@ -106,7 +113,7 @@ conferir("locatário não abre a Inteligência", podeAbrir("tenant", "/inteligen
 conferir("locatário não abre a operação", podeAbrir("tenant", "/inteligencia/operacao"), false);
 conferir(
   "acesso extra abre o painel",
-  podeAbrir("dentist", "/inteligencia/financeiro", null, ["financeiro"]),
+  podeAbrir("reception", "/inteligencia/financeiro", null, ["financeiro"]),
   true,
 );
 conferir(

@@ -73,8 +73,9 @@ export const NIVEIS: readonly NivelNaTela[] = [
   },
   {
     valor: "dentist",
-    rotulo: "Dentista",
-    resumo: "Agenda e pacientes. Não vê o financeiro nem as conversas.",
+    rotulo: "Profissional parceira",
+    resumo:
+      "Vê na agenda só os próprios pacientes (os outros horários aparecem como ocupados) e o prontuário de quem foi agendado com ela. O que ela marca espera a clínica aprovar. Também pode alugar sala.",
   },
   {
     valor: "finance",
@@ -125,7 +126,9 @@ export const AREAS_DO_NIVEL: Record<NivelDeAcesso, readonly AreaDoApp[]> = {
     "estoque",
     "configuracoes",
   ],
-  dentist: ["inicio", "agenda", "pacientes"],
+  // Profissional parceira (10/12): a agenda e os pacientes que o BANCO deixa
+  // ela ver — só os agendados com ela — e a locação de sala.
+  dentist: ["inicio", "agenda", "pacientes", "locacao"],
   finance: ["inicio", "financeiro"],
   // Nem o Início: o locatário não é da equipe, só usa as salas.
   tenant: ["locacao"],
@@ -312,6 +315,10 @@ export function podeAbrir(
   const area = areaDaRota(pathname);
   if (!area) return true;
   if (rotaOculta(pathname, recursos)) return false;
+  // A profissional parceira tem a agenda, mas não o que a clínica vê da
+  // agenda inteira: as locações dos outros e os painéis da Inteligência.
+  if (nivel === "dentist" && (pathname === "/locacoes" || pathname.startsWith("/inteligencia")))
+    return false;
   return podeVerArea(nivel, area, recursos, extras);
 }
 

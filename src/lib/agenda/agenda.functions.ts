@@ -9,6 +9,7 @@ import {
   type ProcedimentoDoAgendamento,
 } from "./procedimentos";
 import { clinicTodayStr, localDateStr } from "@/lib/date";
+import { clienteAdmin } from "@/lib/auth/cliente-admin";
 import { mesDe } from "./resumo-da-agenda";
 import { decidirRecebimento } from "@/lib/finance/recebimento-do-atendimento";
 import { recusaDoValor } from "./valor-ao-concluir";
@@ -71,6 +72,39 @@ function mapAppointment(
     notifications,
     criadoEm: row.created_at ?? null,
     atualizadoEm: row.updated_at ?? null,
+    aguardaAprovacao: row.aguarda_aprovacao === true,
+  };
+}
+
+/**
+ * Um horário de outra profissional, como a parceira enxerga: só o bloco.
+ * Nome do paciente, procedimento, valores e observações NUNCA saem daqui.
+ */
+function somarDiasAgenda(dia: string, n: number): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- linha crua do banco
+function horarioOcupado(row: any): Appointment {
+  return {
+    id: `ocupado:${row.id}`,
+    patientName: "Ocupado",
+    procedureName: "",
+    professionalId: row.professional_id ?? "",
+    professionalName: row.professional_name ?? "",
+    roomId: row.room_id ?? "",
+    roomName: row.room_name ?? "",
+    date: row.date,
+    startTime: String(row.start_time).slice(0, 5),
+    endTime: String(row.end_time).slice(0, 5),
+    status: row.status,
+    type: row.type,
+    expectedRevenue: 0,
+    actualRevenue: null,
+    notifications: [],
+    oculto: true,
   };
 }
 
@@ -264,11 +298,38 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
       procByAppt.set(row.appointment_id, list);
     }
 
+    // A profissional parceira: o banco já só devolveu os atendimentos dela.
+    // Os dos outros entram como horário ocupado, lidos pelo servidor e
+    // despidos de tudo que identifica o paciente.
+    let ocupados: Appointment[] = [];
+    if (context.memberRole === "dentist") {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- linhas cruas
+      const meus = new Set(((apptRes.data ?? []) as any[]).map((r) => r.id));
+      const admin = await clienteAdmin();
+      let q = admin
+        .from("appointments")
+        .select(
+          "id, professional_id, professional_name, room_id, room_name, date, start_time, end_time, status, type",
+        )
+        .eq("owner_id", context.ownerId)
+        .neq("status", "cancelled")
+        .gte("date", somarDiasAgenda(clinicTodayStr(), -60))
+        .limit(3000);
+      if (unitFilter) q = q.eq("unit_id", unitFilter);
+      const { data: outros, error: erroOutros } = await q;
+      if (erroOutros) throw new Error(erroOutros.message);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- linhas cruas
+      ocupados = ((outros ?? []) as any[]).filter((r) => !meus.has(r.id)).map(horarioOcupado);
+    }
+
     return {
       remarcacoesNoMes,
-      appointments: (apptRes.data ?? []).map((row: any) =>
-        mapAppointment(row, notifByAppt.get(row.id) ?? [], procedimentosDaLinha(row, procByAppt)),
-      ),
+      appointments: [
+        ...(apptRes.data ?? []).map((row: any) =>
+          mapAppointment(row, notifByAppt.get(row.id) ?? [], procedimentosDaLinha(row, procByAppt)),
+        ),
+        ...ocupados,
+      ],
       blockedTimes: (blockRes.data ?? []).map(mapBlockedTime),
       locacoes: ((locRes?.data ?? []) as any[]).map((l) => ({
         id: String(l.id),
@@ -856,6 +917,76 @@ export async function criarAgendamento(
   return { id: inserted.id };
 }
 
+/** O cadastro de profissional de quem está logado (a parceira). */
+async function profissionalDaParceira(context: {
+  supabase: unknown;
+  ownerId: string;
+}): Promise<{ id: string; nome: string }> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cliente sem tipos gerados
+  const supabase: any = context.supabase;
+  const { data: auth } = await supabase.auth.getUser();
+  const { data: m } = await supabase
+    .from("clinic_members")
+    .select("professional_id, name")
+    .eq("user_id", auth?.user?.id ?? "")
+    .eq("owner_id", context.ownerId)
+    .maybeSingle();
+  if (!m?.professional_id)
+    throw new Error("Seu cadastro ainda não está ligado a um profissional. Fale com a clínica.");
+  const admin = await clienteAdmin();
+  const { data: p } = await admin
+    .from("professionals")
+    .select("id, name")
+    .eq("id", m.professional_id)
+    .eq("owner_id", context.ownerId)
+    .maybeSingle();
+  return { id: String(m.professional_id), nome: String(p?.name ?? m.name ?? "") };
+}
+
+/**
+ * A clínica aprova um horário marcado por uma profissional parceira. Só quem
+ * tem a agenda completa aprova (o banco também impede a parceira). Na
+ * aprovação o paciente recebe a confirmação, que ficou segurada até aqui.
+ */
+export const aprovarAgendamento = createServerFn({ method: "POST" })
+  .middleware([requireClinicMembership])
+  .inputValidator((input: { id: string }) => {
+    if (!input?.id) throw new Error("Agendamento inválido.");
+    return { id: String(input.id) };
+  })
+  .handler(async ({ data, context }) => {
+    if (context.memberRole === "dentist") throw new Error("Só a clínica aprova este horário.");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cliente sem tipos gerados
+    const supabase: any = context.supabase;
+    const { data: linhas, error } = await supabase
+      .from("appointments")
+      .update({ aguarda_aprovacao: false })
+      .eq("id", data.id)
+      .eq("owner_id", context.ownerId)
+      .eq("aguarda_aprovacao", true)
+      .select("*");
+    if (error) throw new Error(error.message);
+    const row = linhas?.[0];
+    if (!row) throw new Error("Este horário já foi aprovado ou não existe mais.");
+    if (String(row.date) >= clinicTodayStr() && row.status !== "cancelled") {
+      const { dispatchAutomationEvent } = await import("@/lib/atendimentos/automations.server");
+      await dispatchAutomationEvent(context.ownerId, "appointment.created", {
+        entityId: row.id,
+        patientId: row.patient_id,
+        contactName: row.patient_name,
+        amount: row.expected_revenue,
+        appointment: {
+          date: row.date ?? null,
+          startTime: row.start_time ?? null,
+          procedureName: row.procedure_name ?? null,
+          professionalName: row.professional_name ?? null,
+          unitId: row.unit_id ?? null,
+        },
+      });
+    }
+    return { ok: true as const };
+  });
+
 export const createAppointment = createServerFn({ method: "POST" })
   .inputValidator((input: Parameters<typeof appointmentInput>[0] & { unitId?: string }) => ({
     ...appointmentInput(input),
@@ -879,23 +1010,31 @@ export const createAppointment = createServerFn({ method: "POST" })
       ...row
     } = data;
     const unitId = await resolveUnitId(context, rawUnitId);
+    // A profissional parceira só marca para ela mesma, e o horário espera a
+    // clínica aprovar. O paciente só é avisado depois da aprovação.
+    const parceira =
+      context.memberRole === "dentist" ? await profissionalDaParceira(context) : null;
+    const linha = parceira
+      ? {
+          ...row,
+          unit_id: unitId,
+          professional_id: parceira.id,
+          professional_name: parceira.nome,
+          aguarda_aprovacao: true,
+        }
+      : { ...row, unit_id: unitId };
     // types.ts é gerado pelo Lovable a partir do banco e só passa a conhecer
     // actual_revenue depois que a migration rodar lá. Mesmo escape que
     // patients.functions.ts já usa, até a regeneração.
-    return criarAgendamento(
-      context.supabase as any,
-      context.ownerId,
-      { ...row, unit_id: unitId },
-      {
-        skipConfirmation,
-        retornoEm,
-        pagamentoRecebido,
-        forma,
-        parcelas,
-        segundoPagamento,
-        indicadoPor,
-      },
-    );
+    return criarAgendamento(context.supabase as any, context.ownerId, linha, {
+      skipConfirmation: parceira ? true : skipConfirmation,
+      retornoEm,
+      pagamentoRecebido,
+      forma,
+      parcelas,
+      segundoPagamento,
+      indicadoPor,
+    });
   });
 
 /**
@@ -1000,7 +1139,6 @@ async function onStatusTransition(
         throw new Error("Agendamento sem unidade — não é possível gerar o recebimento.");
       const { createAppointmentReceivable } = await import("@/lib/finance/receivables.functions");
       // Financeiro pelo servidor: o navegador não lê essas tabelas.
-      const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
       const fin = await clienteAdmin();
       // O default "pago" mora AQUI, e não dentro de
       // `createAppointmentReceivable`: lá embaixo ele seria herdado por quem

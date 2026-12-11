@@ -98,6 +98,14 @@ export interface Appointment {
   criadoEm?: string | null;
   /** Última alteração (ISO) — num cancelado, é a hora em que cancelou. */
   atualizadoEm?: string | null;
+  /** Marcado por uma profissional parceira: espera a clínica aprovar. */
+  aguardaAprovacao?: boolean;
+  /**
+   * Atendimento de OUTRA profissional, visto por uma parceira: só ocupa o
+   * horário. Vem do servidor sem paciente, procedimento nem valores, e a tela
+   * não abre nem arrasta.
+   */
+  oculto?: boolean;
 }
 
 /** Reserva de sala de um locatário. Só aparece na grade (não se arrasta nem se

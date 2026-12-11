@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any --
    `locacoes` entra em types.ts só quando o Lovable regenerar. */
-import { createServerFn } from "@tanstack/react-start";
+import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { clienteAdmin } from "@/lib/auth/cliente-admin";
 import { exigeLocatario } from "@/lib/auth/locatario.middleware";
 import { exigeArea } from "@/lib/auth/area.middleware";
@@ -23,7 +23,16 @@ import {
   type CategoriaDaSala,
 } from "./regras";
 
-const exigeAgenda = exigeArea("agenda");
+const exigeAgendaDaArea = exigeArea("agenda");
+/** O lado da CLÍNICA das locações: a agenda inteira, sem a parceira (ela vê
+ *  a locação pelo lado de quem aluga). */
+const exigeAgenda = createMiddleware({ type: "function" })
+  .middleware([exigeAgendaDaArea])
+  .server(async ({ next, context }) => {
+    if ((context as { memberRole?: string | null }).memberRole === "dentist")
+      throw new Error("Seu nível de acesso não inclui esta área.");
+    return next();
+  });
 
 export interface SalaParaLocar {
   id: string;

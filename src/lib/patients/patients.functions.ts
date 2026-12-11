@@ -685,7 +685,14 @@ export const createPatient = createServerFn({ method: "POST" })
     if (!data.name) throw new Error("Informe o nome do paciente.");
     // Não-admin: sempre a própria unidade, ignora qualquer unitId do payload.
     const unitId = await resolveUnitId(context, data.unitId);
-    const supabase: any = context.supabase;
+    // A profissional parceira só enxerga pacientes já agendados com ela: o
+    // banco recusaria o cadastro novo (ainda sem agendamento). Ela cadastra
+    // pelo servidor, que fixa a clínica; o paciente passa a ser visível para
+    // ela quando o agendamento dela é gravado, logo em seguida.
+    const supabase: any =
+      context.memberRole === "dentist"
+        ? await (await import("@/lib/auth/cliente-admin")).clienteAdmin()
+        : context.supabase;
     const linha = {
       owner_id: context.ownerId,
       unit_id: unitId,
