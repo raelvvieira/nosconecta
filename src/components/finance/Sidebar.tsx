@@ -1,5 +1,6 @@
 import { menuOcultavelDaRota } from "@/lib/auth/niveis-de-acesso";
 import { AvisoDaConexao } from "@/components/atendimentos/AvisoDaConexao";
+import { AvisoDePedidoDeHorario } from "@/components/layout/AvisoDePedidoDeHorario";
 import { FaixaDeVisita } from "@/components/plataforma/FaixaDeVisita";
 import {
   Building2,
@@ -260,6 +261,7 @@ export function Sidebar() {
   return (
     <TooltipProvider delayDuration={150}>
       <AvisoDaConexao />
+      {nivel !== "dentist" && <AvisoDePedidoDeHorario />}
       <FaixaDeVisita />
       {/* Espaçador no fluxo.
           A ilha em si é `fixed`, mas alguma coisa precisa reservar o lugar

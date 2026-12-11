@@ -185,7 +185,7 @@ export const pedirLocacao = createServerFn({ method: "POST" })
     // por si só.
     const { data: sala } = await adm
       .from("clinic_chairs")
-      .select("id")
+      .select("id, name")
       .eq("id", data.roomId)
       .eq("owner_id", context.ownerId)
       .eq("unit_id", context.unitId)
@@ -246,6 +246,16 @@ export const pedirLocacao = createServerFn({ method: "POST" })
       if (error.code === "23P01") throw new Error("Esse horário já está ocupado nessa sala.");
       throw new Error(error.message);
     }
+    // A clínica fica sabendo na hora: sino + pop-up em qualquer tela.
+    const { avisarPedidoDeHorario } = await import("@/lib/notifications/pedidos-de-horario.server");
+    await avisarPedidoDeHorario(context.ownerId, {
+      quem: context.tenantNome,
+      tipo: "locacao",
+      dia: data.inicio,
+      inicio: data.inicio.slice(11, 16),
+      fim: data.fim.slice(11, 16),
+      sala: (sala as any)?.name ?? null,
+    });
     return { id: String(criada.id) };
   });
 

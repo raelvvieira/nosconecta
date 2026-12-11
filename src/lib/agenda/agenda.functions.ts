@@ -1026,7 +1026,7 @@ export const createAppointment = createServerFn({ method: "POST" })
     // types.ts é gerado pelo Lovable a partir do banco e só passa a conhecer
     // actual_revenue depois que a migration rodar lá. Mesmo escape que
     // patients.functions.ts já usa, até a regeneração.
-    return criarAgendamento(context.supabase as any, context.ownerId, linha, {
+    const criado = await criarAgendamento(context.supabase as any, context.ownerId, linha, {
       skipConfirmation: parceira ? true : skipConfirmation,
       retornoEm,
       pagamentoRecebido,
@@ -1035,6 +1035,22 @@ export const createAppointment = createServerFn({ method: "POST" })
       segundoPagamento,
       indicadoPor,
     });
+    // Marcado pela parceira: a clínica recebe o aviso para aprovar.
+    if (parceira) {
+      const { avisarPedidoDeHorario } =
+        await import("@/lib/notifications/pedidos-de-horario.server");
+      const l = linha as Record<string, unknown>;
+      await avisarPedidoDeHorario(context.ownerId, {
+        quem: parceira.nome,
+        tipo: "atendimento",
+        dia: String(l.date ?? ""),
+        inicio: String(l.start_time ?? ""),
+        fim: String(l.end_time ?? ""),
+        sala: l.room_name ? String(l.room_name) : null,
+        paciente: l.patient_name ? String(l.patient_name) : null,
+      });
+    }
+    return criado;
   });
 
 /**
