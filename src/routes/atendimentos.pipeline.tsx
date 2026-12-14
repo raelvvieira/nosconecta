@@ -21,6 +21,11 @@ import { getSalesAssistant } from "@/lib/atendimentos/insights.functions";
 import { getDeals, type Deal } from "@/lib/atendimentos/deals.functions";
 import { QuadroDeClientes } from "@/components/atendimentos/pipeline/QuadroDeClientes";
 import { QuadroDeLeads } from "@/components/atendimentos/pipeline/QuadroDeLeads";
+import {
+  FiltroDoFunil,
+  SEM_FILTRO,
+  type FiltrosDoFunil,
+} from "@/components/atendimentos/pipeline/FiltroDoFunil";
 import { useDisparoDeColuna } from "@/components/atendimentos/pipeline/useDisparoDeColuna";
 import type { ContatoSelecionado } from "@/components/atendimentos/contacts/ContactsTab";
 import { QuadroDePerdidos } from "@/components/atendimentos/pipeline/QuadroDePerdidos";
@@ -227,6 +232,7 @@ function PipelinePage() {
 
   const [configOpen, setConfigOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [filtros, setFiltros] = useState<FiltrosDoFunil>(SEM_FILTRO);
   const { abrir: abrirDisparo, dialogo: dialogoDeDisparo } = useDisparoDeColuna();
   const search = Route.useSearch();
   const navigate = useNavigate();
@@ -372,6 +378,9 @@ function PipelinePage() {
                 </button>
               ))}
             </div>
+            {funil === "leads" && (
+              <FiltroDoFunil publico={publico} filtros={filtros} onChange={setFiltros} />
+            )}
           </div>
         }
 
@@ -395,7 +404,7 @@ function PipelinePage() {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col px-4 pb-6 sm:px-6 lg:px-10 lg:pb-8">
-            <QuadroDeLeads busca={query} publico={publico} />
+            <QuadroDeLeads busca={query} publico={publico} filtros={filtros} />
           </div>
         )}
       </main>

@@ -21,6 +21,11 @@ import type { ContatoSelecionado } from "@/components/atendimentos/contacts/Cont
 import { BalaoDePosicao, SeletorDePosicao } from "@/components/atendimentos/pipeline/MoverLead";
 import { MarcarComoPerdido } from "@/components/atendimentos/pipeline/MarcarComoPerdido";
 import {
+  passaNoFiltro,
+  SEM_FILTRO,
+  type FiltrosDoFunil,
+} from "@/components/atendimentos/pipeline/FiltroDoFunil";
+import {
   quantosPodemReceber,
   useDisparoDeColuna,
 } from "@/components/atendimentos/pipeline/useDisparoDeColuna";
@@ -547,7 +552,15 @@ function Detalhe({
   );
 }
 
-export function QuadroDeLeads({ busca, publico }: { busca: string; publico: Publico }) {
+export function QuadroDeLeads({
+  busca,
+  publico,
+  filtros = SEM_FILTRO,
+}: {
+  busca: string;
+  publico: Publico;
+  filtros?: FiltrosDoFunil;
+}) {
   const { abrir, dialogo } = useDisparoDeColuna();
   const buscarFunil = useServerFn(getFunilDeLeads);
   const [aberto, setAberto] = useState<LeadNoFunil | null>(null);
@@ -565,11 +578,12 @@ export function QuadroDeLeads({ busca, publico }: { busca: string; publico: Publ
     const mapa = new Map<string, LeadNoFunil[]>();
     for (const l of funil.data?.leads ?? []) {
       if (!pessoaCasa(busca, { name: l.name, phone: l.fone })) continue;
+      if (!passaNoFiltro(l, filtros)) continue;
       mapa.set(l.stage, [...(mapa.get(l.stage) ?? []), l]);
     }
     for (const lista of mapa.values()) lista.sort((a, b) => Number(a.parado) - Number(b.parado));
     return mapa;
-  }, [funil.data, busca]);
+  }, [funil.data, busca, filtros]);
 
   if (funil.data?.indisponivel) {
     return (
