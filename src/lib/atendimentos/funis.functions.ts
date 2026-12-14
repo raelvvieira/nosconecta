@@ -533,30 +533,7 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
     // O nome no card é o do CADASTRO (11/12): o paciente, ou o nome que a
     // clínica deu no chat. O do perfil do WhatsApp ("Dypis") só sobra quando
     // não há nenhum dos dois.
-    const nomeCerto = new Map<string, string>();
-    {
-      const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
-      const admin = await clienteAdmin();
-      const [{ data: pacs }, { data: definidos }] = await Promise.all([
-        admin.from("patients").select("name, phone").eq("owner_id", context.ownerId).limit(10000),
-        admin
-          .from("wa_contacts")
-          .select("nome_definido, phone_e164, crm_contact_id")
-          .eq("owner_id", context.ownerId)
-          .not("nome_definido", "is", null)
-          .limit(5000),
-      ]);
-      for (const d of (definidos ?? []) as any[]) {
-        const f = foneCanonico(
-          String(d.phone_e164 ?? String(d.crm_contact_id ?? "").split("@")[0]),
-        );
-        if (f && d.nome_definido?.trim()) nomeCerto.set(f, d.nome_definido.trim());
-      }
-      for (const p of (pacs ?? []) as any[]) {
-        const f = foneCanonico(String(p.phone ?? ""));
-        if (f && p.name?.trim()) nomeCerto.set(f, p.name.trim());
-      }
-    }
+    const nomeCerto = await nomesUnificados(context.ownerId);
     const agora = new Date();
     const contagem: Record<string, number> = {};
     const resumo: Record<string, ResumoDaColuna> = {};
@@ -817,3 +794,49 @@ export const getEvidenciasDoLead = createServerFn({ method: "GET" })
       };
     });
   });
+
+/**
+ * O nome de cada pessoa, por telefone, como a clínica o conhece (11/12):
+ * o do cadastro do paciente; sem cadastro, o que a clínica deu no chat. É a
+ * mesma regra do chat — o Pipeline e a conversa mostram sempre o mesmo nome.
+ *
+ * Lê em páginas: o banco devolve no máximo mil linhas por vez, e com uma
+ * consulta só os pacientes depois do milésimo ficavam com o nome do WhatsApp
+ * (foi assim que o Felipe seguiu "Dypis" no Pipeline).
+ */
+export async function nomesUnificados(ownerId: string): Promise<Map<string, string>> {
+  const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+  const admin = await clienteAdmin();
+  const nomes = new Map<string, string>();
+  const PAGINA = 1000;
+  for (let i = 0; ; i++) {
+    const { data, error } = await admin
+      .from("wa_contacts")
+      .select("nome_definido, phone_e164, crm_contact_id")
+      .eq("owner_id", ownerId)
+      .not("nome_definido", "is", null)
+      .range(i * PAGINA, (i + 1) * PAGINA - 1);
+    if (error) break;
+    for (const d of (data ?? []) as any[]) {
+      const f = foneCanonico(String(d.phone_e164 ?? String(d.crm_contact_id ?? "").split("@")[0]));
+      if (f && d.nome_definido?.trim()) nomes.set(f, d.nome_definido.trim());
+    }
+    if (!data || data.length < PAGINA) break;
+  }
+  // O paciente vem depois e vence: o cadastro é o nome oficial.
+  for (let i = 0; ; i++) {
+    const { data, error } = await admin
+      .from("patients")
+      .select("name, phone")
+      .eq("owner_id", ownerId)
+      .order("created_at", { ascending: true })
+      .range(i * PAGINA, (i + 1) * PAGINA - 1);
+    if (error) break;
+    for (const p of (data ?? []) as any[]) {
+      const f = foneCanonico(String(p.phone ?? ""));
+      if (f && p.name?.trim()) nomes.set(f, p.name.trim());
+    }
+    if (!data || data.length < PAGINA) break;
+  }
+  return nomes;
+}

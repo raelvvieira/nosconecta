@@ -37,12 +37,15 @@ export const listarLeadsPerdidos = createServerFn({ method: "GET" })
       if (semTabela(error)) return [];
       throw new Error(error.message);
     }
+    // O mesmo nome do chat e do Pipeline (o do cadastro vence o do WhatsApp).
+    const { nomesUnificados } = await import("@/lib/atendimentos/funis.functions");
+    const nomes = await nomesUnificados(context.ownerId);
     return (data ?? []).map((r: any) => ({
       id: r.id,
       fone: r.fone,
       crmContactId: r.crm_contact_id,
       conversationId: r.conversation_id,
-      name: r.name || "Sem nome",
+      name: nomes.get(foneCanonico(String(r.fone)) ?? "") || r.name || "Sem nome",
       motivo: r.motivo,
       observacao: r.observacao,
       valor: r.valor == null ? null : Number(r.valor),
