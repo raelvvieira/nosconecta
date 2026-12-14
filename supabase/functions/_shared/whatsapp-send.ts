@@ -208,10 +208,18 @@ async function destinoDoAlvo(
   ownerId: string,
   alvo: AlvoDeEnvio,
 ): Promise<string | null> {
+  // Conversa do WhatsApp: o id DELA é o próprio número, do jeito que o
+  // WhatsApp conhece — vale mais que um telefone digitado ou normalizado,
+  // que pode ter ganhado um 55 indevido (número estrangeiro).
+  if (alvo.conversation_id?.endsWith("@s.whatsapp.net")) {
+    const doJid = destinoDaMensagem(alvo.conversation_id);
+    if (doJid) return doJid;
+  }
+
   const doChamador = destinoDaMensagem(alvo.phone);
   if (doChamador) return doChamador;
 
-  // Conversa da Evolution: o id DELA é o próprio jid.
+  // Outra conversa com "@" (grupo, lid): como antes.
   if (alvo.conversation_id?.includes("@")) {
     const doJid = destinoDaMensagem(alvo.conversation_id);
     if (doJid) return doJid;

@@ -53,7 +53,14 @@ export function destinoDaMensagem(bruto: unknown): string | null {
   const texto = String(bruto ?? "");
   // Grupo vai inteiro: a Evolution espera o próprio id.
   if (ehJidDeGrupo(texto)) return texto;
-  // JID de pessoa ("5548...@s.whatsapp.net") — fica só o número.
+  // JID de pessoa ("5548...@s.whatsapp.net"): é o número que o próprio
+  // WhatsApp usa, então vai como está. Passá-lo pela regra de telefone
+  // brasileiro estragava número estrangeiro — "16158181547" (EUA) virava
+  // "5516158181547", que o WhatsApp responde que não existe (14/12).
+  if (/@s\.whatsapp\.net$/.test(texto)) {
+    const digitos = texto.split("@")[0].split(":")[0].replace(/\D/g, "");
+    if (digitos.length >= 8) return digitos;
+  }
   const antes = texto.includes("@") ? texto.split("@")[0].split(":")[0] : texto;
   return numeroParaEnvio(antes);
 }

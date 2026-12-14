@@ -48,6 +48,11 @@ conferir("argentina", numeroParaEnvio("5491123456789"), "5491123456789");
 conferir("jid de pessoa", destinoDaMensagem("5548984195309@s.whatsapp.net"), "5548984195309");
 conferir("jid com aparelho", destinoDaMensagem("5548984195309:12@s.whatsapp.net"), "5548984195309");
 conferir("telefone solto", destinoDaMensagem("48984195309"), "5548984195309");
+conferir(
+  "jid estrangeiro vai como o WhatsApp conhece (sem 55)",
+  destinoDaMensagem("16158181547@s.whatsapp.net"),
+  "16158181547",
+);
 // Grupo vai inteiro: a identidade dele é o id, não um telefone.
 conferir("grupo inteiro", destinoDaMensagem("120363041234567890@g.us"), "120363041234567890@g.us");
 conferir("é grupo", ehJidDeGrupo("120363041234567890@g.us"), true);
