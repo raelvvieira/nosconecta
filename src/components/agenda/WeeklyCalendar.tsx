@@ -257,6 +257,17 @@ export function WeeklyCalendar({
             ))}
           </div>
 
+          {/* Busca ao lado das visões, na mesma linha */}
+          <div className="flex min-w-[200px] flex-1">
+            <BuscaNaAgenda
+              appointments={appointments}
+              onEscolher={(a) => {
+                onDateChange(new Date(`${a.date}T12:00:00`));
+                onAppointmentClick(a);
+              }}
+            />
+          </div>
+
           {/* Filtros */}
           <FiltrosDaAgenda
             filters={filters}
@@ -291,15 +302,6 @@ export function WeeklyCalendar({
           >
             <ChevronRight className="h-4 w-4" strokeWidth={2} />
           </button>
-          <div className="ml-auto flex min-w-0 flex-1 justify-end">
-            <BuscaNaAgenda
-              appointments={appointments}
-              onEscolher={(a) => {
-                onDateChange(new Date(`${a.date}T12:00:00`));
-                onAppointmentClick(a);
-              }}
-            />
-          </div>
         </div>
       </div>
 
