@@ -45,6 +45,7 @@ import type { ComposerHandle } from "@/components/atendimentos/chat/ChatComposer
 import { useArrastoDeSugestao } from "@/components/atendimentos/chat/useArrastoDeSugestao";
 import type { PendingAttachment } from "@/components/atendimentos/chat/AttachmentTray";
 import { AppointmentDrawer } from "@/components/agenda/AppointmentDrawer";
+import { EtapaDaConversa } from "@/components/atendimentos/chat/EtapaDaConversa";
 import { useAgendaCatalog } from "@/lib/agenda/useAppointmentForm";
 import { useSaveAppointment } from "@/lib/agenda/useSaveAppointment";
 import {
@@ -876,90 +877,58 @@ function ChatPage() {
                 />
                 <SeletorDeOrigem conversa={selected} />
 
-                {pipelineConfigured && pipelineStages.length > 0 && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={`Etapa: ${currentStage?.name ?? "Sem etapa"}`}
-                          className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-white text-xs font-semibold max-lg:w-9 max-lg:justify-center lg:px-3"
-                        >
-                          <Filter className="h-4 w-4 text-muted-foreground lg:hidden" />
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full max-lg:absolute max-lg:-right-0.5 max-lg:-top-0.5 max-lg:h-2.5 max-lg:w-2.5 max-lg:ring-2 max-lg:ring-white"
-                            style={{
-                              backgroundColor: currentStage?.color ?? "var(--foreground-subtle)",
-                            }}
-                          />
-                          <span className="max-lg:hidden">{currentStage?.name ?? "Sem etapa"}</span>
-                          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground max-lg:hidden" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {pipelineStages.map((s) => (
-                          <DropdownMenuItem
-                            key={s.id}
-                            onClick={() => moveStageMutation.mutate(s.id)}
-                          >
-                            {s.name}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {/* A etapa do funil de vendas — a mesma do Pipeline. */}
+                  <EtapaDaConversa telefone={selected.phone ?? selected.id} />
 
-                    {/* Etapa e desfecho são coisas diferentes: a etapa diz onde a
+                  {/* Etapa e desfecho são coisas diferentes: a etapa diz onde a
                       pessoa está, o desfecho diz como terminou. Marcar o
                       desfecho NÃO mexe na etapa nem cria card — sem card, a
                       negociação é gravada com a chave da própria conversa
                       (ver deal-key.ts), e a pessoa simplesmente não aparece no
                       board. */}
-                    {chaveDoDesfecho && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            data-desfecho=""
-                            aria-label={DEAL_STATUS_LABEL[dealStatus]}
-                            className={cn(
-                              "flex h-8 shrink-0 items-center gap-1.5 rounded-full border text-xs font-semibold max-lg:w-9 max-lg:justify-center lg:px-3",
-                              dealStatus === "won" &&
-                                "border-success/30 bg-success-soft text-success",
-                              dealStatus === "lost" &&
-                                "border-danger/30 bg-danger-soft text-danger",
-                              dealStatus === "negotiating" && "border-border bg-white",
-                            )}
-                          >
-                            {dealStatus === "won" && (
-                              <Check className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
-                            )}
-                            {dealStatus === "lost" && <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />}
-                            {dealStatus === "negotiating" && (
-                              <Hourglass className="h-4 w-4 lg:hidden" />
-                            )}
-                            <span className="max-lg:hidden">{DEAL_STATUS_LABEL[dealStatus]}</span>
-                            <ChevronDown className="h-3.5 w-3.5 opacity-60 max-lg:hidden" />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            onClick={() => statusMutation.mutate({ status: "negotiating" })}
-                          >
-                            Em negociação
-                          </DropdownMenuItem>
-                          {/* Ganho não grava daqui: abre a confirmação, que pede
+                  {chaveDoDesfecho && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          data-desfecho=""
+                          aria-label={DEAL_STATUS_LABEL[dealStatus]}
+                          className={cn(
+                            "flex h-8 shrink-0 items-center gap-1.5 rounded-full border text-xs font-semibold max-lg:w-9 max-lg:justify-center lg:px-3",
+                            dealStatus === "won" &&
+                              "border-success/30 bg-success-soft text-success",
+                            dealStatus === "lost" && "border-danger/30 bg-danger-soft text-danger",
+                            dealStatus === "negotiating" && "border-border bg-white",
+                          )}
+                        >
+                          {dealStatus === "won" && <Check className="h-4 w-4 lg:h-3.5 lg:w-3.5" />}
+                          {dealStatus === "lost" && <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />}
+                          {dealStatus === "negotiating" && (
+                            <Hourglass className="h-4 w-4 lg:hidden" />
+                          )}
+                          <span className="max-lg:hidden">{DEAL_STATUS_LABEL[dealStatus]}</span>
+                          <ChevronDown className="h-3.5 w-3.5 opacity-60 max-lg:hidden" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => statusMutation.mutate({ status: "negotiating" })}
+                        >
+                          Em negociação
+                        </DropdownMenuItem>
+                        {/* Ganho não grava daqui: abre a confirmação, que pede
                             valor e data antes de mandar qualquer conversão. */}
-                          <DropdownMenuItem onClick={() => setConfirmandoGanho(true)}>
-                            Ganho
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setAskingLoss(true)}>
-                            Perdido
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </div>
-                )}
+                        <DropdownMenuItem onClick={() => setConfirmandoGanho(true)}>
+                          Ganho
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setAskingLoss(true)}>
+                          Perdido
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
               </div>
             </header>
 
