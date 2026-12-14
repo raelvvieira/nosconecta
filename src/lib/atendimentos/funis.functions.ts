@@ -424,6 +424,10 @@ export interface FunilDeLeads {
   lidos: number;
   /** `true` quando a view ainda não existe — migration pendente. */
   indisponivel: boolean;
+  /** Só na consulta de UMA pessoa (`fone`): o funil dela, ou por que ela
+   *  não está em nenhum (já é cliente, foi desqualificada ou perdida). */
+  publicoDaPessoa?: Publico;
+  foraDoFunil?: "cliente" | "desqualificado" | "perdido" | "sem_conversa" | null;
 }
 
 /**
@@ -445,7 +449,11 @@ export interface FunilDeLeads {
  */
 export const getFunilDeLeads = createServerFn({ method: "GET" })
   .middleware([requireClinicMembership])
-  .inputValidator(validarPublico)
+  .inputValidator((input: { publico?: Publico; fone?: string | null } | undefined) => ({
+    ...validarPublico(input),
+    // Com `fone`: só esta pessoa, em qualquer funil (é o que o chat usa).
+    fone: input?.fone ? foneCanonico(String(input.fone)) : null,
+  }))
   .handler(async ({ data: entrada, context }): Promise<FunilDeLeads> => {
     const supabase: any = context.supabase;
     const publicos = await mapaDePublicos(supabase, context.ownerId);
@@ -472,21 +480,33 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
       // Sem filtro de unidade: lead do WhatsApp não tem unidade (a view nem
       // tem a coluna), e filtrar por ela derrubava o quadro de quem é de uma
       // unidade só — a recepção.
-      const { data, error } = await supabase
+      let consulta = supabase
         .from("lead_funnel_signals")
         .select(
           "fone, crm_contact_id, name, ultima_mensagem, dias_em_silencio, tem_agendamento, teve_consulta, desqualificado, proximo_agendamento, faltou_em",
         )
-        .eq("owner_id", context.ownerId)
-        // As duas saídas do funil, aplicadas no banco: quem confirmou
-        // atendimento é cliente, quem foi desqualificado é perdido.
-        .eq("teve_consulta", false)
-        .eq("desqualificado", false)
+        .eq("owner_id", context.ownerId);
+      // As duas saídas do funil, aplicadas no banco: quem confirmou
+      // atendimento é cliente, quem foi desqualificado é perdido. Para UMA
+      // pessoa elas não filtram: a resposta diz por que ela está fora.
+      consulta = entrada.fone
+        ? consulta.eq("fone", entrada.fone)
+        : consulta.eq("teve_consulta", false).eq("desqualificado", false);
+      const { data, error } = await consulta
         .order("ultima_mensagem", { ascending: false, nullsFirst: false })
         .range(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA - 1);
       if (error) {
         if (ausente(error)) return vazio(true);
         throw new Error(error.message);
+      }
+      if (entrada.fone) {
+        const row = (data ?? [])[0];
+        if (!row) return { ...vazio(false), foraDoFunil: "sem_conversa" };
+        if (row.teve_consulta) return { ...vazio(false), foraDoFunil: "cliente" };
+        if (row.desqualificado) return { ...vazio(false), foraDoFunil: "desqualificado" };
+        entrada.publico = publicoDoFone(publicos, row.fone);
+        linhas.push(row);
+        break;
       }
       linhas.push(
         ...(data ?? []).filter((row: any) => publicoDoFone(publicos, row.fone) === entrada.publico),
@@ -505,6 +525,8 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
       const fonesPerdidos = new Set(
         (perdidos ?? []).map((p: any) => foneCanonico(String(p.fone ?? ""))),
       );
+      if (entrada.fone && fonesPerdidos.has(entrada.fone))
+        return { ...vazio(false), foraDoFunil: "perdido" };
       if (fonesPerdidos.size) {
         for (let i = linhas.length - 1; i >= 0; i--)
           if (fonesPerdidos.has(foneCanonico(String(linhas[i].fone)))) linhas.splice(i, 1);
@@ -515,11 +537,15 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
     // o lead fica em Novo Contato, ou onde a agenda disser.
     const lidas = new Map<string, any>();
     for (let pagina = 0; ; pagina++) {
-      const { data, error } = await supabase
+      let leituras = supabase
         .from("lead_inteligencia")
         .select("fone, conversation_id, leitura, ritmo")
-        .eq("owner_id", context.ownerId)
-        .range(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA - 1);
+        .eq("owner_id", context.ownerId);
+      if (entrada.fone) leituras = leituras.eq("fone", entrada.fone);
+      const { data, error } = await leituras.range(
+        pagina * POR_PAGINA,
+        (pagina + 1) * POR_PAGINA - 1,
+      );
       if (error) {
         if (ausente(error)) break;
         throw new Error(error.message);
@@ -665,7 +691,16 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
     leads.sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1));
 
     for (const r of Object.values(resumo)) r.valor = Math.round(r.valor * 100) / 100;
-    return { colunas, regras, leads, contagem, resumo, lidos, indisponivel: false };
+    return {
+      colunas,
+      regras,
+      leads,
+      contagem,
+      resumo,
+      lidos,
+      indisponivel: false,
+      ...(entrada.fone ? { publicoDaPessoa: entrada.publico, foraDoFunil: null } : {}),
+    };
   });
 
 /**
