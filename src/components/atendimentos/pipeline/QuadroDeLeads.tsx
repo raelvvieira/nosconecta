@@ -568,8 +568,13 @@ export function QuadroDeLeads({
   const funil = useQuery({
     queryKey: ["funil-leads", publico],
     queryFn: () => buscarFunil({ data: { publico } }),
-    staleTime: 60_000,
-    refetchInterval: 5 * 60_000,
+    // O quadro é a cadência comercial: sempre que se volta a ele, recarrega;
+    // aberto, atualiza a cada minuto. Enquanto recarrega, segue mostrando o
+    // que já tinha (sem piscar "Carregando").
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
   });
 
   // Todo mundo aparece, parados inclusive. Na coluna, os ativos vêm antes;

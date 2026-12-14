@@ -232,7 +232,24 @@ function PipelinePage() {
 
   const [configOpen, setConfigOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [filtros, setFiltros] = useState<FiltrosDoFunil>(SEM_FILTRO);
+  // Os filtros ficam guardados neste navegador: sair para a conversa e voltar
+  // não os apaga.
+  const [filtros, setFiltrosNoEstado] = useState<FiltrosDoFunil>(() => {
+    try {
+      const salvo = localStorage.getItem("pipeline-filtros");
+      return salvo ? { ...SEM_FILTRO, ...JSON.parse(salvo) } : SEM_FILTRO;
+    } catch {
+      return SEM_FILTRO;
+    }
+  });
+  const setFiltros = (f: FiltrosDoFunil) => {
+    setFiltrosNoEstado(f);
+    try {
+      localStorage.setItem("pipeline-filtros", JSON.stringify(f));
+    } catch {
+      // Sem armazenamento, o filtro vale até sair da página.
+    }
+  };
   const { abrir: abrirDisparo, dialogo: dialogoDeDisparo } = useDisparoDeColuna();
   const search = Route.useSearch();
   const navigate = useNavigate();

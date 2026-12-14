@@ -436,6 +436,9 @@ function ChatPage() {
       .then((r) => {
         if (cancelado || !r?.marcadas) return;
         queryClient.invalidateQueries({ queryKey: ["atendimentos-conversations"] });
+        // Mandou mensagem: o "há quanto tempo" do Pipeline já mudou.
+        queryClient.invalidateQueries({ queryKey: ["funil-leads"] });
+        queryClient.invalidateQueries({ queryKey: ["funil-leads-da-conversa"] });
       })
       .catch(() => {});
     return () => {
