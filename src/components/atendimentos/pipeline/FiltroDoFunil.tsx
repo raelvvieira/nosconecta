@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
  */
 export interface FiltrosDoFunil {
   produtos: string[];
+  /** Títulos dos anúncios que trouxeram a pessoa. */
+  anuncios: string[];
   silencio: "hoje" | "semana" | "mes" | "antigo" | null;
   temperatura: "quente" | "morno" | "frio" | null;
   atencao: boolean;
@@ -21,6 +23,7 @@ export interface FiltrosDoFunil {
 
 export const SEM_FILTRO: FiltrosDoFunil = {
   produtos: [],
+  anuncios: [],
   silencio: null,
   temperatura: null,
   atencao: false,
@@ -41,6 +44,7 @@ const TEMPERATURA: { value: NonNullable<FiltrosDoFunil["temperatura"]>; label: s
 /** O lead passa nos filtros? */
 export function passaNoFiltro(l: LeadNoFunil, f: FiltrosDoFunil): boolean {
   if (f.produtos.length && !(l.procedimento && f.produtos.includes(l.procedimento))) return false;
+  if (f.anuncios?.length && !(l.anuncio && f.anuncios.includes(l.anuncio))) return false;
   if (f.silencio) {
     const d = l.diasEmSilencio ?? 0;
     const ok =
@@ -59,7 +63,11 @@ export function passaNoFiltro(l: LeadNoFunil, f: FiltrosDoFunil): boolean {
 }
 
 export const quantosFiltros = (f: FiltrosDoFunil) =>
-  f.produtos.length + (f.silencio ? 1 : 0) + (f.temperatura ? 1 : 0) + (f.atencao ? 1 : 0);
+  f.produtos.length +
+  (f.anuncios?.length ?? 0) +
+  (f.silencio ? 1 : 0) +
+  (f.temperatura ? 1 : 0) +
+  (f.atencao ? 1 : 0);
 
 function Chip({
   ativo,
@@ -119,6 +127,12 @@ export function FiltroDoFunil({
       if (l.procedimento) conta.set(l.procedimento, (conta.get(l.procedimento) ?? 0) + 1);
     return [...conta.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14);
   }, [funil.data]);
+  const anuncios = useMemo(() => {
+    const conta = new Map<string, number>();
+    for (const l of funil.data?.leads ?? [])
+      if (l.anuncio) conta.set(l.anuncio, (conta.get(l.anuncio) ?? 0) + 1);
+    return [...conta.entries()].sort((a, b) => b[1] - a[1]);
+  }, [funil.data]);
 
   const n = quantosFiltros(filtros);
   const alternar = <K extends keyof FiltrosDoFunil>(k: K, v: FiltrosDoFunil[K]) =>
@@ -169,6 +183,27 @@ export function FiltroDoFunil({
               <span className="text-xs text-muted-foreground">Carregando…</span>
             )}
           </Grupo>
+          {anuncios.length > 0 && (
+            <Grupo titulo="Anúncio de origem">
+              {anuncios.map(([a, q]) => {
+                const lista = filtros.anuncios ?? [];
+                return (
+                  <Chip
+                    key={a}
+                    ativo={lista.includes(a)}
+                    onClick={() =>
+                      onChange({
+                        ...filtros,
+                        anuncios: lista.includes(a) ? lista.filter((x) => x !== a) : [...lista, a],
+                      })
+                    }
+                  >
+                    {a} <span className="opacity-60">{q}</span>
+                  </Chip>
+                );
+              })}
+            </Grupo>
+          )}
           <Grupo titulo="Tempo sem conversa">
             {SILENCIO.map((s) => (
               <Chip

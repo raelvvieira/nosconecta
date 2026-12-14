@@ -404,6 +404,8 @@ export interface LeadNoFunil {
   reserva?: string | null;
   /** A etapa foi escolhida à mão pela equipe, e não calculada. */
   etapaManual?: boolean;
+  /** O anúncio que trouxe a pessoa (título que o WhatsApp manda), se veio de um. */
+  anuncio?: string | null;
 }
 
 export interface ResumoDaColuna {
@@ -559,7 +561,10 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
     // O nome no card é o do CADASTRO (11/12): o paciente, ou o nome que a
     // clínica deu no chat. O do perfil do WhatsApp ("Dypis") só sobra quando
     // não há nenhum dos dois.
-    const nomeCerto = await nomesUnificados(context.ownerId);
+    const [nomeCerto, anuncioDe] = await Promise.all([
+      nomesUnificados(context.ownerId),
+      anunciosPorFone(context.ownerId),
+    ]);
     const agora = new Date();
     const contagem: Record<string, number> = {};
     const resumo: Record<string, ResumoDaColuna> = {};
@@ -663,6 +668,7 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
         fone: String(row.fone),
         crmContactId: row.crm_contact_id ?? null,
         name: nomeCerto.get(foneCanonico(String(row.fone)) ?? "") || row.name || "Sem nome",
+        anuncio: anuncioDe.get(foneCanonico(String(row.fone)) ?? "") ?? null,
         ultimaMensagem: row.ultima_mensagem ?? null,
         diasEmSilencio: row.dias_em_silencio ?? null,
         temAgendamento: !!row.tem_agendamento,
@@ -874,4 +880,20 @@ export async function nomesUnificados(ownerId: string): Promise<Map<string, stri
     if (!data || data.length < PAGINA) break;
   }
   return nomes;
+}
+
+/** O anúncio que trouxe cada telefone (o mais recente). Falha = mapa vazio:
+ *  o funil não pode deixar de abrir por causa de um filtro. */
+export async function anunciosPorFone(ownerId: string): Promise<Map<string, string>> {
+  const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+  const admin = await clienteAdmin();
+  const { data, error } = await admin.rpc("anuncios_por_fone", { p_owner: ownerId });
+  const mapa = new Map<string, string>();
+  if (error) {
+    console.error("[funil] anúncios de origem:", error.message);
+    return mapa;
+  }
+  for (const r of (data ?? []) as any[])
+    if (r.fone && r.titulo) mapa.set(String(r.fone), String(r.titulo));
+  return mapa;
 }
