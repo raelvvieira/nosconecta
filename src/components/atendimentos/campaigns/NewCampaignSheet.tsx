@@ -68,6 +68,7 @@ export function NewCampaignSheet({
   // contava nada, e um toast de erro levava embora a seleção inteira.
   const confirmarDisparo = (dados: {
     message: string;
+    sequencia: string[];
     name: string;
     ritmo: RitmoDoDisparo;
     mediaPath: string | null;
@@ -84,6 +85,7 @@ export function NewCampaignSheet({
     enfileirarDisparo({
       nome: dados.name,
       message: dados.message,
+      sequencia: dados.sequencia,
       ritmo: dados.ritmo,
       mediaPath: dados.mediaPath,
       iniciarEm: dados.iniciarEm,

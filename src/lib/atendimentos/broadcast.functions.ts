@@ -47,6 +47,8 @@ export const criarDisparo = createServerFn({ method: "POST" })
       /** Quem criou aprovou espalhar por mais de um dia quando não couber em
        *  um. Sem isso o servidor recusa, como sempre recusou. */
       dividirEmDias?: boolean;
+      /** Mensagens que saem depois da primeira, para o mesmo contato (até 3). */
+      sequencia?: string[];
     }) => {
       if (!input.message?.trim()) throw new Error("Escreva a mensagem antes de disparar.");
       if (!input.prontos?.length && !input.aVincular?.length) {
@@ -88,6 +90,10 @@ export const criarDisparo = createServerFn({ method: "POST" })
       mediaPath: data.mediaPath ?? null,
       iniciarEm: data.iniciarEm ?? null,
       dividirEmDias: data.dividirEmDias === true,
+      sequencia: (data.sequencia ?? [])
+        .map((t) => String(t).trim())
+        .filter(Boolean)
+        .slice(0, 3),
       targets,
     });
     return {

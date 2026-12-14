@@ -56,8 +56,14 @@ async function handleCreate(
    *  em um. Ausente = não: um cliente antigo continua recebendo a recusa de
    *  antes, em vez de uma campanha espalhada por uma semana que ninguém viu. */
   dividirEmDias = false,
+  /** As mensagens que saem depois da primeira, para o mesmo contato. */
+  sequenciaBruta: unknown = [],
 ) {
   if (!message?.trim()) throw new Error("Escreva a mensagem antes de disparar.");
+  const sequencia = (Array.isArray(sequenciaBruta) ? sequenciaBruta : [])
+    .map((t) => String(t ?? "").trim())
+    .filter(Boolean)
+    .slice(0, 3);
   if (!alvosEntrada?.length) throw new Error("Selecione ao menos um contato.");
 
   // ── Um alvo por contato ────────────────────────────────────────────────
@@ -142,6 +148,7 @@ async function handleCreate(
     "pause_after",
     "resume_after_minutes",
     "media_path",
+    "sequencia",
   ];
   const { data: lote, removidas } = await inserirTolerandoColunaAusente(
     (linha) => supabase.from("whatsapp_broadcasts").insert(linha).select("id").single(),
@@ -156,6 +163,7 @@ async function handleCreate(
       pause_after: ritmo.pausarACada,
       resume_after_minutes: ritmo.retomarEmMinutos,
       media_path: mediaPath,
+      sequencia,
       total: alvos.length,
     },
     OPCIONAIS,
@@ -293,7 +301,10 @@ async function handleTick() {
 
   // A mensagem, o status e a imagem do lote são lidos uma vez por lote, não por
   // alvo — inclusive o download da imagem, que é o mais caro dos três.
-  const lotes = new Map<string, { message: string; status: string; midia: MidiaDeEnvio | null }>();
+  const lotes = new Map<
+    string,
+    { message: string; sequencia: string[]; status: string; midia: MidiaDeEnvio | null }
+  >();
   for (const id of new Set(alvos.map((a: any) => a.broadcast_id))) {
     const { data } = await supabase
       .from("whatsapp_broadcasts")
@@ -306,6 +317,7 @@ async function handleTick() {
     if (data) {
       lotes.set(String(id), {
         message: data.message,
+        sequencia: Array.isArray(data.sequencia) ? data.sequencia.map(String) : [],
         status: data.status,
         midia: data.status === "running" ? await baixarMidia(data.media_path) : null,
       });
@@ -314,8 +326,13 @@ async function handleTick() {
 
   let enviados = 0;
   let falhas = 0;
+  // Com mensagens em sequência cada contato leva alguns segundos a mais; a
+  // função tem tempo limitado, então para de pegar contatos novos perto do
+  // limite e o resto sai no próximo minuto.
+  const comecouEm = Date.now();
 
   for (const alvo of alvos as any[]) {
+    if (Date.now() - comecouEm > 100_000) break;
     const lote = lotes.get(alvo.broadcast_id);
     // Lote cancelado entre o agendamento e agora: o alvo não sai.
     if (!lote || lote.status !== "running") {
@@ -339,13 +356,31 @@ async function handleTick() {
         texto,
         lote.midia,
       );
+      // As seguintes, uma depois da outra, com uma pausa de quem digita.
+      let erroNaSequencia: string | null = null;
+      for (const [i, parte] of lote.sequencia.entries()) {
+        await new Promise((r) => setTimeout(r, 2500 + Math.random() * 2500));
+        try {
+          await enviarWhatsapp(
+            supabase,
+            alvo.owner_id,
+            alvo,
+            aplicarVariaveis(parte, { nome: alvo.contact_name }),
+            null,
+          );
+        } catch (e) {
+          // A primeira já saiu: o contato conta como enviado, com o aviso.
+          erroNaSequencia = `Mensagem ${i + 2} da sequência não saiu: ${String(e).slice(0, 300)}`;
+          break;
+        }
+      }
       await supabase
         .from("whatsapp_broadcast_targets")
         .update({
           status: "sent",
           sent_via: via,
           sent_at: new Date().toISOString(),
-          error: null,
+          error: erroNaSequencia,
           media_skipped_reason: midiaIgnorada ?? null,
         })
         .eq("id", alvo.id);
@@ -463,6 +498,7 @@ Deno.serve(async (req) => {
           body.name ?? null,
           body.iniciarEm ?? null,
           body.dividirEmDias === true,
+          body.sequencia ?? [],
         );
         break;
       case "cancel":

@@ -9,7 +9,9 @@ import {
   Image as ImageIcon,
   Info,
   MessageCircle,
+  Plus,
   UserX,
+  X,
 } from "lucide-react";
 import { planoDeDias, resumoDoPlano } from "@/lib/atendimentos/plano-de-dias";
 import { diaDaClinica } from "@/lib/atendimentos/cota";
@@ -121,6 +123,8 @@ export function BroadcastDialog({
   sugestaoDeNome?: string;
   onConfirm: (dados: {
     message: string;
+    /** As mensagens que saem depois da primeira, para o mesmo contato. */
+    sequencia: string[];
     name: string;
     ritmo: RitmoDoDisparo;
     mediaPath: string | null;
@@ -132,6 +136,11 @@ export function BroadcastDialog({
 }) {
   const [nome, setNome] = useState("");
   const [mensagem, setMensagem] = useState("");
+  // As mensagens seguintes (até 3). Saem uma depois da outra, como conversa.
+  const [seguintes, setSeguintes] = useState<string[]>([]);
+  // Qual caixa recebe a variável: -1 = a primeira; 0.. = as seguintes.
+  const [caixaAtiva, setCaixaAtiva] = useState(-1);
+  const seguintesRef = useRef<(HTMLTextAreaElement | null)[]>([]);
   const [ritmoId, setRitmoId] = useState("seguro");
   const [imagem, setImagem] = useState<ImagemDoDisparo | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -174,6 +183,8 @@ export function BroadcastDialog({
     const hoje = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
     setNome(sugestaoDeNome ? `${sugestaoDeNome} · ${hoje}` : `Disparo · ${hoje}`);
     setMensagem("");
+    setSeguintes([]);
+    setCaixaAtiva(-1);
     setRitmoId("seguro");
     setImagem(null);
     setErro(null);
@@ -223,14 +234,29 @@ export function BroadcastDialog({
   const naoCabe = !plano.cobreTudo || plano.dias.length === 0;
   const estouraLimite = naoCabe;
   const minutos = duracaoMinutos(total, ritmo);
-  const desconhecidas = variaveisDesconhecidas(mensagem);
+  const desconhecidas = variaveisDesconhecidas([mensagem, ...seguintes].join("\n"));
   const previa = aplicarVariaveis(mensagem, { nome: exemploDeNome });
 
   /** Insere a variável onde o cursor está, e devolve o foco — colar no fim
    *  obrigaria a pessoa a recortar e mover à mão. */
   const inserirVariavel = (chave: string) => {
-    const el = caixaRef.current;
     const marca = `{{${chave}}}`;
+    if (caixaAtiva >= 0) {
+      const i = caixaAtiva;
+      const el = seguintesRef.current[i];
+      const atual = seguintes[i] ?? "";
+      const ini = el?.selectionStart ?? atual.length;
+      const fim = el?.selectionEnd ?? atual.length;
+      setSeguintes((l) =>
+        l.map((t, k) => (k === i ? atual.slice(0, ini) + marca + atual.slice(fim) : t)),
+      );
+      requestAnimationFrame(() => {
+        el?.focus();
+        el?.setSelectionRange(ini + marca.length, ini + marca.length);
+      });
+      return;
+    }
+    const el = caixaRef.current;
     if (!el) {
       setMensagem((m) => m + marca);
       return;
@@ -255,6 +281,7 @@ export function BroadcastDialog({
     setErro(null);
     onConfirm({
       message: mensagem.trim(),
+      sequencia: seguintes.map((t) => t.trim()).filter(Boolean),
       name: nome.trim(),
       ritmo,
       mediaPath: imagem?.path ?? null,
@@ -344,6 +371,7 @@ export function BroadcastDialog({
                   id="disparo-msg"
                   ref={caixaRef}
                   data-disparo-mensagem=""
+                  onFocus={() => setCaixaAtiva(-1)}
                   value={mensagem}
                   onChange={(e) => {
                     setMensagem(e.target.value);
@@ -352,6 +380,64 @@ export function BroadcastDialog({
                   placeholder="Oi {{primeiro_nome}}, tudo bem? Temos um horário…"
                   className="min-h-28 rounded-xl bg-white"
                 />
+
+                {/* Mensagens em sequência: saem logo depois da primeira, para o
+                  mesmo contato, com alguns segundos entre elas — fica natural,
+                  como alguém digitando. */}
+                {seguintes.map((t, i) => (
+                  <div key={i} className="relative">
+                    <span className="absolute left-3 top-2.5 grid h-5 w-5 place-items-center rounded-full bg-muted text-3xs font-semibold text-muted-foreground">
+                      {i + 2}
+                    </span>
+                    <Textarea
+                      ref={(el) => {
+                        seguintesRef.current[i] = el;
+                      }}
+                      value={t}
+                      onFocus={() => setCaixaAtiva(i)}
+                      onChange={(e) =>
+                        setSeguintes((l) => l.map((x, k) => (k === i ? e.target.value : x)))
+                      }
+                      placeholder={
+                        i === 0
+                          ? "Lembrei de você aqui, {{primeiro_nome}}…"
+                          : "E a próxima mensagem…"
+                      }
+                      className="min-h-16 rounded-xl bg-white pl-10 pr-9"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSeguintes((l) => l.filter((_, k) => k !== i));
+                        setCaixaAtiva(-1);
+                      }}
+                      aria-label={`Tirar a mensagem ${i + 2}`}
+                      className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {seguintes.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeguintes((l) => [...l, ""]);
+                      setCaixaAtiva(seguintes.length);
+                      requestAnimationFrame(() => seguintesRef.current[seguintes.length]?.focus());
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-2 text-2xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {seguintes.length ? "Mais uma mensagem em sequência" : "Mensagem em sequência"}
+                  </button>
+                )}
+                {seguintes.length > 0 && (
+                  <p className="text-2xs text-muted-foreground">
+                    Saem uma depois da outra, com alguns segundos entre elas. A imagem vai só na
+                    primeira.
+                  </p>
+                )}
 
                 {/* As variáveis ficam colados na caixa, não num painel à parte:
                   é aqui que se percebe que dá para chamar a pessoa pelo nome. */}
@@ -596,7 +682,11 @@ export function BroadcastDialog({
                 de alguém real da seleção — é o único jeito de perceber antes de
                 disparar que {{primeiro_nome}} vai sair torto num contato salvo
                 como "Consultório Centro". */}
-              <PhonePreview content={previa} mediaUrl={imagem?.previa ?? null} />
+              <PhonePreview
+                content={previa}
+                mediaUrl={imagem?.previa ?? null}
+                sequencia={seguintes.map((t) => aplicarVariaveis(t, { nome: exemploDeNome }))}
+              />
               {exemploDeNome && mensagem.includes("{{") && (
                 <p className="mt-2 text-center text-2xs leading-4 text-muted-foreground">
                   Prévia com o nome de <strong className="text-foreground">{exemploDeNome}</strong>,

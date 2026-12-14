@@ -33,6 +33,8 @@ export interface DisparoEmPreparacao {
   localId: string;
   nome: string;
   message: string;
+  /** Mensagens que saem depois da primeira (opcional: fila antiga não tem). */
+  sequencia?: string[];
   ritmo: RitmoDoDisparo;
   mediaPath: string | null;
   prontos: BroadcastAlvo[];
@@ -189,6 +191,7 @@ async function executar(localId: string) {
         mediaPath: inicial.mediaPath,
         iniciarEm: inicial.iniciarEm ?? null,
         dividirEmDias: inicial.dividirEmDias === true,
+        sequencia: inicial.sequencia ?? [],
         prontos: alvos,
         aVincular: [],
       },
@@ -215,6 +218,8 @@ async function executar(localId: string) {
 export function enfileirarDisparo(dados: {
   nome: string;
   message: string;
+  /** Mensagens que saem depois da primeira, para o mesmo contato. */
+  sequencia?: string[];
   ritmo: RitmoDoDisparo;
   mediaPath: string | null;
   prontos: BroadcastAlvo[];
