@@ -17,6 +17,7 @@ import {
 } from "./appointment-utils";
 import { useCalendarDrag, type AlvoArraste, type ItemArrastavel } from "./useCalendarDrag";
 import { lugaresNaColuna, COLUNA_INTEIRA } from "@/lib/agenda/sobreposicao";
+import { BuscaNaAgenda } from "./BuscaNaAgenda";
 
 const DAYS_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MONTHS_PT = [
@@ -290,6 +291,15 @@ export function WeeklyCalendar({
           >
             <ChevronRight className="h-4 w-4" strokeWidth={2} />
           </button>
+          <div className="ml-auto flex min-w-0 flex-1 justify-end">
+            <BuscaNaAgenda
+              appointments={appointments}
+              onEscolher={(a) => {
+                onDateChange(new Date(`${a.date}T12:00:00`));
+                onAppointmentClick(a);
+              }}
+            />
+          </div>
         </div>
       </div>
 
