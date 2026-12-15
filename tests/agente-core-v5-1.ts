@@ -78,6 +78,11 @@ conferir("sem preço em reais escrito como fato", /R\$\s?\d/.test(v51), false);
 conferir("V5.1 é reconhecida", versaoDoNucleo(v51), "v5");
 conferir("V4.2 continua V4", versaoDoNucleo(v42), "v4");
 conferir("manual vazio é V4", versaoDoNucleo(""), "v4");
+conferir(
+  "o Manual da Alma segue a V5 no preço",
+  versaoDoNucleo(readFileSync("docs/manual-da-alma-v1.md", "utf8")),
+  "v5",
+);
 
 const base = {
   clinica: "Sorriso Centro",

@@ -1092,9 +1092,12 @@ export function secaoDaDuvidaEncaminhada(duvidaPendente?: string | null): string
  * universal) ou a anterior (LUNA V4.x, a da NÓS hoje). Decide só a regra 8, que
  * é a única regra fixa do código que a V5.1 contradiz (preço pedido não espera
  * a resposta do paciente). A V4 segue idêntica, byte a byte.
+ *
+ * O MANUAL DA ALMA (16/12) segue a V5 nessa regra: a Alma manda responder o
+ * preço pedido na mesma resposta, sem segurar atrás de uma pergunta.
  */
 export function versaoDoNucleo(md: string): "v4" | "v5" {
-  return /AGENTE CORE V5/i.test(String(md ?? "").slice(0, 400)) ? "v5" : "v4";
+  return /AGENTE CORE V5|MANUAL DA ALMA/i.test(String(md ?? "").slice(0, 400)) ? "v5" : "v4";
 }
 
 const VALOR_ANTES_DO_HORARIO_V4 = (cond: CondicoesDoConsultorio, assistente: string): string[] => [
