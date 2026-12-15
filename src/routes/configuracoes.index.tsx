@@ -7,6 +7,7 @@ import { z } from "zod";
 import { MoreHorizontal, Plus, Search, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { ResponsiveRouteState } from "@/components/layout/ResponsiveRouteState";
+import { AtualizacoesDosProdutos } from "@/components/settings/AtualizacoesDosProdutos";
 import { FaxinaDeProdutos } from "@/components/settings/FaxinaDeProdutos";
 import { SettingsFormSheet } from "@/components/settings/SettingsFormSheet";
 import { settingsQuery } from "@/components/settings/SettingsNav";
@@ -194,7 +195,12 @@ function SettingsRegistryPage() {
         </Button>
       </div>
 
-      {section === "procedures" && data.isAdmin && <FaxinaDeProdutos aoMudar={refresh} />}
+      {section === "procedures" && data.isAdmin && (
+        <>
+          <AtualizacoesDosProdutos aoMudar={refresh} />
+          <FaxinaDeProdutos aoMudar={refresh} />
+        </>
+      )}
 
       <div className="relative mt-4">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

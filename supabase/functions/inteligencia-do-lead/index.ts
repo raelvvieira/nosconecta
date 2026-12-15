@@ -22,6 +22,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamarModelo } from "../_shared/modelo-de-atendimento.ts";
 import { anotarConsumo } from "../_shared/consumo-da-ia.ts";
+import { catalogoDaLuna, type ProdutoDoCatalogo } from "../_shared/catalogo-de-produtos.ts";
+import { trechosDaEquipe } from "../_shared/atualizacao-de-produtos.ts";
+import { procurarAtualizacoes } from "../_shared/atualizacao-de-produtos-no-banco.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 import { semIaNoConsultorio } from "../_shared/plano-no-banco.ts";
 import { transcrever } from "../_shared/robo-do-financeiro.ts";
@@ -384,6 +387,7 @@ async function lerComFicha(
   const produtos = catalogo.map((c) => c.nome);
   let gravadas = 0;
   let audios = 0;
+  let catalogoDosProdutos: ProdutoDoCatalogo[] | null = null;
 
   for (const p of pendentes) {
     const marcarLida = () =>
@@ -556,6 +560,22 @@ async function lerComFicha(
       { onConflict: "owner_id,fone,lida_ate", ignoreDuplicates: true },
     );
     if (erroFicha) console.error(`[leitura] ficha de ${p.crmContactId}:`, erroFicha.message);
+
+    // ── Produtos: a equipe explicou ou deu preço? ──────────────────────
+    // Vira sugestão para o administrador (nada muda sozinho). Uma falha aqui
+    // não derruba a leitura.
+    const trechos = trechosDaEquipe(novas);
+    if (trechos.length) {
+      try {
+        catalogoDosProdutos ??= await catalogoDaLuna(supabase, ownerId);
+        await procurarAtualizacoes(supabase, agente, catalogoDosProdutos, trechos, {
+          fone: p.fone,
+          conversationId: p.conversas[0] ?? null,
+        });
+      } catch (e) {
+        console.warn(`[leitura] atualizações de produto de ${p.crmContactId}:`, e);
+      }
+    }
 
     // ── O distribuidor: o que a ficha muda na hora ──────────────────────
     // Pediu para parar: "não contatar" já, e a retomada antiga em andamento
