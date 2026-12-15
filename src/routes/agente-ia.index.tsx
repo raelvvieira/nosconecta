@@ -15,10 +15,8 @@ import {
   aprenderAgora,
   getAtendimento,
   getEstadoDoAgente,
-  listarLicoesDaLuna,
   salvarConfiguracaoDoAgente,
 } from "@/lib/agente-ia/agente.functions";
-import { getRelatoriosDoOlho } from "@/lib/agente-ia/olho.functions";
 import { minhaFranquia } from "@/lib/plataforma/plataforma.functions";
 import { ChaveDaIa } from "@/components/agente-ia/ChaveDaIa";
 import { NomeDaAssistente } from "@/components/agente-ia/NomeDaAssistente";
@@ -26,30 +24,60 @@ import { ManualDaLuna } from "@/components/agente-ia/ManualDaLuna";
 import { ListaDeOfertas } from "@/components/agente-ia/ofertas/ListaDeOfertas";
 import { ComQuemFala } from "@/components/agente-ia/ComQuemFala";
 import { Ritmo } from "@/components/agente-ia/Ritmo";
-import { RecoveryEngine } from "@/components/agente-ia/RecoveryEngine";
 import { Testar } from "@/components/agente-ia/Testar";
 import { Procedimentos } from "@/components/agente-ia/Procedimentos";
-import { LicoesDaLuna } from "@/components/agente-ia/LicoesDaLuna";
-import { OlhoDeDeus } from "@/components/agente-ia/OlhoDeDeus";
 import { ConsumoDaIa } from "@/components/agente-ia/ConsumoDaIa";
 import { ConversasDoMes } from "@/components/agente-ia/ConversasDoMes";
 import { souDaPlataforma } from "@/lib/plataforma/plataforma.functions";
 import { OQueAprendeu } from "@/components/agente-ia/OQueAprendeu";
+import { painelDaLeitura } from "@/lib/atendimentos/leituras.functions";
+import { useUnitSelection } from "@/lib/settings/unit-context";
+import {
+  AjustesDaLeitura,
+  Carregando,
+  Conferir,
+  Destaques,
+  Recovery,
+  VisaoGeral as PainelDoDono,
+} from "@/components/agente-ia/leitura/Central";
 
 const ABAS = [
-  { value: "atendimento", label: "Atendimento" },
-  { value: "conhecimento", label: "O que ela sabe" },
-  { value: "aprendizado", label: "Aprendizado" },
-  { value: "ofertas", label: "Ofertas" },
-  { value: "configuracao", label: "Configuração" },
+  { value: "hoje", label: "Hoje", soAdmin: false },
+  { value: "alma", label: "Alma", soAdmin: false },
+  { value: "recovery", label: "Recovery", soAdmin: true },
+  { value: "leitura", label: "Leitura da conversa", soAdmin: true },
+  { value: "painel", label: "Painel do dono", soAdmin: true },
+  { value: "conta", label: "Conta", soAdmin: false },
 ] as const;
 type Aba = (typeof ABAS)[number]["value"];
 
+/** Os nomes de antes de 15/12 continuam abrindo a aba equivalente. */
+const ABA_ANTIGA: Record<string, Aba> = {
+  atendimento: "hoje",
+  conhecimento: "alma",
+  ofertas: "alma",
+  modulos: "alma",
+  aprendizado: "painel",
+  configuracao: "conta",
+};
+
 const searchSchema = z.object({
   /** Na URL para o F5 voltar na mesma aba. */
-  // "modulos" era o nome da aba antes das Ofertas: o endereço antigo continua valendo.
   aba: z
-    .enum(["atendimento", "conhecimento", "aprendizado", "ofertas", "modulos", "configuracao"])
+    .enum([
+      "hoje",
+      "alma",
+      "recovery",
+      "leitura",
+      "painel",
+      "conta",
+      "atendimento",
+      "conhecimento",
+      "aprendizado",
+      "ofertas",
+      "modulos",
+      "configuracao",
+    ])
     .optional(),
 });
 
@@ -70,45 +98,38 @@ export const Route = createFileRoute("/agente-ia/")({
 });
 
 /**
- * A página do Agente de IA.
+ * A página do Agente de IA, na estrutura nova (15/12).
  *
- * ── O redesenho de 30/10 ───────────────────────────────────────────────
+ *   Hoje            — como ela está indo e quem precisa de atenção agora.
+ *   Alma            — quem ela é e o que sabe: nome, manual, procedimentos,
+ *                     ofertas, com quem fala e o ritmo das respostas.
+ *   Recovery        — o motor único de follow-up, retomada e reativação.
+ *   Leitura         — a conferência das fichas e os ajustes da leitura.
+ *   Painel do dono  — o que as conversas dizem sobre o negócio.
+ *   Conta           — chave, conversas do mês e (plataforma) o custo.
  *
- * Eram dezesseis cartões numa rolagem só, cada um com uma frase explicando o
- * que é. Agora: no topo, quatro números que respondem "como ela está indo"
- * sem abrir nada; embaixo, quatro abas na ordem do uso.
- *
- *   Atendimento   — com quem fala, ritmo, o Recovery Engine, e o teste ao
- *                   lado (é onde se ajusta e confere na mesma tela).
- *   O que ela sabe — o manual e os preços.
- *   Módulos       — capacidades com cadastro próprio (Paciente Modelo HOF).
- *   Aprendizado   — lições, Olho de Deus e a matéria-prima do manual.
- *   Configuração  — nome, chave, conversas do mês e (plataforma) o custo.
- *
- * As explicações foram para o "i" de cada título (`Ajuda`, em `campos.tsx`).
- *
- * Saiu o "Seu funil hoje": contava `pipeline_deals` (5 linhas em 30/10) e o
- * texto dizia que era "o material que o agente tem para aprender", o que
- * deixou de ser verdade quando o manual escrito pela clínica passou a mandar.
- * O funil de verdade agora é o Pipeline, que se organiza sozinho.
- *
- * Cada bloco continua no seu arquivo em `src/components/agente-ia/` — a
- * página só compõe.
+ * Saíram o Recovery Engine antigo, as Lições e o Olho de Deus: o Recovery
+ * novo, a Leitura da conversa e o Painel do dono fazem o mesmo trabalho a
+ * partir da ficha de cada conversa. Recovery, Leitura e Painel são só para o
+ * administrador — o servidor confere de novo em cada chamada.
  */
 function AgentePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { isAdmin } = useUnitSelection();
   const pedida = Route.useSearch().aba;
-  // O endereço antigo (?aba=modulos) leva para as Ofertas.
-  const aba: Aba = (pedida === "modulos" ? "ofertas" : pedida) ?? "atendimento";
-  // O teste vive num pop-up (31/10): preso numa coluna da aba Atendimento,
-  // ele deixava meia tela vazia embaixo dele.
+  const escolhida: Aba = pedida ? (ABA_ANTIGA[pedida] ?? (pedida as Aba)) : "hoje";
+  const abas = ABAS.filter((a) => isAdmin || !a.soAdmin);
+  const aba: Aba = abas.some((a) => a.value === escolhida) ? escolhida : "hoje";
+  // O teste vive num pop-up (31/10).
   const [testando, setTestando] = useState(false);
+  const [dias, setDias] = useState(30);
   const irPara = (proxima: Aba) =>
     navigate({ to: "/agente-ia", search: { aba: proxima }, replace: true });
 
   const buscarEstado = useServerFn(getEstadoDoAgente);
   const buscarAtendimento = useServerFn(getAtendimento);
+  const buscarPainel = useServerFn(painelDaLeitura);
   const salvar = useServerFn(salvarConfiguracaoDoAgente);
   const aprender = useServerFn(aprenderAgora);
   // O custo da IA só aparece para quem administra a plataforma (29/10).
@@ -125,7 +146,14 @@ function AgentePage() {
     queryKey: ["agente-ia-atendimento"],
     queryFn: () => buscarAtendimento(),
   });
+  const painel = useQuery({
+    queryKey: ["painel-da-leitura", dias],
+    queryFn: () => buscarPainel({ data: { dias } }),
+    staleTime: 60_000,
+    enabled: isAdmin,
+  });
   const estado = estadoQuery.data;
+  const p = painel.data;
 
   const invalidar = () => queryClient.invalidateQueries({ queryKey: ["agente-ia"] });
 
@@ -151,6 +179,16 @@ function AgentePage() {
   const config = atendimentoQuery.data;
   const disjuntorAberto =
     config?.circuitoAbertoAte && new Date(config.circuitoAbertoAte) > new Date();
+
+  // As abas do administrador dependem do painel da leitura.
+  const doPainel = (filho: (p: NonNullable<typeof painel.data>) => ReactNode) =>
+    painel.isLoading ? (
+      <Carregando />
+    ) : painel.error ? (
+      <p className="text-sm text-danger">{(painel.error as Error).message}</p>
+    ) : p ? (
+      filho(p)
+    ) : null;
 
   return (
     <main className="agente-ia-celular w-full min-w-0 flex-1 overflow-x-hidden px-4 pb-nav pt-7 sm:px-6 lg:px-10 lg:pb-10 lg:pt-9">
@@ -216,13 +254,11 @@ function AgentePage() {
             </p>
           )}
 
-          <VisaoGeral onAprendizado={() => irPara("aprendizado")} />
-
           <div
             role="tablist"
             className="flex w-full gap-1 overflow-x-auto rounded-full border border-border/70 bg-card p-1 shadow-1 sm:w-fit"
           >
-            {ABAS.map((a) => (
+            {abas.map((a) => (
               <button
                 key={a.value}
                 type="button"
@@ -241,31 +277,25 @@ function AgentePage() {
             ))}
           </div>
 
-          {aba === "atendimento" && (
-            // Duas colunas cheias: as duas regras curtas de um lado, o
-            // Recovery Engine (que é alto) do outro.
-            <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
-              <div className="grid gap-4">
-                <ComQuemFala />
-                <Ritmo />
-              </div>
-              <RecoveryEngine />
-            </div>
-          )}
-
-          {aba === "conhecimento" && (
+          {aba === "hoje" && (
             <div className="grid gap-4">
-              <ManualDaLuna />
-              <Procedimentos />
+              <Resumo recovery={p?.recoveryModo} onRecovery={() => irPara("recovery")} />
+              {isAdmin && p && <Destaques p={p} />}
             </div>
           )}
 
-          {aba === "aprendizado" && (
+          {aba === "alma" && (
             <div className="grid gap-4">
               <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
-                <LicoesDaLuna />
-                <OlhoDeDeus />
+                <div className="grid gap-4">
+                  {estado && <NomeDaAssistente nome={estado.nome} />}
+                  <ComQuemFala />
+                  <Ritmo />
+                </div>
+                <ManualDaLuna />
               </div>
+              <Procedimentos />
+              <ListaDeOfertas />
               <OQueAprendeu
                 aprender={() => rodarCiclo.mutate()}
                 aprendendo={rodarCiclo.isPending}
@@ -275,14 +305,29 @@ function AgentePage() {
             </div>
           )}
 
-          {aba === "ofertas" && <ListaDeOfertas />}
+          {aba === "recovery" && doPainel((p) => <Recovery modo={p.recoveryModo} />)}
 
-          {aba === "configuracao" && (
-            <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
-              <div className="grid gap-4">
-                {estado && <NomeDaAssistente nome={estado.nome} />}
-                <ConversasDoMes />
+          {aba === "leitura" &&
+            doPainel((p) => (
+              <div className="grid gap-6">
+                <Conferir />
+                <AjustesDaLeitura p={p} />
               </div>
+            ))}
+
+          {aba === "painel" &&
+            doPainel((p) => (
+              <PainelDoDono
+                p={p}
+                dias={dias}
+                setDias={setDias}
+                irParaConferir={() => irPara("leitura")}
+              />
+            ))}
+
+          {aba === "conta" && (
+            <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+              <ConversasDoMes />
               <ChaveDaIa />
               {daPlataforma && (
                 <div className="xl:col-span-2">
@@ -327,33 +372,20 @@ function Numero({
   );
 }
 
-/**
- * Como ela está indo, sem abrir nada. As consultas são as mesmas dos blocos
- * (mesma chave de cache), então abrir a aba depois não busca de novo.
- */
-function VisaoGeral({ onAprendizado }: { onAprendizado: () => void }) {
+/** Como ela está indo, sem abrir nada. */
+function Resumo({
+  recovery,
+  onRecovery,
+}: {
+  recovery?: "desligado" | "sombra" | "ligado";
+  onRecovery: () => void;
+}) {
   const buscarFranquia = useServerFn(minhaFranquia);
-  const buscarLicoes = useServerFn(listarLicoesDaLuna);
-  const buscarOlho = useServerFn(getRelatoriosDoOlho);
   const { data: franquia } = useQuery({
     queryKey: ["minha-franquia"],
     queryFn: () => buscarFranquia(),
     staleTime: 60_000,
   });
-  const { data: licoes } = useQuery({
-    queryKey: ["licoes-da-luna"],
-    queryFn: () => buscarLicoes(),
-  });
-  const { data: olho } = useQuery({
-    queryKey: ["olho-de-deus"],
-    queryFn: () => buscarOlho(),
-    staleTime: 60_000,
-  });
-
-  const total = (licoes?.fechou ?? 0) + (licoes?.naoFechou ?? 0);
-  const taxa = total ? Math.round(((licoes?.fechou ?? 0) / total) * 100) : null;
-  const motivo = licoes?.motivos?.[0] ?? null;
-  const gargalo = olho?.[0]?.gargalo ?? null;
   const pct = franquia?.franquia
     ? Math.min(100, Math.round((franquia.usadas / franquia.franquia) * 100))
     : 0;
@@ -383,32 +415,20 @@ function VisaoGeral({ onAprendizado }: { onAprendizado: () => void }) {
           <span className="text-sm text-muted-foreground"> / {franquia.franquia}</span>
         ) : null}
       </Numero>
-
-      <Numero rotulo="Fechou sozinha" onClick={onAprendizado}>
-        <span className="text-2xl font-semibold tabular-nums tracking-tight">
-          {taxa === null ? "—" : `${taxa}%`}
-        </span>
-        {total > 0 && (
-          <span className="block text-2xs text-muted-foreground">
-            {licoes?.fechou} de {total} conversas
+      {recovery && (
+        <Numero rotulo="Recovery" onClick={onRecovery}>
+          <span className="text-lg font-semibold tracking-tight">
+            {recovery === "ligado" ? "Enviando" : recovery === "sombra" ? "Sombra" : "Desligado"}
           </span>
-        )}
-      </Numero>
-
-      <Numero rotulo="Mais perde por" onClick={onAprendizado}>
-        <span className="line-clamp-2 text-sm font-semibold leading-snug tracking-tight">
-          {motivo?.motivo ?? "—"}
-        </span>
-        {motivo && (
-          <span className="block text-2xs text-muted-foreground">{motivo.quantas} conversas</span>
-        )}
-      </Numero>
-
-      <Numero rotulo="Gargalo da semana" onClick={onAprendizado}>
-        <span className="line-clamp-3 text-sm leading-snug">
-          {gargalo ?? <span className="text-muted-foreground">Sem relatório ainda</span>}
-        </span>
-      </Numero>
+          <span className="block text-2xs text-muted-foreground">
+            {recovery === "ligado"
+              ? "Follow-ups saindo"
+              : recovery === "sombra"
+                ? "Decide sem enviar"
+                : "Follow-up antigo"}
+          </span>
+        </Numero>
+      )}
     </div>
   );
 }

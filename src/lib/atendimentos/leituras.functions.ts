@@ -280,27 +280,18 @@ export const painelDaLeitura = createServerFn({ method: "GET" })
 
 export const salvarAjustesDaLeitura = createServerFn({ method: "POST" })
   .middleware([exigeAtendimentos])
-  .inputValidator(
-    (input: {
-      ligada: boolean;
-      recoveryEmSombra?: boolean;
-      perguntas: { id?: string; texto: string }[];
-    }) => ({
-      ligada: input?.ligada === true,
-      // Daqui só se liga e desliga a sombra. Ligar o envio é outra decisão,
-      // depois de a equipe conferir o que ele faria.
-      recoveryEmSombra: input?.recoveryEmSombra === true,
-      perguntas: (input?.perguntas ?? [])
-        .map((q, i) => ({
-          id: String(q.id ?? "").trim() || `p${Date.now().toString(36)}${i}`,
-          texto: String(q.texto ?? "")
-            .trim()
-            .slice(0, 200),
-        }))
-        .filter((q) => q.texto)
-        .slice(0, 10),
-    }),
-  )
+  .inputValidator((input: { ligada: boolean; perguntas: { id?: string; texto: string }[] }) => ({
+    ligada: input?.ligada === true,
+    perguntas: (input?.perguntas ?? [])
+      .map((q, i) => ({
+        id: String(q.id ?? "").trim() || `p${Date.now().toString(36)}${i}`,
+        texto: String(q.texto ?? "")
+          .trim()
+          .slice(0, 200),
+      }))
+      .filter((q) => q.texto)
+      .slice(0, 10),
+  }))
   .handler(async ({ data, context }) => {
     soAdministrador(context as any);
     const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
@@ -310,7 +301,6 @@ export const salvarAjustesDaLeitura = createServerFn({ method: "POST" })
       .update({
         leitura_da_conversa: data.ligada,
         perguntas_da_leitura: data.perguntas,
-        recovery_modo: data.recoveryEmSombra ? "sombra" : "desligado",
       })
       .eq("owner_id", context.ownerId);
     if (error) throw new Error(error.message);
@@ -396,6 +386,30 @@ export const conferirRecovery = createServerFn({ method: "POST" })
       })
       .eq("owner_id", context.ownerId)
       .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true as const };
+  });
+
+/**
+ * O modo do Recovery: desligado, sombra (decide e não envia) ou ligado
+ * (envia). Em sombra ou ligado, o motor antigo fica de fora na mesma conta
+ * (`usaRecoveryNovo` nas rotinas): nunca há dois mandando.
+ */
+export const definirModoDoRecovery = createServerFn({ method: "POST" })
+  .middleware([exigeAtendimentos])
+  .inputValidator((input: { modo: "desligado" | "sombra" | "ligado" }) => ({
+    modo: (["desligado", "sombra", "ligado"] as const).includes(input?.modo)
+      ? input.modo
+      : ("desligado" as const),
+  }))
+  .handler(async ({ data, context }) => {
+    soAdministrador(context as any);
+    const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+    const admin = await clienteAdmin();
+    const { error } = await (admin as any)
+      .from("clinicas")
+      .update({ recovery_modo: data.modo })
+      .eq("owner_id", context.ownerId);
     if (error) throw new Error(error.message);
     return { ok: true as const };
   });

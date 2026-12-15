@@ -5,6 +5,7 @@
 //   - `atendimento.ts`, quando a Luna responde (nasce uma sequência) e quando
 //     chega mensagem da pessoa ou da equipe (cancela na hora);
 //   - `agente-followup`, a rodada de cada minuto, que executa as etapas.
+import { usaRecoveryNovo } from "./estrutura-nova.ts";
 import {
   normalizarConfig,
   novaSequencia,
@@ -130,6 +131,8 @@ export async function iniciarRecuperacao(
   try {
     const config = configDoAgente(p.agente);
     if (!config) return;
+    // Conta na estrutura nova: quem decide a retomada é o Recovery novo.
+    if (await usaRecoveryNovo(supabase, p.ownerId)) return;
     if (config.ligadoDesde && p.origem < new Date(config.ligadoDesde)) return;
 
     const { trilha, retornoEm } = trilhaDaSequencia({

@@ -71,6 +71,7 @@ import { casoEscolhido } from "../_shared/casos-da-ia.ts";
 import { baixarCaso } from "../_shared/agente-no-webhook.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 import { semIaNoConsultorio } from "../_shared/plano-no-banco.ts";
+import { usaRecoveryNovo } from "../_shared/estrutura-nova.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -641,6 +642,10 @@ Deno.serve(async (req) => {
         // Consultório pausado: ninguém é retomado.
         const semIa = await semIaNoConsultorio(supabase, a.owner_id, new Date());
         if (semIa) resultado.push({ ownerId: a.owner_id, motivo: semIa });
+        // Substituído pelo Recovery novo (função `recovery`), que cuida de
+        // follow-up, retomada e reativação num motor só.
+        else if (await usaRecoveryNovo(supabase, a.owner_id))
+          resultado.push({ ownerId: a.owner_id, motivo: "substituído pelo Recovery novo" });
         // Só o Recovery Engine. O follow-up simples (20h e 72h) saiu em 30/10:
         // fazia o mesmo com menos, e os dois ligados juntos mandariam
         // retomada dobrada.

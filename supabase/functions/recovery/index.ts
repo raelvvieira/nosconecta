@@ -24,6 +24,9 @@ import { soOSistema } from "../_shared/so-o-sistema.ts";
 import { semIaNoConsultorio } from "../_shared/plano-no-banco.ts";
 import { instrucaoDaLuna } from "../_shared/atendimento.ts";
 import { foneCanonico } from "../_shared/inteligencia-do-lead.ts";
+import { enviarWhatsapp } from "../_shared/whatsapp-send.ts";
+import { telefoneDoJid } from "../_shared/evolution-mapear.ts";
+import { debitDailyUsage, getDailyUsage } from "../_shared/daily-quota.ts";
 import { fichaGuardada, type Ficha } from "../_shared/leitura-da-conversa.ts";
 import {
   decisaoConferida,
@@ -84,7 +87,7 @@ interface Avaliacao {
 }
 
 // deno-lint-ignore no-explicit-any
-async function avaliarConta(agente: any) {
+async function avaliarConta(agente: any, modo: "sombra" | "ligado") {
   const ownerId: string = agente.owner_id;
   const agora = new Date();
   if (HORA_SP(agora) < JANELA.inicio || HORA_SP(agora) >= JANELA.fim)
@@ -139,6 +142,7 @@ async function avaliarConta(agente: any) {
   let comIa = 0;
   let porRegra = 0;
   let olhadas = 0;
+  let enviadas = 0;
 
   for (const c of candidatos) {
     if (comIa >= POR_RODADA || olhadas >= POR_RODADA * 6) break;
@@ -226,7 +230,7 @@ async function avaliarConta(agente: any) {
       fase,
       ritmo: c.ritmo,
       prioridade: c.prioridade,
-      modo: "sombra",
+      modo,
       versao: VERSAO_DO_RECOVERY,
     };
 
@@ -306,22 +310,143 @@ async function avaliarConta(agente: any) {
     }
     comIa++;
     const u = uso as { entrada: number; saida: number; modelo: string } | null;
-    await supabase.from("recovery_avaliacoes").upsert(
-      {
-        ...linhaBase,
-        decisao: decisao.decisao,
-        quem_decidiu: "ia",
-        motivo: decisao.motivo,
-        abordagem: decisao.abordagem === "nenhuma" ? null : decisao.abordagem,
-        mensagem: decisao.mensagem || null,
-        modelo: u?.modelo ?? null,
-        tokens_entrada: u?.entrada ?? null,
-        tokens_saida: u?.saida ?? null,
-      },
-      { onConflict: "owner_id,fone,parada_em,momento_min", ignoreDuplicates: true },
-    );
+    const { data: gravada } = await supabase
+      .from("recovery_avaliacoes")
+      .upsert(
+        {
+          ...linhaBase,
+          decisao: decisao.decisao,
+          quem_decidiu: "ia",
+          motivo: decisao.motivo,
+          abordagem: decisao.abordagem === "nenhuma" ? null : decisao.abordagem,
+          mensagem: decisao.mensagem || null,
+          modelo: u?.modelo ?? null,
+          tokens_entrada: u?.entrada ?? null,
+          tokens_saida: u?.saida ?? null,
+        },
+        { onConflict: "owner_id,fone,parada_em,momento_min", ignoreDuplicates: true },
+      )
+      .select("id")
+      .maybeSingle();
+
+    // ── Com a chave de enviar ───────────────────────────────────────────
+    if (modo === "ligado" && decisao.decisao === "mandar" && gravada?.id) {
+      const resultado = await enviar({
+        agente,
+        avaliacaoId: gravada.id,
+        conversationId: String(l.conversation_id ?? ""),
+        idsConv,
+        parada,
+        mensagem: decisao.mensagem,
+        abordagem: decisao.abordagem,
+      });
+      if (resultado === "enviada") enviadas++;
+    }
   }
-  return { ownerId, candidatos: candidatos.length, comIa, porRegra };
+  return { ownerId, modo, candidatos: candidatos.length, comIa, porRegra, enviadas };
+}
+
+/**
+ * O envio de verdade, só no modo ligado.
+ *
+ * A decisão levou segundos; antes de mandar, confere tudo de novo: a pessoa
+ * não escreveu nesse meio-tempo, o agente está ligado e há cota no número.
+ * A linha em `ai_agent_messages` é gravada ANTES de enviar (quando a conversa
+ * tem sessão da Luna), para o eco que volta pelo webhook ser reconhecido como
+ * dela, e não como "a equipe assumiu".
+ */
+async function enviar(p: {
+  // deno-lint-ignore no-explicit-any
+  agente: any;
+  avaliacaoId: string;
+  conversationId: string;
+  idsConv: string[];
+  parada: string;
+  mensagem: string;
+  abordagem: string;
+}): Promise<"enviada" | "nao"> {
+  const ownerId: string = p.agente.owner_id;
+  const naoSaiu = async (motivo: string) => {
+    await supabase
+      .from("recovery_avaliacoes")
+      .update({ motivo: `não saiu: ${motivo}`.slice(0, 300) })
+      .eq("id", p.avaliacaoId);
+    return "nao" as const;
+  };
+  const agora = new Date();
+  if (!p.agente.enabled) return naoSaiu("agente desligado");
+  if (p.agente.circuit_open_until && new Date(p.agente.circuit_open_until) > agora)
+    return naoSaiu("agente em pausa por erro");
+  const telefone = telefoneDoJid(p.conversationId);
+  if (!p.conversationId || !telefone) return naoSaiu("conversa sem número");
+
+  const { data: depois } = await supabase
+    .from("wa_messages")
+    .select("id")
+    .eq("owner_id", ownerId)
+    .in("crm_conversation_id", p.idsConv)
+    .gt("sent_at", p.parada)
+    .limit(1);
+  if (depois?.length) return naoSaiu("a conversa andou enquanto ele decidia");
+
+  const { limit, usedToday } = await getDailyUsage(supabase, ownerId);
+  if (usedToday >= limit) return naoSaiu("cota diária do número esgotada");
+
+  const { data: sessao } = await supabase
+    .from("ai_agent_sessions")
+    .select("id")
+    .eq("owner_id", ownerId)
+    .eq("conversation_id", p.conversationId)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  let linhaId: string | null = null;
+  if (sessao?.id) {
+    const { data: linha } = await supabase
+      .from("ai_agent_messages")
+      .insert({
+        owner_id: ownerId,
+        session_id: sessao.id,
+        direction: "saida",
+        content: p.mensagem,
+        recovery_trilha: "RECOVERY",
+        recovery_mecanismo: p.abordagem,
+      })
+      .select("id")
+      .maybeSingle();
+    linhaId = linha?.id ?? null;
+  }
+
+  try {
+    const envio = await enviarWhatsapp(
+      supabase,
+      ownerId,
+      { conversation_id: p.conversationId, phone: telefone },
+      p.mensagem,
+      null,
+    );
+    if (linhaId && typeof envio?.messageId === "string") {
+      await supabase
+        .from("ai_agent_messages")
+        .update({ wa_message_id: envio.messageId })
+        .eq("id", linhaId);
+    }
+  } catch (e) {
+    if (linhaId) await supabase.from("ai_agent_messages").delete().eq("id", linhaId);
+    return naoSaiu(e instanceof Error ? e.message : String(e));
+  }
+
+  await debitDailyUsage(supabase, ownerId, "recovery", 1);
+  await supabase
+    .from("recovery_avaliacoes")
+    .update({ enviada_em: new Date().toISOString() })
+    .eq("id", p.avaliacaoId);
+  if (sessao?.id)
+    await supabase
+      .from("ai_agent_sessions")
+      .update({ last_outbound_at: new Date().toISOString() })
+      .eq("id", sessao.id);
+  return "enviada";
 }
 
 /** Tem horário marcado de hoje em diante (não cancelado nem concluído)? */
@@ -353,10 +478,13 @@ Deno.serve(async (req) => {
   try {
     const { data: contas, error: erroContas } = await supabase
       .from("clinicas")
-      .select("owner_id")
+      .select("owner_id, recovery_modo")
       .in("recovery_modo", ["sombra", "ligado"]);
     if (erroContas) throw new Error(erroContas.message);
-    const donos = (contas ?? []).map((c) => c.owner_id);
+    const modoDe = new Map(
+      (contas ?? []).map((c) => [String(c.owner_id), c.recovery_modo as "sombra" | "ligado"]),
+    );
+    const donos = [...modoDe.keys()];
     if (!donos.length) return Response.json({ ok: true, clinicas: [] });
 
     const { data: agentes, error } = await supabase
@@ -369,7 +497,11 @@ Deno.serve(async (req) => {
     for (const a of agentes ?? []) {
       try {
         const semIa = await semIaNoConsultorio(supabase, a.owner_id, new Date());
-        resultado.push(semIa ? { ownerId: a.owner_id, motivo: semIa } : await avaliarConta(a));
+        resultado.push(
+          semIa
+            ? { ownerId: a.owner_id, motivo: semIa }
+            : await avaliarConta(a, modoDe.get(String(a.owner_id)) ?? "sombra"),
+        );
       } catch (e) {
         console.error(`[recovery] falhou em ${a.owner_id}:`, e);
         resultado.push({ ownerId: a.owner_id, motivo: e instanceof Error ? e.message : "falhou" });

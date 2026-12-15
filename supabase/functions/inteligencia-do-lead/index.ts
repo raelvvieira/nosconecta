@@ -557,6 +557,25 @@ async function lerComFicha(
     );
     if (erroFicha) console.error(`[leitura] ficha de ${p.crmContactId}:`, erroFicha.message);
 
+    // ── O distribuidor: o que a ficha muda na hora ──────────────────────
+    // Pediu para parar: "não contatar" já, e a retomada antiga em andamento
+    // morre junto. Só deixa a IA mais cuidadosa, então vale mesmo em sombra.
+    if (conferida.pediu_para_parar?.valor === "sim") {
+      const agoraIso = new Date().toISOString();
+      await supabase
+        .from("ai_agent_sessions")
+        .update({ nao_contatar_em: agoraIso })
+        .eq("owner_id", ownerId)
+        .eq("contact_id", p.crmContactId)
+        .is("nao_contatar_em", null);
+      await supabase
+        .from("ai_agent_sessions")
+        .update({ recovery_status: "cancelada", recovery_motivo: "pediu para parar (leitura)" })
+        .eq("owner_id", ownerId)
+        .eq("contact_id", p.crmContactId)
+        .in("recovery_status", ["ativa", "enviando"]);
+    }
+
     const { error: erroGravar } = await supabase.from("lead_inteligencia").upsert(
       {
         owner_id: ownerId,

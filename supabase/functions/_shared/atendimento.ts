@@ -15,6 +15,7 @@
 // (`filtros-do-agente.ts`) moram em outros arquivos, de propósito. Aqui é a
 // orquestração; lá é a decisão. Misturar as três coisas foi o que produziu, na
 // referência, um arquivo em que ninguém achava mais o filtro que importava.
+import { memoriaDaPessoa } from "./memoria.ts";
 import {
   campanhaDoBanco,
   condicoesDoBanco,
@@ -1361,8 +1362,11 @@ export async function instrucaoDaLuna(
     duvidaPendente: duvidaPendente ?? null,
   });
 
+  // A Memória do cliente (estrutura nova): o que a Leitura já sabe dela.
+  const memoria = telefone ? await memoriaDaPessoa(supabase, ownerId, telefone) : "";
+
   return {
-    texto,
+    texto: memoria ? `${texto}\n\n${memoria}` : texto,
     horarios,
     casos,
     unidades: catalogoDasUnidades,

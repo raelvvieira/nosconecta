@@ -20,6 +20,7 @@
 // Nenhuma mensagem é enviada, nenhum manual é sobrescrito. A lição é texto para
 // uma pessoa decidir. Reescrever o LUNA V1 sozinha seria a IA editando a própria
 // instrução a partir da leitura que ela fez de si mesma, sem ninguém olhando.
+import { usaLeituraNova } from "../_shared/estrutura-nova.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamarModelo } from "../_shared/modelo-de-atendimento.ts";
 import { anotarConsumo } from "../_shared/consumo-da-ia.ts";
@@ -249,6 +250,12 @@ Deno.serve(async (req) => {
       // Um consultório não derruba os outros.
       try {
         const semIa = await semIaNoConsultorio(supabase, a.owner_id, new Date());
+        // A Leitura da conversa já lê estas conversas (falhas, o que faltou):
+        // não lê de novo para tirar lição.
+        if (!semIa && (await usaLeituraNova(supabase, a.owner_id))) {
+          resultado.push({ ownerId: a.owner_id, motivo: "substituído pela Leitura da conversa" });
+          continue;
+        }
         resultado.push(semIa ? { ownerId: a.owner_id, motivo: semIa } : await avaliarClinica(a));
       } catch (e) {
         console.error(`[agente-licoes] falhou em ${a.owner_id}:`, e);

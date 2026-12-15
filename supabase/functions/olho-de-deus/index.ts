@@ -23,6 +23,7 @@
 // configuração muda. O relatório é texto para uma pessoa decidir. A Luna
 // reescrevendo a própria instrução a partir da leitura que ela fez de si mesma,
 // sem ninguém olhando, é o único jeito de este sistema piorar sozinho.
+import { usaLeituraNova } from "../_shared/estrutura-nova.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamarModelo } from "../_shared/modelo-de-atendimento.ts";
 import { anotarConsumo } from "../_shared/consumo-da-ia.ts";
@@ -399,6 +400,13 @@ Deno.serve(async (req) => {
         const semIa = await semIaNoConsultorio(supabase, agente.owner_id, new Date());
         if (semIa) {
           resultados.push({ ownerId: agente.owner_id, motivo: semIa });
+          continue;
+        }
+        // Conta na estrutura nova: o Painel do dono soma as fichas da Leitura
+        // da conversa, que já leem as mesmas conversas. O relatório semanal
+        // automático não roda; pedido à mão (ownerId) ainda roda.
+        if (!pedido.ownerId && (await usaLeituraNova(supabase, agente.owner_id))) {
+          resultados.push({ ownerId: agente.owner_id, motivo: "substituído pelo Painel do dono" });
           continue;
         }
         resultados.push(await olharClinica(agente, janela, !!pedido.ownerId));
