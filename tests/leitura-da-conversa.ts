@@ -3,7 +3,11 @@
 // que o código consegue garantir sozinho (L01, L05, L10, L12, L22, L23, L27).
 import {
   autorDaMensagem,
+  dataDaConversa,
+  dataDeRetorno,
+  diaDaSemana,
   fichaConferida,
+  perguntaDaFicha,
   leituraDoFunil,
   semDadosPessoais,
   transcricaoDaLeitura,
@@ -148,6 +152,49 @@ conferir(
     PRODUTOS,
   );
   conferir("pausa exige pausado", r.ficha.engajamento, "pausado");
+}
+
+// Data de retorno: conferida contra a data da conversa.
+{
+  // 14/12 às 10h UTC = 7h de Brasília, ainda dia 14.
+  const msgs = [m("cliente", "me chama depois do Natal", 1)];
+  conferir("data da conversa em Brasília", dataDaConversa(msgs), "2026-12-14");
+  conferir(
+    "data da conversa vira o dia em Brasília",
+    dataDaConversa([{ em: "2026-12-15T02:00:00Z" }]),
+    "2026-12-14",
+  );
+  conferir("dia da semana", diaDaSemana("2026-12-14"), "segunda");
+  conferir("retorno válido", dataDeRetorno("2026-12-26", "2026-12-14"), "2026-12-26");
+  conferir("retorno no passado", dataDeRetorno("2026-12-10", "2026-12-14"), null);
+  conferir("retorno no mesmo dia", dataDeRetorno("2026-12-14", "2026-12-14"), null);
+  conferir("retorno longe demais", dataDeRetorno("2027-08-01", "2026-12-14"), null);
+  conferir("retorno que não existe", dataDeRetorno("2026-02-30", "2026-01-14"), null);
+  conferir("retorno em texto", dataDeRetorno("semana que vem", "2026-12-14"), null);
+  const r = fichaConferida(
+    {
+      ...base,
+      pediu_pausa: {
+        prazo: "depois do Natal",
+        retorno_em: "2026-12-26",
+        evidencia: "me chama depois do Natal",
+      },
+    },
+    msgs,
+    PRODUTOS,
+  );
+  conferir("ficha guarda o retorno", r.ficha.pediu_pausa?.retorno_em, "2026-12-26");
+  const pergunta = perguntaDaFicha({
+    anterior: null,
+    perguntasDoDono: [],
+    contexto: [],
+    novas: msgs,
+  });
+  conferir(
+    "pergunta traz a data da conversa",
+    pergunta.startsWith("DATA DA CONVERSA: 2026-12-14 (segunda)"),
+    true,
+  );
 }
 
 // ── L10 / L12 / L23: desfecho declarado exige evidência ────────────────────

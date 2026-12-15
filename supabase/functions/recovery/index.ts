@@ -33,8 +33,8 @@ import {
   faseDoMomento,
   FORMATO_DA_DECISAO,
   instrucaoDoRecovery,
-  MOMENTOS,
   momentoQueVenceu,
+  momentosDe,
   perguntaDoRecovery,
   prioridade,
   ritmoDaFicha,
@@ -131,7 +131,9 @@ async function avaliarConta(agente: any, modo: "sombra" | "ligado") {
       if (!ficha) return null;
       const ritmo = ritmoDaFicha(ficha);
       const min = (agora.getTime() - new Date(l.lida_ate).getTime()) / 60_000;
-      const primeiro = MOMENTOS[ritmo][0];
+      // Para o dia combinado, o momento é absoluto: com a hora da leitura no
+      // lugar da parada, "venceu" continua querendo dizer "o dia chegou".
+      const primeiro = momentosDe(ritmo, { ficha, paradaEm: l.lida_ate })[0];
       if (primeiro === undefined || min < primeiro) return null;
       return { linha: l, ficha, ritmo, prioridade: prioridade(ficha, min) };
     })
@@ -180,17 +182,18 @@ async function avaliarConta(agente: any, modo: "sombra" | "ligado") {
     );
     // Parar é para sempre: depois de uma trava de parar, nenhum ciclo novo.
     if ((avaliacoesDe.get(l.fone) ?? []).some((a) => a.decisao === "parar")) continue;
+    const momentos = momentosDe(c.ritmo, { ficha: c.ficha, paradaEm: parada });
     const momento = momentoQueVenceu({
       ritmo: c.ritmo,
       minutosParada,
       jaAvaliados: doCiclo.map((a) => a.momento_min),
+      momentos,
     });
     if (momento === null) continue;
     // Um ciclo que já decidiu parar ou pausar não volta a ser avaliado.
     if (doCiclo.some((a) => a.decisao === "pausar")) continue;
 
     const fase = faseDoMomento(momento);
-    const momentos = MOMENTOS[c.ritmo];
     const ultimoMomento = momento === momentos[momentos.length - 1];
 
     // ── Os fatos que as travas precisam ─────────────────────────────────

@@ -86,6 +86,43 @@ export function transcricaoDaLeitura(msgs: MensagemLida[]): string {
     .join("\n");
 }
 
+// ── A data da conversa ─────────────────────────────────────────────────────
+
+const FUSO_MIN = -180; // Brasília
+
+/** O dia (AAAA-MM-DD, horário de Brasília) da última mensagem com data. */
+export function dataDaConversa(msgs: { em: string }[]): string | null {
+  let maior = NaN;
+  for (const m of msgs) {
+    const t = Date.parse(m.em);
+    if (Number.isFinite(t) && !(t <= maior)) maior = t;
+  }
+  if (!Number.isFinite(maior)) return null;
+  return new Date(maior + FUSO_MIN * 60_000).toISOString().slice(0, 10);
+}
+
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+export function diaDaSemana(dia: string): string {
+  return DIAS[new Date(`${dia}T12:00:00Z`).getUTCDay()] ?? "";
+}
+
+/**
+ * A data de retorno que a IA calculou, conferida: formato AAAA-MM-DD, data
+ * que existe, e entre a data da conversa e 180 dias depois dela. Qualquer
+ * outra coisa vira `null` — melhor o ritmo padrão do que voltar no dia errado.
+ */
+export function dataDeRetorno(bruto: unknown, referencia: string | null): string | null {
+  const v = String(bruto ?? "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const t = Date.parse(`${v}T12:00:00Z`);
+  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== v) return null;
+  if (!referencia) return null;
+  const r = Date.parse(`${referencia}T12:00:00Z`);
+  const dias = (t - r) / 86_400_000;
+  return dias >= 1 && dias <= 180 ? v : null;
+}
+
 // ── A ficha ─────────────────────────────────────────────────────────────────
 
 export const ESTAGIOS = [
@@ -158,7 +195,12 @@ export interface Ficha {
   sentimento: { valor: Um<typeof SENTIMENTOS>; evidencia: string | null };
   pediu_humano: SimNao;
   pediu_para_parar: SimNao;
-  pediu_pausa: { prazo: string; evidencia: string } | null;
+  /**
+   * `retorno_em` é o prazo virado data (AAAA-MM-DD), contado a partir da data
+   * da conversa. É o que o Recovery usa para voltar no dia combinado; sem
+   * data clara, `null`, e ele volta pelo ritmo padrão.
+   */
+  pediu_pausa: { prazo: string; evidencia: string; retorno_em?: string | null } | null;
   objecao_declarada: TextoComEvidencia | null;
   nivel_de_compromisso: number;
   engajamento: Um<typeof ENGAJAMENTOS>;
@@ -245,7 +287,11 @@ export const FORMATO_DA_FICHA = {
       pediu_humano: SIM_NAO,
       pediu_para_parar: SIM_NAO,
       pediu_pausa: ouNada({
-        properties: { prazo: { type: "string", maxLength: 80 }, evidencia: EVIDENCIA },
+        properties: {
+          prazo: { type: "string", maxLength: 80 },
+          retorno_em: { type: ["string", "null"] },
+          evidencia: EVIDENCIA,
+        },
       }),
       objecao_declarada: TEXTO_COM_EVIDENCIA,
       nivel_de_compromisso: { type: "integer" },
@@ -368,7 +414,7 @@ CAMPOS
 - sentimento: pelo que o cliente escreveu. negativo exige reclamação/irritação dita. misto: elogio e reclamação.
 - pediu_humano: sim só com pedido claro de falar com uma pessoa. "isso é robô?" sozinho não é pedido.
 - pediu_para_parar: sim quando pediu para não receber mais mensagens.
-- pediu_pausa: pediu tempo ou disse que ele volta ("eu chamo", "mês que vem", "depois do dia 10"). Prazo como ele disse; sem prazo, "sem prazo".
+- pediu_pausa: pediu tempo ou disse que ele volta ("eu chamo", "mês que vem", "depois do dia 10"). Prazo como ele disse; sem prazo, "sem prazo". retorno_em: o prazo virado data AAAA-MM-DD, contada a partir da DATA DA CONVERSA ("final da semana" = a sexta dessa semana; "semana que vem" = a segunda seguinte; "mês que vem" = o dia 1 do mês seguinte; "depois do Natal" = 26/12; "amanhã" = o dia seguinte). Sem prazo ou prazo vago demais ("mais pra frente"): null.
 - objecao_declarada: a resistência que ele DISSE, em uma frase.
 - nivel_de_compromisso: 0 não respondeu, 1 resposta superficial, 2 contou necessidade, 3 interesse em algo específico, 4 combinou horário ou retorno, 5 chegou a dados/pagamento/reserva.
 - engajamento: parar (pediu para parar ou desistiu), pausado (pediu pausa), alto (responde e pergunta), medio, baixo.
@@ -399,7 +445,9 @@ export function perguntaDaFicha(p: {
   contexto: MensagemLida[];
   novas: MensagemLida[];
 }): string {
+  const referencia = dataDaConversa([...p.contexto, ...p.novas]);
   return [
+    ...(referencia ? [`DATA DA CONVERSA: ${referencia} (${diaDaSemana(referencia)})`, ""] : []),
     "FICHA ANTERIOR:",
     p.anterior ? JSON.stringify(p.anterior) : "(nenhuma)",
     "",
@@ -539,6 +587,7 @@ export function fichaConferida(
       pausa = {
         prazo: curto(b.pediu_pausa.prazo, 80) || "sem prazo",
         evidencia: curto(b.pediu_pausa.evidencia, 160),
+        retorno_em: dataDeRetorno(b.pediu_pausa.retorno_em, dataDaConversa(msgs)),
       };
     } else marcas.push("pediu_pausa: evidência não encontrada");
   }

@@ -29,7 +29,14 @@ import type { Ficha } from "./leitura-da-conversa.ts";
 export const VERSAO_DO_RECOVERY = "0.1";
 
 /** Como a conversa parou, para decidir de quanto em quanto olhar de novo. */
-export type Ritmo = "quente" | "morno" | "frio" | "vou_pensar" | "data" | "eu_te_chamo";
+export type Ritmo =
+  | "quente"
+  | "morno"
+  | "frio"
+  | "vou_pensar"
+  | "combinado"
+  | "data"
+  | "eu_te_chamo";
 
 export type Fase = "continuidade" | "retomada" | "reativacao";
 
@@ -42,11 +49,45 @@ export const MOMENTOS: Record<Ritmo, number[]> = {
   morno: [3 * HORA, 1 * DIA, 4 * DIA, 10 * DIA, 30 * DIA],
   frio: [3 * DIA, 10 * DIA, 30 * DIA],
   vou_pensar: [3 * DIA],
-  // A data que a pessoa deu vem em texto livre ("semana que vem"). O código
-  // não adivinha data: avalia uma vez em 7 dias e a decisão confere o prazo.
+  // A pessoa deu um prazo e a leitura virou data: o momento é o próprio dia
+  // combinado, calculado por conversa em `momentosDe`. Aqui fica vazio.
+  combinado: [],
+  // Pediu um tempo, mas sem data clara ("agora não", "mais pra frente"):
+  // cerca de uma semana, como diz a Alma.
   data: [7 * DIA],
-  eu_te_chamo: [],
+  // "Eu te chamo" sem prazo: a pessoa costuma esquecer. Volta em 4 dias, uma
+  // vez só, com uma mensagem leve.
+  eu_te_chamo: [4 * DIA],
 };
+
+/** O dia combinado, às 9h de Brasília (12h UTC). */
+function minutoDoRetorno(retornoEm: string, paradaEm: string | Date): number | null {
+  const alvo = Date.parse(`${retornoEm}T12:00:00Z`);
+  const parada = new Date(paradaEm).getTime();
+  if (!Number.isFinite(alvo) || !Number.isFinite(parada)) return null;
+  // Nunca antes de uma hora depois da parada, mesmo com data no passado.
+  return Math.max(HORA, Math.round((alvo - parada) / 60_000));
+}
+
+/** A data de retorno da ficha, se houver uma válida. */
+export function retornoDaFicha(f: Ficha): string | null {
+  const v = String(f.pediu_pausa?.retorno_em ?? "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
+/**
+ * Os momentos de avaliação desta conversa. Para o ritmo `combinado` é o dia
+ * que a pessoa deu; para os outros, a tabela fixa.
+ */
+export function momentosDe(
+  ritmo: Ritmo,
+  p: { ficha: Ficha; paradaEm: string | Date },
+): readonly number[] {
+  if (ritmo !== "combinado") return MOMENTOS[ritmo];
+  const retorno = retornoDaFicha(p.ficha);
+  const min = retorno ? minutoDoRetorno(retorno, p.paradaEm) : null;
+  return min === null ? MOMENTOS.data : [min];
+}
 
 export const DECISOES = ["mandar", "nao_mandar", "chamar_equipe", "pausar", "parar"] as const;
 export type Decisao = (typeof DECISOES)[number];
@@ -74,12 +115,19 @@ export function faseDoMomento(minutos: number): Fase {
 /**
  * O ritmo da conversa, a partir da ficha.
  *
- * A ordem é a do sinal mais forte: quem disse "eu te chamo" não recebe nada,
- * por mais quente que a conversa estivesse.
+ * A ordem é a do sinal mais forte. Um prazo combinado vence tudo: a pessoa
+ * disse quando, e é nesse dia que se volta. Depois, prazo dito sem data clara
+ * (cerca de uma semana), e "eu te chamo" sem prazo (4 dias).
  */
 export function ritmoDaFicha(f: Ficha): Ritmo {
-  if (f.pediu_pausa) return "data";
+  if (retornoDaFicha(f)) return "combinado";
+  const prazo = String(f.pediu_pausa?.prazo ?? "")
+    .trim()
+    .toLowerCase();
+  const semPrazo = !prazo || prazo === "sem prazo";
+  if (f.pediu_pausa && !semPrazo) return "data";
   if (f.tipo_de_silencio === "PROMISED_CALLBACK") return "eu_te_chamo";
+  if (f.pediu_pausa) return "data";
   if (f.tipo_de_silencio === "SAID_WILL_THINK") return "vou_pensar";
   const c = Number(f.nivel_de_compromisso) || 0;
   if (c >= 4 || f.estagio === "agenda" || f.estagio === "pagamento") return "quente";
@@ -99,8 +147,10 @@ export function momentoQueVenceu(p: {
   ritmo: Ritmo;
   minutosParada: number;
   jaAvaliados: readonly number[];
+  /** Os momentos desta conversa (`momentosDe`); sem eles, a tabela fixa. */
+  momentos?: readonly number[];
 }): number | null {
-  const vencidos = MOMENTOS[p.ritmo].filter((m) => m <= p.minutosParada);
+  const vencidos = (p.momentos ?? MOMENTOS[p.ritmo]).filter((m) => m <= p.minutosParada);
   if (!vencidos.length) return null;
   const ultimo = vencidos[vencidos.length - 1];
   return p.jaAvaliados.includes(ultimo) ? null : ultimo;
@@ -215,6 +265,7 @@ export function instrucaoDoRecovery(alma: string): string {
     "- Use o que a pessoa contou. Uma mensagem só, curta, no tom do WhatsApp, sem despedida formal.",
     "- 'chamar_equipe' quando o próximo passo depende de alguém da clínica (uma resposta que só a equipe tem, um caso delicado).",
     "- 'pausar' se a pessoa pediu um tempo e o prazo ainda não chegou. 'parar' se ela não quer mais contato.",
+    '- Se há retorno_combinado, hoje é o dia que a pessoa deu: não pause. Retome lembrando o combinado, leve e sem cobrança ("Oii! Como combinamos, passando pra saber se agora fica bom pra você").',
     "- 'despedida' só na última tentativa do ciclo.",
     "- Fora de 'mandar', a mensagem fica vazia.",
     "- O motivo é uma frase curta para a equipe ler: por que mandar ou por que não.",
@@ -248,6 +299,7 @@ export function perguntaDoRecovery(p: {
         : null,
       objecao: p.ficha.objecao_declarada?.texto ?? null,
       pediu_pausa: p.ficha.pediu_pausa?.prazo ?? null,
+      retorno_combinado: p.ficha.pediu_pausa?.retorno_em ?? null,
       compromisso: p.ficha.nivel_de_compromisso,
       fatos: (p.ficha.fatos_novos ?? []).filter((x) => !x.sensivel).map((x) => x.texto),
     }),

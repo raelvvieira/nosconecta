@@ -70,7 +70,11 @@ export function CardDaLeitura({ telefone }: { telefone: string | null }) {
         <Aviso
           icone={PauseCircle}
           tom="calmo"
-          titulo={`Pediu um tempo${f.pediu_pausa.prazo ? ` · ${f.pediu_pausa.prazo}` : ""}`}
+          titulo={`Pediu um tempo${f.pediu_pausa.prazo ? ` · ${f.pediu_pausa.prazo}` : ""}${
+            f.pediu_pausa.retorno_em && /^\d{4}-\d{2}-\d{2}$/.test(f.pediu_pausa.retorno_em)
+              ? ` · volta ${f.pediu_pausa.retorno_em.slice(8, 10)}/${f.pediu_pausa.retorno_em.slice(5, 7)}`
+              : ""
+          }`}
           prova={f.pediu_pausa.evidencia}
         />
       )}

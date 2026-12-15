@@ -4,6 +4,7 @@ import {
   faseDoMomento,
   MOMENTOS,
   momentoQueVenceu,
+  momentosDe,
   prioridade,
   ritmoDaFicha,
   travaDoRecovery,
@@ -68,7 +69,65 @@ conferir(
   ),
   "data",
 );
-conferir("eu te chamo não tem momento", MOMENTOS.eu_te_chamo.length, 0);
+conferir("eu te chamo volta em 4 dias", MOMENTOS.eu_te_chamo, [4 * 24 * 60]);
+
+// ── Prazo combinado ──
+const comData = ficha({
+  pediu_pausa: { prazo: "depois do Natal", evidencia: "x", retorno_em: "2026-12-26" },
+  tipo_de_silencio: "PROMISED_CALLBACK",
+  nivel_de_compromisso: 5,
+});
+conferir("data combinada vence tudo", ritmoDaFicha(comData), "combinado");
+// Parou em 15/12 às 18h de Brasília (21h UTC); 26/12 às 9h de Brasília = 12h UTC.
+const parada = "2026-12-15T21:00:00Z";
+const ate26 = (Date.parse("2026-12-26T12:00:00Z") - Date.parse(parada)) / 60_000;
+conferir(
+  "momento é o dia combinado",
+  momentosDe("combinado", { ficha: comData, paradaEm: parada }),
+  [ate26],
+);
+conferir(
+  "não vence antes do dia",
+  momentoQueVenceu({
+    ritmo: "combinado",
+    minutosParada: ate26 - 60,
+    jaAvaliados: [],
+    momentos: momentosDe("combinado", { ficha: comData, paradaEm: parada }),
+  }),
+  null,
+);
+conferir(
+  "vence no dia",
+  momentoQueVenceu({
+    ritmo: "combinado",
+    minutosParada: ate26 + 5,
+    jaAvaliados: [],
+    momentos: momentosDe("combinado", { ficha: comData, paradaEm: parada }),
+  }),
+  ate26,
+);
+conferir(
+  "data inválida cai no prazo sem data",
+  ritmoDaFicha(
+    ficha({ pediu_pausa: { prazo: "mês que vem", evidencia: "x", retorno_em: "amanhã" } }),
+  ),
+  "data",
+);
+conferir(
+  "eu te chamo sem prazo, com pausa registrada",
+  ritmoDaFicha(
+    ficha({
+      pediu_pausa: { prazo: "sem prazo", evidencia: "x" },
+      tipo_de_silencio: "PROMISED_CALLBACK",
+    }),
+  ),
+  "eu_te_chamo",
+);
+conferir(
+  "agora não sem prazo: uma semana",
+  ritmoDaFicha(ficha({ pediu_pausa: { prazo: "sem prazo", evidencia: "x" } })),
+  "data",
+);
 
 // ── Momentos ──
 conferir(

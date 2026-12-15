@@ -25,7 +25,12 @@ export function secaoDaMemoria(f: Ficha | null): string {
     linhas.push(
       `- Ficou pendente (${f.pendencia_aberta.de_quem === "da_empresa" ? "da clínica" : "dela"}): ${f.pendencia_aberta.texto}`,
     );
-  if (f.pediu_pausa) linhas.push(`- Pediu um tempo: ${f.pediu_pausa.prazo || "sem prazo"}`);
+  if (f.pediu_pausa) {
+    const r = f.pediu_pausa.retorno_em;
+    const dia =
+      r && /^\d{4}-\d{2}-\d{2}$/.test(r) ? ` (combinado: ${r.slice(8, 10)}/${r.slice(5, 7)})` : "";
+    linhas.push(`- Pediu um tempo: ${f.pediu_pausa.prazo || "sem prazo"}${dia}`);
+  }
   for (const fato of (f.fatos_novos ?? []).filter((x) => !x.sensivel).slice(0, 6))
     linhas.push(`- Contou: ${fato.texto}`);
   if (!linhas.length) return "";
