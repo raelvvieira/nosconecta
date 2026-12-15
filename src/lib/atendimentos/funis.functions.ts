@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { sinaisDaFicha, type SinalDaFicha } from "@/lib/atendimentos/rotulosDaLeitura";
 import { createServerFn } from "@tanstack/react-start";
 import { clinicTodayStr } from "@/lib/date";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
@@ -406,6 +407,8 @@ export interface LeadNoFunil {
   etapaManual?: boolean;
   /** O anúncio que trouxe a pessoa (título que o WhatsApp manda), se veio de um. */
   anuncio?: string | null;
+  /** O que a Leitura da conversa viu e muda o que se faz agora. */
+  sinais?: SinalDaFicha[];
 }
 
 export interface ResumoDaColuna {
@@ -561,9 +564,10 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
     // O nome no card é o do CADASTRO (11/12): o paciente, ou o nome que a
     // clínica deu no chat. O do perfil do WhatsApp ("Dypis") só sobra quando
     // não há nenhum dos dois.
-    const [nomeCerto, anuncioDe] = await Promise.all([
+    const [nomeCerto, anuncioDe, sinaisDe] = await Promise.all([
       nomesUnificados(context.ownerId),
       anunciosPorFone(context.ownerId),
+      sinaisPorFone(context.ownerId),
     ]);
     const agora = new Date();
     const contagem: Record<string, number> = {};
@@ -669,6 +673,7 @@ export const getFunilDeLeads = createServerFn({ method: "GET" })
         crmContactId: row.crm_contact_id ?? null,
         name: nomeCerto.get(foneCanonico(String(row.fone)) ?? "") || row.name || "Sem nome",
         anuncio: anuncioDe.get(foneCanonico(String(row.fone)) ?? "") ?? null,
+        sinais: sinaisDe.get(foneCanonico(String(row.fone)) ?? "") ?? [],
         ultimaMensagem: row.ultima_mensagem ?? null,
         diasEmSilencio: row.dias_em_silencio ?? null,
         temAgendamento: !!row.tem_agendamento,
@@ -904,6 +909,31 @@ async function lerNomesUnificados(ownerId: string): Promise<Map<string, string>>
     if (!data || data.length < PAGINA) break;
   }
   return nomes;
+}
+
+/** Os sinais da ficha mais recente de cada telefone (Leitura da conversa).
+ *  Só os sinais saem daqui — a ficha inteira fica para quem pode vê-la. */
+const memoSinais = new Map<string, { em: number; valor: Promise<Map<string, SinalDaFicha[]>> }>();
+export function sinaisPorFone(ownerId: string): Promise<Map<string, SinalDaFicha[]>> {
+  const tem = memoSinais.get(ownerId);
+  if (tem && Date.now() - tem.em < CINCO_MIN) return tem.valor;
+  const valor = (async () => {
+    const mapa = new Map<string, SinalDaFicha[]>();
+    const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+    const admin = await clienteAdmin();
+    const { data, error } = await (admin as any).rpc("fichas_atuais", { p_owner: ownerId });
+    if (error) {
+      console.error("[funil] sinais da leitura:", error.message);
+      return mapa;
+    }
+    for (const r of (data ?? []) as any[]) {
+      const s = sinaisDaFicha(r.ficha);
+      if (s.length) mapa.set(String(r.fone), s);
+    }
+    return mapa;
+  })();
+  memoSinais.set(ownerId, { em: Date.now(), valor });
+  return valor;
 }
 
 /** O anúncio que trouxe cada telefone (o mais recente). Falha = mapa vazio:

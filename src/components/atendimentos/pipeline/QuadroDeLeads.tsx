@@ -14,6 +14,7 @@ import {
 import type { RegraDeFunil } from "@/lib/atendimentos/funnelRules";
 import type { Publico } from "@/lib/atendimentos/publico";
 import { formatBRL } from "@/lib/finance/format";
+import { SINAL, type SinalDaFicha } from "@/lib/atendimentos/rotulosDaLeitura";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -154,27 +155,49 @@ function AnelDoScore({ lead, tamanho = 34 }: { lead: LeadNoFunil; tamanho?: numb
   );
 }
 
+const COR_DO_SINAL: Record<SinalDaFicha, string> = {
+  parar: "bg-danger-soft text-danger",
+  humano: "bg-warning-soft text-warning",
+  pendencia: "bg-coral-soft text-coral",
+  pausa: "bg-muted text-muted-foreground",
+};
+
 function Sinal({ lead }: { lead: LeadNoFunil }) {
   // O tempo desde a última mensagem aparece SEMPRE; o alerta, quando há, vem
   // ao lado. Antes um escondia o outro e metade dos cards ficava sem tempo.
   const ha = haQuanto(lead.ultimaMensagem);
   const alto = lead.risco.nivel === "alto";
+  // O que a Leitura da conversa viu vence o alerta calculado: "pediu para
+  // parar" muda tudo o que se faz com a pessoa, "Responder" não.
+  const daLeitura = lead.sinais?.[0];
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      {lead.risco.curto && (
+      {daLeitura ? (
         <span
           className={cn(
             "inline-flex min-w-0 items-center gap-1 truncate rounded-full px-2 py-0.5 text-3xs font-medium",
-            alto ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning",
+            COR_DO_SINAL[daLeitura],
           )}
-          title={lead.risco.motivo ?? undefined}
+          title="Visto pela leitura da conversa"
         >
-          <span
-            className={cn("h-1.5 w-1.5 shrink-0 rounded-full", alto ? "bg-danger" : "bg-warning")}
-          />
-          {/* O tempo já aparece ao lado: "Responder · 3d" vira "Responder". */}
-          <span className="truncate">{lead.risco.curto.split(" · ")[0]}</span>
+          <span className="truncate">{SINAL[daLeitura]}</span>
         </span>
+      ) : (
+        lead.risco.curto && (
+          <span
+            className={cn(
+              "inline-flex min-w-0 items-center gap-1 truncate rounded-full px-2 py-0.5 text-3xs font-medium",
+              alto ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning",
+            )}
+            title={lead.risco.motivo ?? undefined}
+          >
+            <span
+              className={cn("h-1.5 w-1.5 shrink-0 rounded-full", alto ? "bg-danger" : "bg-warning")}
+            />
+            {/* O tempo já aparece ao lado: "Responder · 3d" vira "Responder". */}
+            <span className="truncate">{lead.risco.curto.split(" · ")[0]}</span>
+          </span>
+        )
       )}
       {ha && (
         <span

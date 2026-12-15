@@ -273,6 +273,9 @@ export function areaDaRota(pathname: string): AreaDoApp | null {
   if (p === "/gestao" || p.startsWith("/gestao/")) return "gestao";
   if (p === "/agenda" || p.startsWith("/agenda/")) return "agenda";
   if (p === "/pacientes" || p.startsWith("/pacientes/")) return "pacientes";
+  // A Leitura da conversa mostra fichas de todas as conversas e os ajustes da
+  // IA: só o administrador (o servidor também confere).
+  if (p === "/atendimentos/leituras") return "gestao";
   if (p === "/atendimentos" || p.startsWith("/atendimentos/")) return "atendimentos";
   if (p === "/agente-ia" || p.startsWith("/agente-ia/")) return "agente_ia";
   if (p === "/nos-club" || p.startsWith("/nos-club/")) return "club";

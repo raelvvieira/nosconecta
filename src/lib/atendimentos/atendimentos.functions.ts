@@ -91,6 +91,8 @@ export interface MessageRow {
    * só texto, porque o problema nunca foi o envio.
    */
   attachments: MessageAttachment[];
+  /** O que o áudio diz, transcrito pela Leitura da conversa. */
+  transcricao?: string | null;
   status: "sent" | "received";
   timestamp: string;
   // Nota interna: registrada na conversa dentro do CRM, nunca enviada ao
@@ -805,7 +807,7 @@ async function mensagensDoEspelho(
     const { data, error } = await supabase
       .from("wa_messages")
       .select(
-        "crm_message_id, from_me, body, is_private, attachments, sent_at, tipo:payload->>messageType, anuncio:payload->contextInfo->externalAdReply",
+        "crm_message_id, from_me, body, is_private, attachments, sent_at, transcricao, tipo:payload->>messageType, anuncio:payload->contextInfo->externalAdReply",
       )
       .eq("owner_id", ownerId)
       .eq("origem", origem)
@@ -818,6 +820,7 @@ async function mensagensDoEspelho(
       id: String(row.crm_message_id),
       fromMe: row.from_me === true,
       body: row.body ?? null,
+      transcricao: (row as { transcricao?: string | null }).transcricao ?? null,
       attachments: anexosDoEspelho(row.attachments),
       status: row.from_me === true ? ("sent" as const) : ("received" as const),
       timestamp: row.sent_at,

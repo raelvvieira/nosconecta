@@ -196,11 +196,19 @@ async function lerClinica(agente: {
   // ligada; nas outras, a leitura antiga continua como era.
   const { data: chave } = await supabase
     .from("clinicas")
-    .select("leitura_da_conversa")
+    .select("leitura_da_conversa, perguntas_da_leitura")
     .eq("owner_id", ownerId)
     .maybeSingle();
   if (chave?.leitura_da_conversa) {
-    return await lerComFicha(agente, pessoas, lidas, catalogo, {
+    const perguntas = (Array.isArray(chave.perguntas_da_leitura) ? chave.perguntas_da_leitura : [])
+      // deno-lint-ignore no-explicit-any
+      .map((q: any) => ({
+        id: String(q?.id ?? "").slice(0, 60),
+        texto: String(q?.texto ?? "").slice(0, 200),
+      }))
+      .filter((q: { id: string; texto: string }) => q.id && q.texto)
+      .slice(0, 10);
+    return await lerComFicha(agente, pessoas, lidas, catalogo, perguntas, {
       clinica: String(ficha?.nome ?? "a clínica"),
       ondeAtende: (unidades ?? []).map((u) =>
         [u.name, u.address].filter((x) => String(x ?? "").trim()).join(" — "),
@@ -356,6 +364,7 @@ async function lerComFicha(
   pessoas: Map<string, Pessoa>,
   lidas: Lidas,
   catalogo: ReturnType<typeof catalogoDeProcedimentos>,
+  perguntasDoDono: { id: string; texto: string }[],
   clinica: { clinica: string; ondeAtende: string[] },
 ) {
   const ownerId = agente.owner_id;

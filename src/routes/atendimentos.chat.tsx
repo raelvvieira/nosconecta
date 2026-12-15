@@ -1028,6 +1028,16 @@ function ChatPage() {
                         <UsarFigurinha messageId={m.id} claro={m.fromMe && !m.isPrivate} />
                       )}
                       {m.anuncio && <CartaoDoAnuncio anuncio={m.anuncio} />}
+                      {m.transcricao && (
+                        <p
+                          className={cn(
+                            "mt-1.5 max-w-56 text-xs italic leading-snug",
+                            m.fromMe && !m.isPrivate ? "text-white/85" : "text-muted-foreground",
+                          )}
+                        >
+                          “{m.transcricao}”
+                        </p>
+                      )}
                       {m.body && <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p>}
                       <span
                         className={cn(

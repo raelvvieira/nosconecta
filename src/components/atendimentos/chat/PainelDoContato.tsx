@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FotoDoContato } from "@/components/atendimentos/chat/FotoDoContato";
 import { SeletorDeTags } from "@/components/tags/SeletorDeTags";
 import { CardDeSugestoes } from "./CardDeSugestoes";
+import { CardDaLeitura } from "./CardDaLeitura";
 import {
   CardDeConsulta,
   CardDoPainel,
@@ -315,6 +316,11 @@ export function PainelDoContato({
             onArrastar={onArrastarSugestao}
           />
         )}
+
+        {/* ── Leitura ──────────────────────────────────────────────────────
+            O que a IA entendeu da conversa, com a prova de cada coisa. Some
+            quando a conversa ainda não foi lida. */}
+        <CardDaLeitura telefone={conversa.phone ?? null} />
 
         {/* ── Dados ────────────────────────────────────────────────────────── */}
         <CardDoPainel

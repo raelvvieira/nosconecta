@@ -5,6 +5,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getFunilDeLeads, type LeadNoFunil } from "@/lib/atendimentos/funis.functions";
 import type { Publico } from "@/lib/atendimentos/publico";
+import { SINAL, type SinalDaFicha } from "@/lib/atendimentos/rotulosDaLeitura";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,6 +20,8 @@ export interface FiltrosDoFunil {
   silencio: "hoje" | "semana" | "mes" | "antigo" | null;
   temperatura: "quente" | "morno" | "frio" | null;
   atencao: boolean;
+  /** Sinais da Leitura da conversa (pediu para parar, pediu um tempo…). */
+  sinais?: SinalDaFicha[];
 }
 
 export const SEM_FILTRO: FiltrosDoFunil = {
@@ -27,6 +30,7 @@ export const SEM_FILTRO: FiltrosDoFunil = {
   silencio: null,
   temperatura: null,
   atencao: false,
+  sinais: [],
 };
 
 const SILENCIO: { value: NonNullable<FiltrosDoFunil["silencio"]>; label: string }[] = [
@@ -59,6 +63,7 @@ export function passaNoFiltro(l: LeadNoFunil, f: FiltrosDoFunil): boolean {
   }
   if (f.temperatura && l.faixa !== f.temperatura) return false;
   if (f.atencao && !(l.risco?.nivel === "alto" || l.risco?.nivel === "medio")) return false;
+  if (f.sinais?.length && !f.sinais.some((s) => l.sinais?.includes(s))) return false;
   return true;
 }
 
@@ -67,7 +72,8 @@ export const quantosFiltros = (f: FiltrosDoFunil) =>
   (f.anuncios?.length ?? 0) +
   (f.silencio ? 1 : 0) +
   (f.temperatura ? 1 : 0) +
-  (f.atencao ? 1 : 0);
+  (f.atencao ? 1 : 0) +
+  (f.sinais?.length ?? 0);
 
 function Chip({
   ativo,
@@ -233,6 +239,25 @@ export function FiltroDoFunil({
             >
               Pede atenção
             </Chip>
+          </Grupo>
+          <Grupo titulo="A leitura da conversa viu">
+            {(Object.keys(SINAL) as SinalDaFicha[]).map((k) => {
+              const lista = filtros.sinais ?? [];
+              return (
+                <Chip
+                  key={k}
+                  ativo={lista.includes(k)}
+                  onClick={() =>
+                    onChange({
+                      ...filtros,
+                      sinais: lista.includes(k) ? lista.filter((x) => x !== k) : [...lista, k],
+                    })
+                  }
+                >
+                  {SINAL[k]}
+                </Chip>
+              );
+            })}
           </Grupo>
           {n > 0 && (
             <button
