@@ -845,7 +845,31 @@ export const getEvidenciasDoLead = createServerFn({ method: "GET" })
  * consulta só os pacientes depois do milésimo ficavam com o nome do WhatsApp
  * (foi assim que o Felipe seguiu "Dypis" no Pipeline).
  */
-export async function nomesUnificados(ownerId: string): Promise<Map<string, string>> {
+// Guardados por 5 minutos neste servidor: nome e anúncio mudam pouco, e ler
+// tudo de novo a cada atualização do Pipeline sobrecarregou o banco (15/12).
+const CINCO_MIN = 5 * 60_000;
+const memoNomes = new Map<string, { em: number; valor: Promise<Map<string, string>> }>();
+const memoAnuncios = new Map<string, { em: number; valor: Promise<Map<string, string>> }>();
+function lembrado(
+  memo: Map<string, { em: number; valor: Promise<Map<string, string>> }>,
+  chave: string,
+  ler: () => Promise<Map<string, string>>,
+): Promise<Map<string, string>> {
+  const tem = memo.get(chave);
+  if (tem && Date.now() - tem.em < CINCO_MIN) return tem.valor;
+  const valor = ler().catch((e) => {
+    memo.delete(chave);
+    throw e;
+  });
+  memo.set(chave, { em: Date.now(), valor });
+  return valor;
+}
+
+export function nomesUnificados(ownerId: string): Promise<Map<string, string>> {
+  return lembrado(memoNomes, ownerId, () => lerNomesUnificados(ownerId));
+}
+
+async function lerNomesUnificados(ownerId: string): Promise<Map<string, string>> {
   const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
   const admin = await clienteAdmin();
   const nomes = new Map<string, string>();
@@ -884,7 +908,11 @@ export async function nomesUnificados(ownerId: string): Promise<Map<string, stri
 
 /** O anúncio que trouxe cada telefone (o mais recente). Falha = mapa vazio:
  *  o funil não pode deixar de abrir por causa de um filtro. */
-export async function anunciosPorFone(ownerId: string): Promise<Map<string, string>> {
+export function anunciosPorFone(ownerId: string): Promise<Map<string, string>> {
+  return lembrado(memoAnuncios, ownerId, () => lerAnunciosPorFone(ownerId));
+}
+
+async function lerAnunciosPorFone(ownerId: string): Promise<Map<string, string>> {
   const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
   const admin = await clienteAdmin();
   const { data, error } = await admin.rpc("anuncios_por_fone", { p_owner: ownerId });

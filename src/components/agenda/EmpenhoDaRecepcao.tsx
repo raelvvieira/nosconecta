@@ -23,7 +23,7 @@ export function EmpenhoDaRecepcao({
   const q = useQuery({
     queryKey: ["empenho-da-recepcao"],
     queryFn: () => buscar(),
-    refetchInterval: 5 * 60_000,
+    refetchInterval: 15 * 60_000,
     staleTime: 60_000,
     retry: false,
   });

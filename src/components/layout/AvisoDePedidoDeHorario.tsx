@@ -21,7 +21,7 @@ export function AvisoDePedidoDeHorario() {
   const q = useQuery({
     queryKey: ["pedidos-de-horario"],
     queryFn: () => buscar(),
-    refetchInterval: 60_000,
+    refetchInterval: 2 * 60_000,
     refetchOnWindowFocus: true,
     staleTime: 30_000,
     retry: false,

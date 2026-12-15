@@ -18,7 +18,7 @@ export function AvisoDaConexao() {
   const q = useQuery({
     queryKey: ["aviso-da-conexao"],
     queryFn: () => buscar(),
-    refetchInterval: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
     staleTime: 60_000,
     retry: false,
   });
