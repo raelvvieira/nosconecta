@@ -212,7 +212,7 @@ async function falarNoGrupo(
  * chamador avisa no grupo, porque alguém mandou um comprovante e está
  * esperando.
  */
-async function baixarAFoto(
+export async function baixarAFoto(
   // deno-lint-ignore no-explicit-any
   supabase: any,
   ownerId: string,
@@ -376,7 +376,7 @@ function recadoDoFeito(gasto: GastoConferido): string {
  * pela OpenAI, com a chave do consultório ou a da plataforma. Daí em diante
  * é uma mensagem de texto como outra qualquer. `null` em qualquer tropeço.
  */
-async function transcrever(
+export async function transcrever(
   // deno-lint-ignore no-explicit-any
   supabase: any,
   ownerId: string,

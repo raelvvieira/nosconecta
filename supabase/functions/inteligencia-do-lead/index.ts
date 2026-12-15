@@ -24,6 +24,19 @@ import { chamarModelo } from "../_shared/modelo-de-atendimento.ts";
 import { anotarConsumo } from "../_shared/consumo-da-ia.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 import { semIaNoConsultorio } from "../_shared/plano-no-banco.ts";
+import { transcrever } from "../_shared/robo-do-financeiro.ts";
+import {
+  autorDaMensagem,
+  fichaConferida,
+  fichaGuardada,
+  FORMATO_DA_FICHA,
+  instrucaoDaFicha,
+  leituraDoFunil,
+  perguntaDaFicha,
+  VERSAO_DA_LEITURA,
+  type Ficha,
+  type MensagemLida,
+} from "../_shared/leitura-da-conversa.ts";
 import {
   catalogoDeProcedimentos,
   foneCanonico,
@@ -52,6 +65,12 @@ const MINUTOS_QUIETA = 5;
 const DIAS_PARA_TRAS = 30;
 /** As últimas mensagens. Com a leitura anterior junto, o começo não se perde. */
 const MENSAGENS_LIDAS = 50;
+/** Leitura da conversa (ficha): só depois de 30 min de conversa parada. */
+const MINUTOS_PARA_ESFRIAR = 30;
+/** Mensagens já lidas que vão junto, só como contexto. */
+const CONTEXTO_ANTIGO = 20;
+/** Áudios transcritos por rodada (cada um é uma ida à OpenAI). */
+const AUDIOS_POR_RODADA = 10;
 
 interface Pessoa {
   fone: string;
@@ -172,6 +191,22 @@ async function lerClinica(agente: {
     ),
     catalogo,
   });
+
+  // A Leitura da conversa (ficha v0.1) onde a chave do consultório estiver
+  // ligada; nas outras, a leitura antiga continua como era.
+  const { data: chave } = await supabase
+    .from("clinicas")
+    .select("leitura_da_conversa")
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+  if (chave?.leitura_da_conversa) {
+    return await lerComFicha(agente, pessoas, lidas, catalogo, {
+      clinica: String(ficha?.nome ?? "a clínica"),
+      ondeAtende: (unidades ?? []).map((u) =>
+        [u.name, u.address].filter((x) => String(x ?? "").trim()).join(" — "),
+      ),
+    });
+  }
 
   let gravadas = 0;
   for (const p of pendentes) {
@@ -302,6 +337,250 @@ async function lerClinica(agente: {
   }
 
   return { ownerId, lidas: gravadas, faltam: Math.max(0, pessoas.size - lidas.size - gravadas) };
+}
+
+// ── A Leitura da conversa (ficha) ───────────────────────────────────────────
+
+type Lidas = Map<
+  string,
+  { lido_ate: string | null; leitura: unknown; etapa: string; nota: number | null }
+>;
+
+async function lerComFicha(
+  agente: {
+    owner_id: string;
+    api_key: string | null;
+    model: string | null;
+    modelo_rotinas?: string | null;
+  },
+  pessoas: Map<string, Pessoa>,
+  lidas: Lidas,
+  catalogo: ReturnType<typeof catalogoDeProcedimentos>,
+  clinica: { clinica: string; ondeAtende: string[] },
+) {
+  const ownerId = agente.owner_id;
+  const esfriou = Date.now() - MINUTOS_PARA_ESFRIAR * 60_000;
+  // Esfriou (30 min sem mensagem de ninguém) e tem coisa nova desde a leitura.
+  const pendentes = [...pessoas.values()]
+    .filter((p) => new Date(p.ultima).getTime() <= esfriou)
+    .filter((p) => {
+      const l = lidas.get(p.fone);
+      return !l?.lido_ate || new Date(p.ultima).getTime() > new Date(l.lido_ate).getTime();
+    })
+    .sort((a, b) => (a.ultima < b.ultima ? 1 : -1))
+    .slice(0, POR_RODADA);
+  if (!pendentes.length) return { ownerId, lidas: 0, modo: "ficha" };
+
+  const instrucao = instrucaoDaFicha({ ...clinica, catalogo });
+  const produtos = catalogo.map((c) => c.nome);
+  let gravadas = 0;
+  let audios = 0;
+
+  for (const p of pendentes) {
+    const marcarLida = () =>
+      supabase.from("lead_inteligencia").upsert(
+        {
+          owner_id: ownerId,
+          fone: p.fone,
+          crm_contact_id: p.crmContactId,
+          conversation_id: p.conversas[0],
+          lido_ate: p.ultima,
+          atualizado_em: new Date().toISOString(),
+        },
+        { onConflict: "owner_id,fone" },
+      );
+
+    const { data: linhas, error: erroMsgs } = await supabase
+      .from("wa_messages")
+      .select(
+        "id, crm_message_id, from_me, body, is_private, sent_at, tem_anexo, attachments, transcricao",
+      )
+      .eq("owner_id", ownerId)
+      .in("crm_conversation_id", p.conversas)
+      .order("sent_at", { ascending: false })
+      .limit(MENSAGENS_LIDAS + CONTEXTO_ANTIGO);
+    if (erroMsgs) {
+      console.warn(`[leitura] mensagens de ${p.crmContactId}:`, erroMsgs.message);
+      continue;
+    }
+    const brutas = [...(linhas ?? [])].reverse().filter((m) => !m.is_private);
+
+    // Quem escreveu cada mensagem da clínica: a IA (registrada pelo agente)
+    // ou uma pessoa. Lembrete do sistema é reconhecido pelo texto.
+    const ids = brutas
+      .filter((m) => m.from_me)
+      .flatMap((m) => [String(m.id), String(m.crm_message_id ?? "")]);
+    const daIa = new Set<string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await supabase
+        .from("ai_agent_messages")
+        .select("wa_message_id")
+        .eq("owner_id", ownerId)
+        .in("wa_message_id", ids.slice(i, i + 200).filter(Boolean));
+      for (const r of data ?? []) daIa.add(String(r.wa_message_id));
+    }
+
+    const msgs: MensagemLida[] = [];
+    for (const m of brutas) {
+      // deno-lint-ignore no-explicit-any
+      const anexos: any[] = Array.isArray(m.attachments) ? m.attachments : [];
+      const ehAudio = anexos.some((a) => a?.tipo === "audio");
+      let texto = String(m.body ?? "").trim();
+      if (ehAudio && !m.from_me) {
+        let transcrito = String(m.transcricao ?? "").trim();
+        if (!transcrito && m.crm_message_id && audios < AUDIOS_POR_RODADA) {
+          audios++;
+          transcrito = (await transcrever(supabase, ownerId, String(m.crm_message_id))) ?? "";
+          if (transcrito) {
+            await supabase.from("wa_messages").update({ transcricao: transcrito }).eq("id", m.id);
+          }
+        }
+        texto = transcrito ? `[áudio] ${transcrito}` : "[áudio sem transcrição]";
+      } else if (!texto && m.tem_anexo) {
+        const tipo = String(anexos[0]?.tipo ?? "arquivo");
+        texto = `[${m.from_me ? "clínica" : "cliente"} enviou ${tipo === "image" || tipo === "imagem" ? "uma foto" : tipo === "video" ? "um vídeo" : "um arquivo"}]`;
+      }
+      if (!texto) continue;
+      msgs.push({
+        id: String(m.id),
+        autor: autorDaMensagem({
+          fromMe: !!m.from_me,
+          daIa: daIa.has(String(m.id)) || daIa.has(String(m.crm_message_id ?? "")),
+          texto,
+        }),
+        texto,
+        em: String(m.sent_at ?? ""),
+      });
+    }
+
+    const antes = lidas.get(p.fone);
+    const lidoAte = antes?.lido_ate ? new Date(antes.lido_ate).getTime() : 0;
+    const novas = msgs.filter((m) => new Date(m.em).getTime() > lidoAte);
+    const contexto = msgs
+      .filter((m) => new Date(m.em).getTime() <= lidoAte)
+      .slice(-CONTEXTO_ANTIGO);
+
+    // Regra 1: só lê se o CLIENTE escreveu desde a última leitura.
+    if (!novas.some((m) => m.autor === "cliente")) {
+      await marcarLida();
+      continue;
+    }
+
+    const { data: ultimaFicha } = await supabase
+      .from("conversa_fichas")
+      .select("ficha")
+      .eq("owner_id", ownerId)
+      .eq("fone", p.fone)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const fichaAnterior: Ficha | null = fichaGuardada(ultimaFicha?.ficha);
+
+    let uso: { entrada: number; saida: number; modelo: string } | null = null;
+    const pedir = () =>
+      chamarModelo({
+        chave: agente.api_key,
+        modelo: agente.modelo_rotinas?.trim() || agente.model,
+        instrucao,
+        pergunta: perguntaDaFicha({
+          anterior: fichaAnterior,
+          perguntasDoDono: [],
+          contexto,
+          novas,
+        }),
+        maxTokens: 3000,
+        formato: FORMATO_DA_FICHA,
+        nomeDoFormato: "ficha_da_conversa",
+        anotarUso: (u) => {
+          uso = { entrada: u.entrada, saida: u.saida, modelo: u.modelo };
+          void anotarConsumo(supabase, ownerId, "lead", u);
+        },
+      });
+
+    // Formato errado: tenta mais uma vez; falhou de novo, grava o erro.
+    let bruto: unknown = null;
+    let erro: string | null = null;
+    for (let tentativa = 0; tentativa < 2 && bruto === null; tentativa++) {
+      try {
+        bruto = JSON.parse(await pedir());
+      } catch (e) {
+        erro = e instanceof Error ? e.message : String(e);
+        if (/chave|modelo|quota|401|429/i.test(erro)) break;
+      }
+    }
+    if (bruto === null) {
+      await supabase.from("conversa_leitura_erros").insert({
+        owner_id: ownerId,
+        fone: p.fone,
+        erro: String(erro ?? "resposta ilegível").slice(0, 500),
+      });
+      // Não volta a cada 10 minutos para a mesma conversa (crédito da OpenAI).
+      await marcarLida();
+      if (erro && /chave|quota|401|429/i.test(erro)) break;
+      continue;
+    }
+
+    const { ficha: conferida, marcas } = fichaConferida(bruto, msgs, produtos);
+    const anteriorLead = leituraGuardada(antes?.leitura);
+    const leitura = leituraDoFunil(bruto, conferida, msgs, catalogo, anteriorLead);
+    const ritmo = ritmoDaConversa(
+      msgs.map((m) => ({ id: m.id, daClinica: m.autor !== "cliente", texto: m.texto, em: m.em })),
+    );
+    const nota = notaDoLead(leitura, ritmo, null).total;
+
+    // deno-lint-ignore no-explicit-any
+    const u = uso as any;
+    const { error: erroFicha } = await supabase.from("conversa_fichas").upsert(
+      {
+        owner_id: ownerId,
+        fone: p.fone,
+        crm_contact_id: p.crmContactId,
+        conversation_id: p.conversas[0],
+        lida_ate: p.ultima,
+        ficha: conferida,
+        marcas,
+        modelo: u?.modelo ?? null,
+        versao: VERSAO_DA_LEITURA,
+        tokens_entrada: u?.entrada ?? null,
+        tokens_saida: u?.saida ?? null,
+      },
+      { onConflict: "owner_id,fone,lida_ate", ignoreDuplicates: true },
+    );
+    if (erroFicha) console.error(`[leitura] ficha de ${p.crmContactId}:`, erroFicha.message);
+
+    const { error: erroGravar } = await supabase.from("lead_inteligencia").upsert(
+      {
+        owner_id: ownerId,
+        fone: p.fone,
+        crm_contact_id: p.crmContactId,
+        conversation_id: p.conversas[0],
+        etapa: leitura.etapa,
+        nota,
+        valor: leitura.valor,
+        procedimento_id: leitura.procedimentoId,
+        leitura,
+        ritmo,
+        lido_ate: p.ultima,
+        atualizado_em: new Date().toISOString(),
+      },
+      { onConflict: "owner_id,fone" },
+    );
+    if (erroGravar) {
+      console.error(`[leitura] não gravou ${p.crmContactId}:`, erroGravar.message);
+      continue;
+    }
+    if (!antes || antes.etapa !== leitura.etapa || antes.nota !== nota) {
+      await supabase.from("lead_inteligencia_historico").insert({
+        owner_id: ownerId,
+        fone: p.fone,
+        etapa: leitura.etapa,
+        nota,
+        valor: leitura.valor,
+      });
+    }
+    gravadas++;
+  }
+  return { ownerId, lidas: gravadas, audios, modo: "ficha" };
 }
 
 Deno.serve(async (req) => {
