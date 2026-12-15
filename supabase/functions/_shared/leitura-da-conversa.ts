@@ -199,13 +199,17 @@ export interface ParteDoFunil {
 }
 
 const EVIDENCIA = { type: "string", maxLength: 160 };
-const TEXTO_COM_EVIDENCIA = {
-  type: ["object", "null"],
+// No modo estrito da OpenAI, objeto que pode faltar é "um objeto OU null"
+// (anyOf), e não `type: ["object", "null"]` — esse ela recusa.
+const ouNada = (objeto: Record<string, unknown>) => ({
+  anyOf: [{ type: "object", ...objeto }, { type: "null" }],
+});
+const TEXTO_COM_EVIDENCIA = ouNada({
   properties: {
     texto: { type: "string", maxLength: 200 },
     evidencia: EVIDENCIA,
   },
-};
+});
 const SIM_NAO = {
   type: "object",
   properties: {
@@ -240,21 +244,19 @@ export const FORMATO_DA_FICHA = {
       },
       pediu_humano: SIM_NAO,
       pediu_para_parar: SIM_NAO,
-      pediu_pausa: {
-        type: ["object", "null"],
+      pediu_pausa: ouNada({
         properties: { prazo: { type: "string", maxLength: 80 }, evidencia: EVIDENCIA },
-      },
+      }),
       objecao_declarada: TEXTO_COM_EVIDENCIA,
       nivel_de_compromisso: { type: "integer" },
       engajamento: { type: "string", enum: [...ENGAJAMENTOS] },
-      pendencia_aberta: {
-        type: ["object", "null"],
+      pendencia_aberta: ouNada({
         properties: {
           texto: { type: "string", maxLength: 200 },
           de_quem: { type: "string", enum: ["da_empresa", "do_cliente"] },
           evidencia: EVIDENCIA,
         },
-      },
+      }),
       tipo_de_silencio: { type: ["string", "null"], enum: [...SILENCIOS, null] },
       falha_do_atendimento: {
         type: "array",
