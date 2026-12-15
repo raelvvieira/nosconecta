@@ -894,7 +894,7 @@ function PassoAssistente({ registrar }: { registrar: (fn: () => Promise<void>) =
   }, [nome, ligada]);
   return (
     <div className="grid gap-5">
-      <Campo rotulo="Nome da assistente" ajuda="É como ela se apresenta aos pacientes.">
+      <Campo rotulo="Nome da auxiliar" ajuda="É como ela se apresenta aos pacientes.">
         <Input value={nome} onChange={(e) => setNome(e.target.value)} />
       </Campo>
       <label className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 px-4 py-3 text-sm">

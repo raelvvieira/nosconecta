@@ -37,17 +37,14 @@ export function NomeDaAssistente({ nome }: { nome: string }) {
   }
 
   return (
-    <Bloco
-      titulo="Nome da assistente"
-      descricao="Como ela se apresenta e como o sistema fala dela."
-    >
+    <Bloco titulo="Nome da auxiliar" descricao="Como ela se apresenta e como o sistema fala dela.">
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
           value={atual}
           maxLength={40}
           onChange={(e) => setValor(e.target.value)}
           className="min-w-0 flex-1"
-          aria-label="Nome da assistente"
+          aria-label="Nome da auxiliar"
         />
         <Button
           type="button"
