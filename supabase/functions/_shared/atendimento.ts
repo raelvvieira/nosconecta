@@ -575,6 +575,14 @@ export async function atender(
       // A conversa é da equipe agora: nenhuma retomada automática por cima.
       await cancelarRecuperacao(supabase, sessao.id, "a equipe assumiu a conversa");
     }
+    // A cada fala da equipe (inclusive a escrita direto no celular): é o que
+    // para o reaviso da dúvida encaminhada. Falhar aqui não derruba nada.
+    if (decisao.motivo === "mensagem da própria clínica") {
+      await supabase
+        .from("ai_agent_sessions")
+        .update({ equipe_falou_em: agora.toISOString() })
+        .eq("id", sessao.id);
+    }
     return { respondeu: false, motivo: decisao.motivo, pedacos: [] };
   }
 
@@ -807,6 +815,9 @@ export async function atender(
       .update({
         duvida_pendente: duvidaNova,
         duvida_pendente_em: agora.toISOString(),
+        // Dúvida nova, contagem nova de reavisos.
+        duvida_reavisos: 0,
+        duvida_reaviso_em: null,
         updated_at: agora.toISOString(),
       })
       .eq("id", sessao.id);

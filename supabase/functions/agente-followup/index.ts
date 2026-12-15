@@ -72,6 +72,7 @@ import { baixarCaso } from "../_shared/agente-no-webhook.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 import { semIaNoConsultorio } from "../_shared/plano-no-banco.ts";
 import { usaRecoveryNovo } from "../_shared/estrutura-nova.ts";
+import { reavisarDuvidas } from "../_shared/reaviso-no-banco.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -630,7 +631,7 @@ Deno.serve(async (req) => {
     const { data: agentes, error } = await supabase
       .from("ai_agents")
       .select(
-        "id, owner_id, api_key, model, instrucao_base, parcelamento, enabled, circuit_open_until, followup_ligado, followup_horas_1, followup_horas_2, followup_ligado_desde, recovery_config, recovery_figurinhas",
+        "id, owner_id, api_key, model, instrucao_base, parcelamento, enabled, circuit_open_until, followup_ligado, followup_horas_1, followup_horas_2, followup_ligado_desde, recovery_config, recovery_figurinhas, reaviso_minutos",
       );
     if (error) throw new Error(error.message);
 
@@ -638,6 +639,15 @@ Deno.serve(async (req) => {
     for (const a of (agentes ?? []) as Agente[]) {
       // Um consultório não derruba os outros: o erro de um vira a linha dele
       // no resultado, e a rodada segue.
+      // O reaviso da dúvida encaminhada pega carona nesta rotina por ser a
+      // que roda de minuto em minuto. Não depende do Recovery nem do plano:
+      // é aviso para a equipe, e não mensagem para paciente. Nunca levanta.
+      await reavisarDuvidas(
+        supabase,
+        a.owner_id,
+        (a as { reaviso_minutos?: number | null }).reaviso_minutos,
+        new Date(),
+      );
       try {
         // Consultório pausado: ninguém é retomado.
         const semIa = await semIaNoConsultorio(supabase, a.owner_id, new Date());

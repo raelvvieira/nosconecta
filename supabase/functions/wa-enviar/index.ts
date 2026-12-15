@@ -110,12 +110,16 @@ async function equipeAssumiu(ownerId: string, conversationId: string) {
       .eq("conversation_id", conversationId);
     if ((sessoes ?? []).length) {
       for (const s of sessoes as { id: string; human_took_over_at: string | null }[]) {
-        if (!s.human_took_over_at) {
-          await supabase
-            .from("ai_agent_sessions")
-            .update({ human_took_over_at: agora, updated_at: agora })
-            .eq("id", s.id);
-        }
+        // `equipe_falou_em` muda a cada fala: é o que para o reaviso da
+        // dúvida encaminhada. A marca de "assumiu" segue sendo só a primeira.
+        await supabase
+          .from("ai_agent_sessions")
+          .update(
+            s.human_took_over_at
+              ? { equipe_falou_em: agora }
+              : { equipe_falou_em: agora, human_took_over_at: agora, updated_at: agora },
+          )
+          .eq("id", s.id);
         await cancelarRecuperacao(supabase, s.id, "a equipe assumiu a conversa");
       }
       return;
