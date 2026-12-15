@@ -895,6 +895,8 @@ async function handleSimular(
   publico?: "atendimento" | "paciente_modelo" | "mentoria",
   /** A oferta em foco simulada (id), "" para nenhuma. Ausente = o normal. */
   ofertaEmFoco?: string,
+  /** O rascunho do manual, no banco de testes. Ausente = o manual gravado. */
+  manual?: string,
 ) {
   const enviados: { texto: string; esperaMs: number; caso?: string | null }[] = [];
   const agente = await garantirAgente(ownerId);
@@ -941,6 +943,7 @@ async function handleSimular(
       ignorarRepeticao: true,
       publicoDaSimulacao: publico,
       ofertaEmFocoDaSimulacao: ofertaEmFoco,
+      manualDaSimulacao: manual,
     },
     {
       conversationId: `simulacao-${ownerId}`,
@@ -980,7 +983,7 @@ Deno.serve(async (req) => {
   const barrado = soOSistema(req);
   if (barrado) return barrado;
   try {
-    const { ownerId, action, texto, conversationId, historico, publico, ofertaEmFoco } =
+    const { ownerId, action, texto, conversationId, historico, publico, ofertaEmFoco, manual } =
       (await req.json()) as {
         ownerId?: string;
         action?: string;
@@ -989,6 +992,7 @@ Deno.serve(async (req) => {
         historico?: { deQuem: "clinica" | "paciente"; texto: string }[];
         publico?: "atendimento" | "paciente_modelo" | "mentoria";
         ofertaEmFoco?: string;
+        manual?: string;
       };
     if (!ownerId || !action) {
       return new Response(JSON.stringify({ error: "ownerId e action são obrigatórios" }), {
@@ -1025,6 +1029,7 @@ Deno.serve(async (req) => {
           ? publico
           : undefined,
         typeof ofertaEmFoco === "string" ? ofertaEmFoco.slice(0, 64) : undefined,
+        typeof manual === "string" && manual.trim() ? manual.slice(0, 600_000) : undefined,
       );
     else if (action === "sugerir") {
       if (!conversationId) {

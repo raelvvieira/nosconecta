@@ -264,6 +264,11 @@ export interface Dependencias {
   /** Na tela Testar: a oferta em foco escolhida ("" = nenhuma). Não grava. */
   ofertaEmFocoDaSimulacao?: string | null;
   /**
+   * O manual a usar no lugar do gravado. **Só o banco de testes passa isto**,
+   * para rodar um rascunho antes de salvar. Nada é gravado.
+   */
+  manualDaSimulacao?: string | null;
+  /**
    * Pular a espera que agrupa as bolhas. **Só a simulação da tela passa isto.**
    *
    * A espera existe para o WhatsApp, onde a pessoa manda três mensagens
@@ -1049,6 +1054,8 @@ export async function instrucaoDaLuna(
   simulacao?: boolean,
   /** Na simulação: a oferta em foco escolhida na tela (id), ou "" para nenhuma. */
   ofertaEmFocoDaSimulacao?: string | null,
+  /** No banco de testes: o rascunho do manual, no lugar do gravado. */
+  manualDaSimulacao?: string | null,
 ): Promise<InstrucaoMontada> {
   const { data: playbook } = await supabase
     .from("ai_sales_playbooks")
@@ -1317,7 +1324,7 @@ export async function instrucaoDaLuna(
       declarada,
     },
     profissionais: await profissionaisDaClinica(supabase, ownerId),
-    instrucaoBase: agente.instrucao_base ?? null,
+    instrucaoBase: manualDaSimulacao?.trim() ? manualDaSimulacao : (agente.instrucao_base ?? null),
     parcelamento: agente.parcelamento ?? null,
     condicoes,
     campanhas,
@@ -1594,6 +1601,7 @@ async function responderComModelo(
     publico,
     deps.ignorarInterruptor === true,
     deps.ofertaEmFocoDaSimulacao,
+    deps.ignorarInterruptor === true ? deps.manualDaSimulacao : null,
   );
 
   // ── O conjunto, e não a última bolha ────────────────────────────────────
