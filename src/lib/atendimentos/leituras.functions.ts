@@ -178,6 +178,7 @@ export const conferirFicha = createServerFn({ method: "POST" })
 
 export interface PainelDaLeitura {
   ligada: boolean;
+  recoveryModo: "desligado" | "sombra" | "ligado";
   fichas: number;
   pessoas: number;
   marcadas: number;
@@ -220,7 +221,7 @@ export const painelDaLeitura = createServerFn({ method: "GET" })
         .limit(3000),
       supabase
         .from("clinicas")
-        .select("leitura_da_conversa, perguntas_da_leitura")
+        .select("leitura_da_conversa, perguntas_da_leitura, recovery_modo")
         .eq("owner_id", context.ownerId)
         .maybeSingle(),
     ]);
@@ -240,6 +241,7 @@ export const painelDaLeitura = createServerFn({ method: "GET" })
     const tokens = todas.reduce((s, l) => s + (l.tokens_entrada ?? 0) + (l.tokens_saida ?? 0), 0);
     return {
       ligada: !!clinica?.leitura_da_conversa,
+      recoveryModo: clinica?.recovery_modo ?? "desligado",
       fichas: todas.length,
       pessoas: fichas.length,
       marcadas: todas.filter((l) => (l.marcas ?? []).length).length,
@@ -278,26 +280,122 @@ export const painelDaLeitura = createServerFn({ method: "GET" })
 
 export const salvarAjustesDaLeitura = createServerFn({ method: "POST" })
   .middleware([exigeAtendimentos])
-  .inputValidator((input: { ligada: boolean; perguntas: { id?: string; texto: string }[] }) => ({
-    ligada: input?.ligada === true,
-    perguntas: (input?.perguntas ?? [])
-      .map((q, i) => ({
-        id: String(q.id ?? "").trim() || `p${Date.now().toString(36)}${i}`,
-        texto: String(q.texto ?? "")
-          .trim()
-          .slice(0, 200),
-      }))
-      .filter((q) => q.texto)
-      .slice(0, 10),
-  }))
+  .inputValidator(
+    (input: {
+      ligada: boolean;
+      recoveryEmSombra?: boolean;
+      perguntas: { id?: string; texto: string }[];
+    }) => ({
+      ligada: input?.ligada === true,
+      // Daqui só se liga e desliga a sombra. Ligar o envio é outra decisão,
+      // depois de a equipe conferir o que ele faria.
+      recoveryEmSombra: input?.recoveryEmSombra === true,
+      perguntas: (input?.perguntas ?? [])
+        .map((q, i) => ({
+          id: String(q.id ?? "").trim() || `p${Date.now().toString(36)}${i}`,
+          texto: String(q.texto ?? "")
+            .trim()
+            .slice(0, 200),
+        }))
+        .filter((q) => q.texto)
+        .slice(0, 10),
+    }),
+  )
   .handler(async ({ data, context }) => {
     soAdministrador(context as any);
     const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
     const admin = await clienteAdmin();
     const { error } = await admin
       .from("clinicas")
-      .update({ leitura_da_conversa: data.ligada, perguntas_da_leitura: data.perguntas })
+      .update({
+        leitura_da_conversa: data.ligada,
+        perguntas_da_leitura: data.perguntas,
+        recovery_modo: data.recoveryEmSombra ? "sombra" : "desligado",
+      })
       .eq("owner_id", context.ownerId);
+    if (error) throw new Error(error.message);
+    return { ok: true as const };
+  });
+
+// ── O Recovery (modo sombra) ───────────────────────────────────────────────
+
+export interface AvaliacaoDoRecovery {
+  id: string;
+  fone: string;
+  nome: string;
+  criadaEm: string;
+  paradaEm: string;
+  momentoMin: number;
+  fase: "continuidade" | "retomada" | "reativacao";
+  ritmo: string;
+  decisao: "mandar" | "nao_mandar" | "chamar_equipe" | "pausar" | "parar";
+  quemDecidiu: "regra" | "ia";
+  motivo: string | null;
+  abordagem: string | null;
+  mensagem: string | null;
+  conferencia: "boa" | "ruim" | null;
+}
+
+export const listarRecovery = createServerFn({ method: "GET" })
+  .middleware([exigeAtendimentos])
+  .handler(async ({ context }): Promise<AvaliacaoDoRecovery[]> => {
+    soAdministrador(context as any);
+    const supabase: any = context.supabase;
+    const { data, error } = await supabase
+      .from("recovery_avaliacoes")
+      .select(
+        "id, fone, crm_contact_id, created_at, parada_em, momento_min, fase, ritmo, decisao, quem_decidiu, motivo, abordagem, mensagem, conferencia",
+      )
+      .eq("owner_id", context.ownerId)
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw new Error(error.message);
+    const contatos = [...new Set((data ?? []).map((f: any) => f.crm_contact_id).filter(Boolean))];
+    const nomes = new Map<string, string>();
+    for (let i = 0; i < contatos.length; i += 200) {
+      const { data: cts } = await supabase
+        .from("wa_contacts")
+        .select("crm_contact_id, name, nome_definido")
+        .eq("owner_id", context.ownerId)
+        .in("crm_contact_id", contatos.slice(i, i + 200));
+      for (const c of cts ?? [])
+        nomes.set(String(c.crm_contact_id), c.nome_definido || c.name || "");
+    }
+    return (data ?? []).map((a: any) => ({
+      id: a.id,
+      fone: a.fone,
+      nome: nomes.get(String(a.crm_contact_id)) || a.fone,
+      criadaEm: a.created_at,
+      paradaEm: a.parada_em,
+      momentoMin: a.momento_min,
+      fase: a.fase,
+      ritmo: a.ritmo,
+      decisao: a.decisao,
+      quemDecidiu: a.quem_decidiu,
+      motivo: a.motivo,
+      abordagem: a.abordagem,
+      mensagem: a.mensagem,
+      conferencia: a.conferencia ?? null,
+    }));
+  });
+
+export const conferirRecovery = createServerFn({ method: "POST" })
+  .middleware([exigeAtendimentos])
+  .inputValidator((input: { id: string; conferencia: "boa" | "ruim" | null }) => ({
+    id: String(input?.id ?? ""),
+    conferencia:
+      input?.conferencia === "boa" || input?.conferencia === "ruim" ? input.conferencia : null,
+  }))
+  .handler(async ({ data, context }) => {
+    soAdministrador(context as any);
+    const { error } = await (context.supabase as any)
+      .from("recovery_avaliacoes")
+      .update({
+        conferencia: data.conferencia,
+        conferida_em: data.conferencia ? new Date().toISOString() : null,
+      })
+      .eq("owner_id", context.ownerId)
+      .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true as const };
   });

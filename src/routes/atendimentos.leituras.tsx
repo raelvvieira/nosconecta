@@ -12,6 +12,10 @@ import {
   OctagonX,
   PauseCircle,
   Plus,
+  Send,
+  ThumbsDown,
+  ThumbsUp,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,16 +26,24 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import {
   conferirFicha,
+  conferirRecovery,
   conversaDaFicha,
   listarFichas,
+  listarRecovery,
   painelDaLeitura,
   salvarAjustesDaLeitura,
+  type AvaliacaoDoRecovery,
   type FichaNaLista,
   type PainelDaLeitura,
 } from "@/lib/atendimentos/leituras.functions";
 import {
+  ABORDAGEM_DO_RECOVERY,
   CONFIANCA,
+  DECISAO_DO_RECOVERY,
+  depoisDaParada,
   DESFECHO,
+  FASE_DO_RECOVERY,
+  RITMO_DO_RECOVERY,
   ENGAJAMENTO,
   ESTAGIO,
   FALHA,
@@ -55,7 +67,7 @@ export const Route = createFileRoute("/atendimentos/leituras")({
   component: LeiturasPage,
 });
 
-type Aba = "geral" | "conferir" | "ajustes";
+type Aba = "geral" | "conferir" | "recovery" | "ajustes";
 const META_DE_CONFERENCIA = 30;
 
 const quando = (iso: string) =>
@@ -93,7 +105,7 @@ function LeiturasPage() {
         }
       />
       <div className="px-4 pb-5 sm:px-6 lg:px-10">
-        <div className="max-w-md">
+        <div className="max-w-xl">
           <Segmentado
             rotulo="Seção"
             valor={aba}
@@ -101,6 +113,7 @@ function LeiturasPage() {
             opcoes={[
               { id: "geral", rotulo: "Visão geral" },
               { id: "conferir", rotulo: "Conferir" },
+              { id: "recovery", rotulo: "Recovery" },
               { id: "ajustes", rotulo: "Ajustes" },
             ]}
           />
@@ -117,6 +130,8 @@ function LeiturasPage() {
         <VisaoGeral p={p} dias={dias} setDias={setDias} irParaConferir={() => setAba("conferir")} />
       ) : aba === "conferir" ? (
         <Conferir />
+      ) : aba === "recovery" ? (
+        <Recovery modo={p.recoveryModo} />
       ) : (
         <Ajustes p={p} />
       )}
@@ -692,17 +707,22 @@ function Ajustes({ p }: { p: PainelDaLeitura }) {
   const salvar = useServerFn(salvarAjustesDaLeitura);
   const salvas = useMemo(() => p.perguntas.map(({ id, texto }) => ({ id, texto })), [p]);
   const [ligada, setLigada] = useState(p.ligada);
+  const [sombra, setSombra] = useState(p.recoveryModo !== "desligado");
   const [perguntas, setPerguntas] = useState(salvas);
   const [nova, setNova] = useState("");
   useEffect(() => {
     setLigada(p.ligada);
+    setSombra(p.recoveryModo !== "desligado");
     setPerguntas(salvas);
-  }, [p.ligada, salvas]);
+  }, [p.ligada, p.recoveryModo, salvas]);
 
-  const mudou = ligada !== p.ligada || JSON.stringify(perguntas) !== JSON.stringify(salvas);
+  const mudou =
+    ligada !== p.ligada ||
+    sombra !== (p.recoveryModo !== "desligado") ||
+    JSON.stringify(perguntas) !== JSON.stringify(salvas);
 
   const gravar = useMutation({
-    mutationFn: () => salvar({ data: { ligada, perguntas } }),
+    mutationFn: () => salvar({ data: { ligada, recoveryEmSombra: sombra, perguntas } }),
     onSuccess: () => {
       toast.success("Ajustes salvos");
       qc.invalidateQueries({ queryKey: ["painel-da-leitura"] });
@@ -728,6 +748,22 @@ function Ajustes({ p }: { p: PainelDaLeitura }) {
           </p>
         </div>
         <Switch checked={ligada} onCheckedChange={setLigada} aria-label="Ler as conversas" />
+      </section>
+
+      <section className="surface-card flex items-start gap-4 p-5 sm:p-6">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">Recovery em modo sombra</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            Com a ficha em mãos, ele decide quem retomar, quando e com qual mensagem — mas não envia
+            nada. Vocês conferem na aba Recovery antes de ele ganhar a chave de enviar.
+          </p>
+        </div>
+        <Switch
+          checked={sombra}
+          onCheckedChange={setSombra}
+          disabled={!ligada}
+          aria-label="Recovery em modo sombra"
+        />
       </section>
 
       <section className="surface-card p-5 sm:p-6">
@@ -786,5 +822,203 @@ function Ajustes({ p }: { p: PainelDaLeitura }) {
         </Button>
       </div>
     </div>
+  );
+}
+
+// ── Recovery ───────────────────────────────────────────────────────────────
+
+type FiltroDoRecovery = "todas" | "mandar" | "chamar_equipe" | "nao_mandar";
+
+const TOM_DA_DECISAO: Record<string, string> = {
+  mandar: "bg-foreground text-white",
+  chamar_equipe: "bg-coral-soft text-coral",
+  nao_mandar: "bg-muted text-muted-foreground",
+  pausar: "bg-muted text-muted-foreground",
+  parar: "bg-danger-soft text-danger",
+};
+
+function Recovery({ modo }: { modo: PainelDaLeitura["recoveryModo"] }) {
+  const buscar = useServerFn(listarRecovery);
+  const q = useQuery({
+    queryKey: ["recovery-avaliacoes"],
+    queryFn: () => buscar(),
+    staleTime: 60_000,
+  });
+  const [filtro, setFiltro] = useState<FiltroDoRecovery>("mandar");
+  const todas = q.data ?? [];
+  const conta = (d: string) => todas.filter((a) => a.decisao === d).length;
+  const lista = todas.filter((a) =>
+    filtro === "todas"
+      ? true
+      : filtro === "nao_mandar"
+        ? a.decisao === "nao_mandar" || a.decisao === "pausar" || a.decisao === "parar"
+        : a.decisao === filtro,
+  );
+
+  if (q.isLoading) return <Carregando />;
+
+  return (
+    <div className="grid max-w-3xl gap-5 px-4 sm:px-6 lg:px-10">
+      <section className="surface-card p-5 sm:p-6">
+        <div className="flex items-start gap-3">
+          <span
+            className={cn(
+              "mt-1 h-2 w-2 shrink-0 rounded-full",
+              modo === "desligado" ? "bg-muted-foreground/40" : "bg-warning",
+            )}
+          />
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">
+              {modo === "desligado" ? "Recovery desligado" : "Modo sombra"}
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Um motor só para follow-up, retomada e reativação. Ele lê a ficha de cada conversa
+              parada e decide em momentos que dependem de como ela parou. Aqui está o que ele
+              <strong className="font-medium text-foreground"> faria</strong> — nada foi enviado.
+            </p>
+          </div>
+        </div>
+        <div className="mt-5 grid grid-cols-3 gap-3 text-center">
+          <Contagem numero={conta("mandar")} rotulo="Mandaria" />
+          <Contagem numero={conta("chamar_equipe")} rotulo="Chamaria a equipe" />
+          <Contagem
+            numero={conta("nao_mandar") + conta("pausar") + conta("parar")}
+            rotulo="Não mandaria"
+          />
+        </div>
+      </section>
+
+      <div className="max-w-lg">
+        <Segmentado
+          rotulo="Filtrar decisões"
+          valor={filtro}
+          aoMudar={setFiltro}
+          opcoes={[
+            { id: "mandar", rotulo: "Mandaria" },
+            { id: "chamar_equipe", rotulo: "Equipe" },
+            { id: "nao_mandar", rotulo: "Não" },
+            { id: "todas", rotulo: "Todas" },
+          ]}
+        />
+      </div>
+
+      {!lista.length ? (
+        <div className="grid place-items-center rounded-3xl border border-dashed border-border px-6 py-16 text-center">
+          <p className="text-base font-semibold">Nada por aqui ainda</p>
+          <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
+            O Recovery avalia de 10 em 10 minutos, das 8h às 20h, as conversas que já têm ficha.
+          </p>
+        </div>
+      ) : (
+        <ul className="grid gap-3">
+          {lista.map((a) => (
+            <CartaoDoRecovery key={a.id} a={a} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Contagem({ numero, rotulo: r }: { numero: number; rotulo: string }) {
+  return (
+    <div className="rounded-2xl bg-muted/60 px-3 py-3">
+      <p className="text-2xl font-semibold tabular-nums tracking-tight">{numero}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{r}</p>
+    </div>
+  );
+}
+
+function CartaoDoRecovery({ a }: { a: AvaliacaoDoRecovery }) {
+  const qc = useQueryClient();
+  const conferir = useServerFn(conferirRecovery);
+  const marcar = useMutation({
+    mutationFn: (conferencia: "boa" | "ruim" | null) =>
+      conferir({ data: { id: a.id, conferencia } }),
+    onSuccess: (_r, conferencia) =>
+      qc.setQueryData<AvaliacaoDoRecovery[]>(["recovery-avaliacoes"], (l) =>
+        l?.map((x) => (x.id === a.id ? { ...x, conferencia } : x)),
+      ),
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const Icone = a.decisao === "mandar" ? Send : a.decisao === "chamar_equipe" ? Users : X;
+
+  return (
+    <li className="surface-card p-5">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{a.nome}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {FASE_DO_RECOVERY[a.fase]} · {depoisDaParada(a.momentoMin)} depois de parar ·{" "}
+            {rotulo(RITMO_DO_RECOVERY, a.ritmo)}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+            TOM_DA_DECISAO[a.decisao],
+          )}
+        >
+          <Icone className="h-3 w-3" />
+          {DECISAO_DO_RECOVERY[a.decisao]}
+        </span>
+      </div>
+
+      {a.mensagem && (
+        <div className="mt-4 flex justify-end">
+          <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-primary px-3.5 py-2 text-sm text-white">
+            {a.mensagem}
+          </p>
+        </div>
+      )}
+
+      {a.motivo && (
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          {a.abordagem && (
+            <span className="font-medium text-foreground">
+              {rotulo(ABORDAGEM_DO_RECOVERY, a.abordagem)} ·{" "}
+            </span>
+          )}
+          {a.motivo}
+        </p>
+      )}
+
+      <div className="mt-4 flex items-center gap-2">
+        <span className="text-3xs uppercase tracking-wide text-muted-foreground">
+          {a.quemDecidiu === "regra" ? "Regra fixa" : "IA"} · {quando(a.criadaEm)}
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          <span className="mr-1 text-xs text-muted-foreground">Decisão certa?</span>
+          <button
+            type="button"
+            aria-label="Boa decisão"
+            disabled={marcar.isPending}
+            onClick={() => marcar.mutate(a.conferencia === "boa" ? null : "boa")}
+            className={cn(
+              "press grid h-8 w-8 place-items-center rounded-full transition-colors",
+              a.conferencia === "boa"
+                ? "bg-success text-white"
+                : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <ThumbsUp className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Decisão ruim"
+            disabled={marcar.isPending}
+            onClick={() => marcar.mutate(a.conferencia === "ruim" ? null : "ruim")}
+            className={cn(
+              "press grid h-8 w-8 place-items-center rounded-full transition-colors",
+              a.conferencia === "ruim"
+                ? "bg-danger text-white"
+                : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <ThumbsDown className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    </li>
   );
 }

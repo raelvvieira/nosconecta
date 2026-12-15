@@ -493,7 +493,7 @@ async function lerComFicha(
         instrucao,
         pergunta: perguntaDaFicha({
           anterior: fichaAnterior,
-          perguntasDoDono: [],
+          perguntasDoDono,
           contexto,
           novas,
         }),

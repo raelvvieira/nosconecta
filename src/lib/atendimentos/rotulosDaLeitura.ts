@@ -95,3 +95,47 @@ export const SINAL: Record<SinalDaFicha, string> = {
   pendencia: "Esperando a clínica",
   pausa: "Pediu um tempo",
 };
+
+// ── Recovery ────────────────────────────────────────────────────────────────
+
+export const DECISAO_DO_RECOVERY: Record<string, string> = {
+  mandar: "Mandaria",
+  nao_mandar: "Não mandaria",
+  chamar_equipe: "Chamaria a equipe",
+  pausar: "Esperaria",
+  parar: "Pararia",
+};
+
+export const FASE_DO_RECOVERY: Record<string, string> = {
+  continuidade: "Continuidade",
+  retomada: "Retomada",
+  reativacao: "Reativação",
+};
+
+export const RITMO_DO_RECOVERY: Record<string, string> = {
+  quente: "Quente",
+  morno: "Morna",
+  frio: "Fria",
+  vou_pensar: "Vai pensar",
+  data: "Deu um prazo",
+  eu_te_chamo: "Disse que chama",
+};
+
+export const ABORDAGEM_DO_RECOVERY: Record<string, string> = {
+  terminar_pendencia: "Terminar o que ficou",
+  facilitar_decisao: "Facilitar a decisão",
+  informacao_util: "Informação útil",
+  isolar_objecao: "Tratar a objeção",
+  oportunidade_de_horario: "Oferecer horário",
+  prova_social: "Prova social",
+  lembrete_leve: "Lembrete leve",
+  despedida: "Despedida",
+};
+
+/** "3 h", "1 dia", "10 dias" — quanto tempo depois da parada. */
+export function depoisDaParada(min: number): string {
+  if (min < 60) return `${min} min`;
+  if (min < 1440) return `${Math.round(min / 60)} h`;
+  const d = Math.round(min / 1440);
+  return d === 1 ? "1 dia" : `${d} dias`;
+}
