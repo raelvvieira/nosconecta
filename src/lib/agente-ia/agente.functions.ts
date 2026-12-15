@@ -199,82 +199,9 @@ export const salvarCorrecao = createServerFn({ method: "POST" })
   });
 
 // ── O recorte do catálogo ──────────────────────────────────────────────────
-
-export interface ProcedimentoDoCatalogo {
-  id: string;
-  nome: string;
-  preco: number;
-  duracaoMinutos: number;
-  categoria: string | null;
-  /** O agente pode citar e precificar este? */
-  liberado: boolean;
-}
-
-/**
- * O catálogo da clínica com a marcação do que o agente pode citar.
- *
- * NÃO existe tabela de produtos própria do agente: o catálogo é
- * `clinic_procedures`, o mesmo que a Agenda e o Financeiro usam. Duas listas de
- * preço divergiriam, e um preço errado dito a um paciente é o pior defeito
- * possível num negócio de serviço.
- */
-export const getProcedimentosDoAgente = createServerFn({ method: "GET" })
-  .middleware([exigeAgenteIa])
-  .handler(async ({ context }): Promise<ProcedimentoDoCatalogo[]> => {
-    const supabase: any = context.supabase;
-    const [{ data: procedimentos, error }, { data: escolhidos }] = await Promise.all([
-      supabase
-        .from("clinic_procedures")
-        .select("id, name, price, duration_minutes, category")
-        .eq("owner_id", context.ownerId)
-        .eq("active", true)
-        .order("name"),
-      supabase.from("ai_agent_procedures").select("procedure_id").eq("owner_id", context.ownerId),
-    ]);
-    if (error) throw new Error(error.message);
-
-    const liberados = new Set((escolhidos ?? []).map((e: any) => String(e.procedure_id)));
-    return (procedimentos ?? []).map((p: any) => ({
-      id: String(p.id),
-      nome: p.name,
-      preco: Number(p.price ?? 0),
-      duracaoMinutos: Number(p.duration_minutes ?? 0),
-      categoria: p.category ?? null,
-      liberado: liberados.has(String(p.id)),
-    }));
-  });
-
-export const alternarProcedimentoDoAgente = createServerFn({ method: "POST" })
-  .middleware([exigeAgenteIa])
-  .inputValidator((input: { procedureId: string; liberado: boolean }) => input)
-  .handler(async ({ data, context }) => {
-    const supabase: any = context.supabase;
-    const { data: agente } = await supabase
-      .from("ai_agents")
-      .select("id")
-      .eq("owner_id", context.ownerId)
-      .maybeSingle();
-    if (!agente) throw new Error("O agente ainda não existe. Abra a página do agente uma vez.");
-
-    if (data.liberado) {
-      const { error } = await supabase
-        .from("ai_agent_procedures")
-        .insert({ owner_id: context.ownerId, agent_id: agente.id, procedure_id: data.procedureId });
-      // 23505 = já estava liberado. Dois cliques rápidos no mesmo item não são
-      // erro, são dois cliques rápidos.
-      if (error && error.code !== "23505") throw new Error(error.message);
-    } else {
-      const { error } = await supabase
-        .from("ai_agent_procedures")
-        .delete()
-        .eq("agent_id", agente.id)
-        .eq("procedure_id", data.procedureId);
-      if (error) throw new Error(error.message);
-    }
-    return { ok: true };
-  });
-
-// ── Atendimento ────────────────────────────────────────────────────────────
+//
+// A lista de "preços que ela pode falar" saiu em 16/12: a Luna lê a base de
+// Produtos inteira (`supabase/functions/_shared/catalogo-de-produtos.ts`).
 
 // ── Atendimento ───────────────────────────────────────────────────────────
 //

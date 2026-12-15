@@ -267,6 +267,10 @@ export const salvarOfertaDoAgente = createServerFn({ method: "POST" })
         precoVista: num(i.precoVista),
         parcelas: num(i.parcelas),
         valorParcela: num(i.valorParcela),
+        procedimentoId:
+          typeof i.procedimentoId === "string" && /^[0-9a-f-]{36}$/i.test(i.procedimentoId)
+            ? i.procedimentoId
+            : null,
       }))
       .filter((i) => i.nome);
     return {

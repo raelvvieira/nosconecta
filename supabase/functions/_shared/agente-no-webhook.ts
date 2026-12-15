@@ -28,6 +28,7 @@ import { pushToOwner } from "./push.ts";
 import type { MensagemEspelhada } from "./evolution-mapear.ts";
 import { anuncioDoEvento } from "./veio-de-anuncio.ts";
 import { portaDeEntrada } from "./porta-de-entrada.ts";
+import { catalogoDaLuna } from "./catalogo-de-produtos.ts";
 import { procedimentoDoTexto, SEM_PROCEDIMENTO } from "./agendamento-da-ia.ts";
 import type { CasoComCodigo } from "./casos-da-ia.ts";
 
@@ -53,23 +54,14 @@ async function procedimentoDoAnuncio(
   const texto = `${anuncio?.titulo ?? ""} ${anuncio?.copy ?? ""} ${anuncio?.saudacao ?? ""}`.trim();
   if (!texto) return SEM_PROCEDIMENTO;
 
-  // Só os procedimentos que a clínica autorizou a Luna a citar — os mesmos que
-  // entram na instrução. Assim ela nunca marca o que não podia oferecer.
-  const { data: escolhidos } = await supabase
-    .from("ai_agent_procedures")
-    .select("clinic_procedures(id, name, price, duration_minutes)")
-    .eq("owner_id", ownerId);
-
-  // deno-lint-ignore no-explicit-any
-  const catalogo = ((escolhidos ?? []) as any[])
-    .map((e) => e?.clinic_procedures)
-    .filter((p) => p?.id && p?.name)
-    .map((p) => ({
-      id: String(p.id),
-      nome: String(p.name),
-      preco: p.price === null || p.price === undefined ? null : Number(p.price),
-      duracaoMin: p.duration_minutes ?? null,
-    }));
+  // A mesma base que entra na instrução (`catalogo-de-produtos.ts`): ela
+  // nunca marca um procedimento que não podia oferecer.
+  const catalogo = (await catalogoDaLuna(supabase, ownerId)).map((p) => ({
+    id: p.id,
+    nome: p.nome,
+    preco: p.preco,
+    duracaoMinutos: p.duracaoMinutos ?? null,
+  }));
 
   return procedimentoDoTexto(texto, catalogo);
 }

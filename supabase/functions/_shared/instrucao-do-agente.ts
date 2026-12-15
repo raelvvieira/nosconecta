@@ -113,6 +113,13 @@ export interface ProcedimentoDoAgente {
    * como preço é uma promessa que a clínica não fez.
    */
   aPartirDe?: boolean;
+  /** As variações do produto, cada uma com o seu preço (16/12). */
+  variantes?: { nome: string; preco: number; duracaoMinutos?: number | null }[];
+  /** O que a clínica escreveu sobre o produto, na base de Produtos. */
+  descricao?: string | null;
+  comoEFeito?: string | null;
+  cuidados?: string | null;
+  perguntasFrequentes?: string | null;
 }
 
 export { nomeDaAssistente, quemAvalia };
@@ -583,10 +590,17 @@ export function tabelaDePrecos(
       "estime, nunca dê faixa, nunca diga 'em torno de'.",
     ].join("\n");
   }
-  const linhas = procedimentos.map((p) => {
+  const linhas = procedimentos.flatMap((p) => {
     const dur = p.duracaoMinutos ? ` · ${p.duracaoMinutos} min` : "";
+    const variantes = (p.variantes ?? []).map((v) => {
+      const d = v.duracaoMinutos ? ` · ${v.duracaoMinutos} min` : "";
+      return `  - ${v.nome}: ${precoEmReais(v.preco)}${d}`;
+    });
+    if (p.preco === null || p.preco === undefined || p.preco <= 0) {
+      return [`- ${p.nome}${dur}, nestas opções:`, ...variantes];
+    }
     const valor = p.aPartirDe ? `a partir de ${precoEmReais(p.preco)}` : precoEmReais(p.preco);
-    return `- ${p.nome}: ${valor}${dur}`;
+    return [`- ${p.nome}: ${valor}${dur}`, ...variantes];
   });
   const partes = [
     "## Preços que você pode informar",
@@ -604,6 +618,31 @@ export function tabelaDePrecos(
       'Onde está escrito "a partir de", esse é o valor MÍNIMO: o final depende da',
       'avaliação. Diga "a partir de" também, nunca o número sozinho, e nunca',
       "prometa que vai ficar nesse valor.",
+    );
+  }
+  // O que a clínica escreveu sobre cada produto, na base de Produtos. Só os
+  // que têm texto; é daqui que ela explica o procedimento sem inventar.
+  const sobre = procedimentos
+    .filter((p) => p.descricao || p.comoEFeito || p.cuidados || p.perguntasFrequentes)
+    .map((p) =>
+      [
+        `### ${p.nome}`,
+        p.descricao ? `O que é: ${p.descricao}` : null,
+        p.comoEFeito ? `Como é feito: ${p.comoEFeito}` : null,
+        p.cuidados ? `Cuidados: ${p.cuidados}` : null,
+        p.perguntasFrequentes ? `Perguntas comuns: ${p.perguntasFrequentes}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  if (sobre.length) {
+    partes.push(
+      "",
+      "## Sobre os procedimentos",
+      "Para explicar um procedimento, use só o que está aqui. O que não estiver",
+      "escrito, diga que a equipe explica na avaliação.",
+      "",
+      sobre.join("\n\n"),
     );
   }
   if (parcelamento?.trim()) {

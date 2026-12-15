@@ -154,6 +154,9 @@ export interface ItemDeCampanha {
   precoVista: number | null;
   parcelas: number | null;
   valorParcela: number | null;
+  /** O produto da base de Produtos que este item é (16/12). Opcional: itens
+   *  antigos só têm o nome. É por ele que o produto mostra as suas ofertas. */
+  procedimentoId?: string | null;
 }
 
 export interface Campanha {

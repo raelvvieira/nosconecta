@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, FlaskConical, Loader2, Sparkles } from "lucide-react";
@@ -25,7 +25,6 @@ import { ListaDeOfertas } from "@/components/agente-ia/ofertas/ListaDeOfertas";
 import { ComQuemFala } from "@/components/agente-ia/ComQuemFala";
 import { Ritmo } from "@/components/agente-ia/Ritmo";
 import { Testar } from "@/components/agente-ia/Testar";
-import { Procedimentos } from "@/components/agente-ia/Procedimentos";
 import { ConsumoDaIa } from "@/components/agente-ia/ConsumoDaIa";
 import { ConversasDoMes } from "@/components/agente-ia/ConversasDoMes";
 import { souDaPlataforma } from "@/lib/plataforma/plataforma.functions";
@@ -294,7 +293,21 @@ function AgentePage() {
                 </div>
                 <ManualDaLuna />
               </div>
-              <Procedimentos />
+              <section className="surface-card flex flex-wrap items-center gap-3 p-5 sm:p-6">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-semibold">Produtos e preços</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    A assistente lê direto da base de Produtos: todo produto ativo com preço, com as
+                    variações e o que estiver escrito em "Para a IA". Para tirar um produto da
+                    conversa, desative-o lá.
+                  </p>
+                </div>
+                <Button asChild variant="outline" className="rounded-full">
+                  <Link to="/configuracoes" search={{ section: "procedures" }}>
+                    Abrir Produtos
+                  </Link>
+                </Button>
+              </section>
               <ListaDeOfertas />
               <OQueAprendeu
                 aprender={() => rodarCiclo.mutate()}

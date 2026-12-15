@@ -43,6 +43,7 @@ import {
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 import { semIaNoConsultorio } from "../_shared/plano-no-banco.ts";
 import { identidadeDoConsultorio } from "../_shared/identidade-do-consultorio.ts";
+import { catalogoDaLuna } from "../_shared/catalogo-de-produtos.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -733,22 +734,8 @@ async function contextoDaClinica(ownerId: string, agente: any) {
   const agenteId = String(agente?.id ?? "");
   const playbook = await garantirPlaybook(ownerId);
 
-  const { data: escolhidos } = await supabase
-    .from("ai_agent_procedures")
-    .select("procedure_id")
-    .eq("agent_id", agenteId);
-  const ids = (escolhidos ?? []).map((e: any) => e.procedure_id);
-
-  let procedimentos: any[] = [];
-  if (ids.length) {
-    const { data } = await supabase
-      .from("clinic_procedures")
-      .select("name, price, price_from, duration_minutes, category")
-      .eq("owner_id", ownerId)
-      .eq("active", true)
-      .in("id", ids);
-    procedimentos = data ?? [];
-  }
+  // A base de Produtos, a mesma da conversa (`catalogo-de-produtos.ts`).
+  const procedimentos = await catalogoDaLuna(supabase, ownerId);
 
   const { data: unidades } = await supabase
     .from("clinic_units")
@@ -786,13 +773,7 @@ async function contextoDaClinica(ownerId: string, agente: any) {
       local: agente?.paciente_modelo_local ?? null,
     },
     hoje: agoraNaClinica().date,
-    procedimentos: procedimentos.map((p) => ({
-      nome: p.name,
-      preco: p.price ?? null,
-      duracaoMinutos: p.duration_minutes ?? null,
-      categoria: p.category ?? null,
-      aPartirDe: p.price_from === true,
-    })),
+    procedimentos,
   };
 }
 

@@ -16,6 +16,7 @@
 // orquestração; lá é a decisão. Misturar as três coisas foi o que produziu, na
 // referência, um arquivo em que ninguém achava mais o filtro que importava.
 import { memoriaDaPessoa } from "./memoria.ts";
+import { catalogoDaLuna } from "./catalogo-de-produtos.ts";
 import {
   campanhaDoBanco,
   condicoesDoBanco,
@@ -1055,27 +1056,10 @@ export async function instrucaoDaLuna(
     .eq("owner_id", ownerId)
     .maybeSingle();
 
-  // Só os procedimentos ESCOLHIDOS. A lista tem 282 ativos e a clínica decide
-  // quais a Luna pode citar; mandar todos seria ela oferecer o que ninguém
-  // autorizou.
-  const { data: escolhidos } = await supabase
-    .from("ai_agent_procedures")
-    .select("procedure_id")
-    .eq("agent_id", agente.id);
-  // deno-lint-ignore no-explicit-any
-  const ids = (escolhidos ?? []).map((e: any) => e.procedure_id);
-
-  // deno-lint-ignore no-explicit-any
-  let procedimentos: any[] = [];
-  if (ids.length) {
-    const { data } = await supabase
-      .from("clinic_procedures")
-      .select("name, price, price_from, duration_minutes, category")
-      .eq("owner_id", ownerId)
-      .eq("active", true)
-      .in("id", ids);
-    procedimentos = data ?? [];
-  }
+  // A base de Produtos inteira (16/12): todo produto ativo com preço, com as
+  // variações e o que a clínica escreveu sobre ele. Desativar o produto é o
+  // jeito de tirar da conversa. Ver `catalogo-de-produtos.ts`.
+  const procedimentos = await catalogoDaLuna(supabase, ownerId);
 
   // As unidades ATIVAS com endereço, e não só o nome da principal: é daqui que
   // sai a resposta para "onde vocês ficam?", que a Luna não sabia dar.
@@ -1325,13 +1309,7 @@ export async function instrucaoDaLuna(
     assistente: agente.name ?? null,
     unidades: listaDeUnidades,
     manual: manualEfetivo(playbook?.learned, playbook?.overrides),
-    procedimentos: procedimentos.map((p) => ({
-      nome: p.name,
-      preco: p.price ?? null,
-      duracaoMinutos: p.duration_minutes ?? null,
-      categoria: p.category ?? null,
-      aPartirDe: p.price_from === true,
-    })),
+    procedimentos,
     cidade: {
       catalogo: catalogoDasUnidades,
       confirmada,

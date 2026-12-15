@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { ProdutoDetalhes } from "./ProdutoDetalhes";
 import {
   saveSetting,
   type SettingsRecord,
@@ -374,6 +375,9 @@ export function SettingsFormSheet({
             </Button>
           </div>
         </form>
+        {section === "procedures" && item && "id" in item && item.id ? (
+          <ProdutoDetalhes key={item.id} id={item.id} />
+        ) : null}
       </SheetContent>
     </Sheet>
   );

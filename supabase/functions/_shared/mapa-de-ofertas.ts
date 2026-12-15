@@ -88,6 +88,7 @@ export function ofertaDoBanco(r: any): Oferta {
         precoVista: numero(i?.precoVista),
         parcelas: numero(i?.parcelas),
         valorParcela: numero(i?.valorParcela),
+        procedimentoId: i?.procedimentoId ? String(i.procedimentoId) : null,
       }))
       .filter((i: ItemDeCampanha) => i.nome),
     observacoes: texto(r?.observacoes),

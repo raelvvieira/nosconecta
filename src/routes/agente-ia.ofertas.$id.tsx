@@ -37,6 +37,7 @@ import {
 } from "@/components/agente-ia/ofertas/comuns";
 import { cn } from "@/lib/utils";
 import { localDateStr } from "@/lib/date";
+import { produtosParaOferta } from "@/lib/produtos/produtos.functions";
 import {
   LIMITE_DAS_INSTRUCOES,
   LIMITE_DO_RESUMO,
@@ -145,6 +146,18 @@ function FichaDaOfertaPage() {
   });
   // Os nomes de todas as ofertas, para a aba Materiais dizer a que oferta um caso já está ligado.
   const listaQuery = useQuery({ queryKey: ["agente-ofertas"], queryFn: () => buscarLista() });
+  // Os itens da oferta vêm da base de Produtos (16/12): escolher pelo nome
+  // liga o item ao produto, e o produto passa a mostrar esta oferta.
+  const buscarProdutos = useServerFn(produtosParaOferta);
+  const { data: produtos = [] } = useQuery({
+    queryKey: ["produtos-para-oferta"],
+    queryFn: () => buscarProdutos(),
+    staleTime: 5 * 60_000,
+  });
+  const produtoPorNome = useMemo(
+    () => new Map(produtos.map((p) => [p.nome.trim().toLowerCase(), p])),
+    [produtos],
+  );
   const nomeDasOfertas = useMemo(
     () => Object.fromEntries((listaQuery.data ?? []).map((o) => [o.id, o.nome])),
     [listaQuery.data],
@@ -386,9 +399,19 @@ function FichaDaOfertaPage() {
                     <div key={k} className="grid gap-2 rounded-2xl bg-muted/40 p-3">
                       <Input
                         value={i.nome}
-                        placeholder="Procedimento"
-                        onChange={(e) => mudarItem(k, { nome: e.target.value })}
+                        placeholder="Procedimento (escolha da lista de produtos)"
+                        list="produtos-da-base"
+                        onChange={(e) => {
+                          const nome = e.target.value;
+                          const p = produtoPorNome.get(nome.trim().toLowerCase());
+                          mudarItem(k, { nome, procedimentoId: p?.id ?? null });
+                        }}
                       />
+                      <p className="text-2xs text-muted-foreground">
+                        {i.procedimentoId
+                          ? "Ligado ao produto: a descrição vem da base de Produtos."
+                          : "Fora da base de Produtos."}
+                      </p>
                       <div className="grid grid-cols-3 gap-2">
                         <Input
                           inputMode="decimal"
@@ -420,6 +443,11 @@ function FichaDaOfertaPage() {
                       )}
                     </div>
                   ))}
+                  <datalist id="produtos-da-base">
+                    {produtos.map((p) => (
+                      <option key={p.id} value={p.nome} />
+                    ))}
+                  </datalist>
                   <Button
                     variant="outline"
                     size="sm"
