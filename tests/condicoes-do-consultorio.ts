@@ -10,6 +10,7 @@ import {
   fraseDoParcelamento,
   secaoDeCampanhas,
   secaoDeCondicoes,
+  secaoDeOutrosFatos,
 } from "../supabase/functions/_shared/condicoes-do-consultorio.ts";
 import { montarInstrucao } from "../supabase/functions/_shared/instrucao-do-agente.ts";
 
@@ -140,6 +141,28 @@ const comPreco = montarInstrucao({
 } as never);
 conferir("harmonização com preço liberado", comPreco.includes("NUNCA dá valor por aqui"), false);
 conferir("harmonização padrão segue fechada", semManual.includes("NUNCA dá valor por aqui"), true);
+
+// ── Outros fatos do negócio ────────────────────────────────────────────────
+conferir("sem fatos, a seção não aparece", secaoDeOutrosFatos(""), []);
+conferir(
+  "sem fatos, as condições não mudam",
+  secaoDeCondicoes(CONDICOES_PADRAO).join("\n").includes("Outros fatos"),
+  false,
+);
+const fatos = secaoDeOutrosFatos("- Temos estacionamento na frente.\n\nNão atendemos convênio.");
+conferir(
+  "um fato por linha, sem o marcador repetido",
+  fatos.filter((l) => l.startsWith("- ")),
+  ["- Temos estacionamento na frente.", "- Não atendemos convênio."],
+);
+conferir(
+  "os fatos lidos do banco chegam à instrução",
+  montarInstrucao({
+    ...base,
+    condicoes: condicoesDoBanco({ outros_fatos: "Garantia de 1 ano nas restaurações." }),
+  } as never).includes("- Garantia de 1 ano nas restaurações."),
+  true,
+);
 
 if (falhas.length) {
   console.error(falhas.join("\n"));

@@ -34,6 +34,9 @@ export interface CondicoesDoConsultorio {
   politicaCancelamento: string;
   /** A assistente pode informar preço de harmonização que esteja na tabela? */
   precoHarmonizacao: boolean;
+  /** Garantia, estacionamento, convênio e o que mais o paciente pergunta. Um
+   *  fato por linha, escrito pelo consultório. Vazio = a seção não aparece. */
+  outrosFatos: string;
 }
 
 /** O padrão do sistema enquanto o consultório não escreve a sua. */
@@ -53,6 +56,7 @@ export const CONDICOES_PADRAO: CondicoesDoConsultorio = {
   politicaFalta: "",
   politicaCancelamento: "",
   precoHarmonizacao: false,
+  outrosFatos: "",
 };
 
 function numero(v: unknown): number | null {
@@ -81,6 +85,7 @@ export function condicoesDoBanco(row: any): CondicoesDoConsultorio {
     politicaFalta: String(row.politica_falta ?? "").trim(),
     politicaCancelamento: String(row.politica_cancelamento ?? "").trim(),
     precoHarmonizacao: row.preco_harmonizacao === true,
+    outrosFatos: String(row.outros_fatos ?? "").trim(),
   };
 }
 
@@ -144,7 +149,31 @@ export function secaoDeCondicoes(
     "Use só o que está aqui. O que não estiver (juros, desconto, outra forma de",
     "pagamento), diga que vai confirmar com a equipe.",
   );
+  linhas.push(...secaoDeOutrosFatos(c.outrosFatos));
   return linhas;
+}
+
+/**
+ * Os outros fatos do negócio, um por linha, como o consultório escreveu.
+ *
+ * Vazio devolve lista vazia: a seção some, e a regra de cima ("o que não
+ * estiver, confirme com a equipe") segue valendo para tudo.
+ */
+export function secaoDeOutrosFatos(texto: string | null | undefined): string[] {
+  const fatos = String(texto ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^[-*•]\s*/, "").trim())
+    .filter(Boolean);
+  if (!fatos.length) return [];
+  return [
+    "",
+    "## Outros fatos do negócio",
+    "",
+    ...fatos.map((f) => `- ${f}`),
+    "",
+    "São fatos informados pelo consultório. Responda com eles quando perguntarem,",
+    "sem acrescentar detalhe que não esteja escrito.",
+  ];
 }
 
 // ── Campanhas ─────────────────────────────────────────────────────────────

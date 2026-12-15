@@ -47,6 +47,7 @@ export interface ConfigDoConsultorio {
   avaliacaoAbate: boolean;
   politicaFalta: string;
   politicaCancelamento: string;
+  outrosFatos: string;
   precoHarmonizacao: boolean;
   onboardingPasso: string | null;
   onboardingConcluido: boolean;
@@ -74,6 +75,7 @@ function daLinha(r: any): ConfigDoConsultorio {
     avaliacaoAbate: r?.avaliacao_abate === true,
     politicaFalta: String(r?.politica_falta ?? ""),
     politicaCancelamento: String(r?.politica_cancelamento ?? ""),
+    outrosFatos: String(r?.outros_fatos ?? ""),
     precoHarmonizacao: r?.preco_harmonizacao === true,
     onboardingPasso: r?.onboarding_passo ?? null,
     // Coluna ausente (antes da migration) = já configurado: não abre o
@@ -153,6 +155,7 @@ export const salvarConfigDoConsultorio = createServerFn({ method: "POST" })
       c.politica_falta = texto(input.politicaFalta, 600) || null;
     if (input.politicaCancelamento !== undefined)
       c.politica_cancelamento = texto(input.politicaCancelamento, 600) || null;
+    if (input.outrosFatos !== undefined) c.outros_fatos = texto(input.outrosFatos, 3000) || null;
     if (input.precoHarmonizacao !== undefined) c.preco_harmonizacao = input.precoHarmonizacao;
     if (input.onboardingPasso !== undefined) c.onboarding_passo = input.onboardingPasso;
     if (input.concluirOnboarding) c.onboarding_concluido_em = new Date().toISOString();

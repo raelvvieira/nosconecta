@@ -305,6 +305,21 @@ export function CamposDePoliticas({ r, mudar }: { r: Rascunho; mudar: Mudar }) {
           onChange={(e) => mudar({ politicaCancelamento: e.target.value })}
         />
       </Campo>
+      <Campo rotulo="Outros fatos do negócio">
+        <Textarea
+          rows={5}
+          value={r.outrosFatos ?? ""}
+          placeholder={
+            "Um fato por linha. Ex.:\nTemos estacionamento gratuito na frente.\nNão atendemos por convênio.\nAtendemos crianças a partir de 3 anos."
+          }
+          onChange={(e) => mudar({ outrosFatos: e.target.value })}
+        />
+        <p className="mt-1 text-xs text-muted-foreground">
+          Garantia, estacionamento, convênio, nota fiscal, quem atende criança. A assistente
+          responde com o que estiver escrito aqui. Preço, horário e endereço não entram: vêm dos
+          Produtos, da agenda e das unidades.
+        </p>
+      </Campo>
       <label className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 px-4 py-3 text-sm">
         <span>
           A assistente pode dar preço de harmonização
