@@ -43,7 +43,8 @@ export function EtapaDaConversa({ telefone }: { telefone: string | null }) {
   const q = useQuery({
     queryKey: ["funil-leads-da-conversa", fone],
     enabled: !!fone,
-    staleTime: 30_000,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
     queryFn: () => buscar({ data: { fone } }),
   });
 

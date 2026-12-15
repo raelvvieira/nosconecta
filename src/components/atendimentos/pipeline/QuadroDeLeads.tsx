@@ -571,10 +571,11 @@ export function QuadroDeLeads({
     // O quadro é a cadência comercial: sempre que se volta a ele, recarrega;
     // aberto, atualiza a cada minuto. Enquanto recarrega, segue mostrando o
     // que já tinha (sem piscar "Carregando").
-    staleTime: 0,
-    refetchOnMount: "always",
+    // Pesado no banco (lê todos os leads): 5 min aberto, e ao voltar só se
+    // tiver passado 1 min. Mandar mensagem pelo chat já força a atualização.
+    staleTime: 60_000,
     refetchOnWindowFocus: true,
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000,
   });
 
   // Todo mundo aparece, parados inclusive. Na coluna, os ativos vêm antes;
