@@ -19,6 +19,7 @@ import {
   MessageCircle,
   Percent,
   Plug,
+  ScanText,
   Settings,
   Sigma,
   Sparkles,
@@ -65,7 +66,8 @@ export type RotaDoMenu =
   | "/atendimentos/chat"
   | "/atendimentos/pipeline"
   | "/atendimentos/campanhas"
-  | "/atendimentos/automacoes";
+  | "/atendimentos/automacoes"
+  | "/atendimentos/leituras";
 
 export interface Destino {
   label: string;
@@ -131,6 +133,8 @@ export const ITENS_ATENDIMENTOS: Destino[] = [
   { label: "Campanhas", icon: Megaphone, to: "/atendimentos/campanhas" },
   { label: "Automação", icon: Bot, to: "/atendimentos/automacoes" },
   { label: "Conexão", icon: Plug, to: "/atendimentos/conexao" },
+  // A conferência da Leitura da conversa (só o administrador abre).
+  { label: "Leituras", icon: ScanText, to: "/atendimentos/leituras" },
 ];
 
 /** Os quatro painéis da Inteligência. Cada um é da área do assunto dele, então

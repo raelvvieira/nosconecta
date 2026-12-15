@@ -36,6 +36,7 @@ import { Route as AtendimentosAutomacoesRouteImport } from './routes/atendimento
 import { Route as AtendimentosCampanhasRouteImport } from './routes/atendimentos.campanhas'
 import { Route as AtendimentosChatRouteImport } from './routes/atendimentos.chat'
 import { Route as AtendimentosConexaoRouteImport } from './routes/atendimentos.conexao'
+import { Route as AtendimentosLeiturasRouteImport } from './routes/atendimentos.leituras'
 import { Route as AtendimentosPipelineRouteImport } from './routes/atendimentos.pipeline'
 import { Route as ConfiguracoesIndexRouteImport } from './routes/configuracoes.index'
 import { Route as ConfiguracoesAparenciaRouteImport } from './routes/configuracoes.aparencia'
@@ -199,6 +200,11 @@ const AtendimentosChatRoute = AtendimentosChatRouteImport.update({
 const AtendimentosConexaoRoute = AtendimentosConexaoRouteImport.update({
   id: '/conexao',
   path: '/conexao',
+  getParentRoute: () => AtendimentosRoute,
+} as any)
+const AtendimentosLeiturasRoute = AtendimentosLeiturasRouteImport.update({
+  id: '/leituras',
+  path: '/leituras',
   getParentRoute: () => AtendimentosRoute,
 } as any)
 const AtendimentosPipelineRoute = AtendimentosPipelineRouteImport.update({
@@ -383,6 +389,7 @@ export interface FileRoutesByFullPath {
   '/atendimentos/campanhas': typeof AtendimentosCampanhasRoute
   '/atendimentos/chat': typeof AtendimentosChatRoute
   '/atendimentos/conexao': typeof AtendimentosConexaoRoute
+  '/atendimentos/leituras': typeof AtendimentosLeiturasRoute
   '/atendimentos/pipeline': typeof AtendimentosPipelineRoute
   '/configuracoes/aparencia': typeof ConfiguracoesAparenciaRoute
   '/configuracoes/campanhas': typeof ConfiguracoesCampanhasRoute
@@ -436,6 +443,7 @@ export interface FileRoutesByTo {
   '/atendimentos/campanhas': typeof AtendimentosCampanhasRoute
   '/atendimentos/chat': typeof AtendimentosChatRoute
   '/atendimentos/conexao': typeof AtendimentosConexaoRoute
+  '/atendimentos/leituras': typeof AtendimentosLeiturasRoute
   '/atendimentos/pipeline': typeof AtendimentosPipelineRoute
   '/configuracoes/aparencia': typeof ConfiguracoesAparenciaRoute
   '/configuracoes/campanhas': typeof ConfiguracoesCampanhasRoute
@@ -495,6 +503,7 @@ export interface FileRoutesById {
   '/atendimentos/campanhas': typeof AtendimentosCampanhasRoute
   '/atendimentos/chat': typeof AtendimentosChatRoute
   '/atendimentos/conexao': typeof AtendimentosConexaoRoute
+  '/atendimentos/leituras': typeof AtendimentosLeiturasRoute
   '/atendimentos/pipeline': typeof AtendimentosPipelineRoute
   '/configuracoes/aparencia': typeof ConfiguracoesAparenciaRoute
   '/configuracoes/campanhas': typeof ConfiguracoesCampanhasRoute
@@ -555,6 +564,7 @@ export interface FileRouteTypes {
     | '/atendimentos/campanhas'
     | '/atendimentos/chat'
     | '/atendimentos/conexao'
+    | '/atendimentos/leituras'
     | '/atendimentos/pipeline'
     | '/configuracoes/aparencia'
     | '/configuracoes/campanhas'
@@ -608,6 +618,7 @@ export interface FileRouteTypes {
     | '/atendimentos/campanhas'
     | '/atendimentos/chat'
     | '/atendimentos/conexao'
+    | '/atendimentos/leituras'
     | '/atendimentos/pipeline'
     | '/configuracoes/aparencia'
     | '/configuracoes/campanhas'
@@ -666,6 +677,7 @@ export interface FileRouteTypes {
     | '/atendimentos/campanhas'
     | '/atendimentos/chat'
     | '/atendimentos/conexao'
+    | '/atendimentos/leituras'
     | '/atendimentos/pipeline'
     | '/configuracoes/aparencia'
     | '/configuracoes/campanhas'
@@ -921,6 +933,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AtendimentosConexaoRouteImport
       parentRoute: typeof AtendimentosRoute
     }
+    '/atendimentos/leituras': {
+      id: '/atendimentos/leituras'
+      path: '/leituras'
+      fullPath: '/atendimentos/leituras'
+      preLoaderRoute: typeof AtendimentosLeiturasRouteImport
+      parentRoute: typeof AtendimentosRoute
+    }
     '/atendimentos/pipeline': {
       id: '/atendimentos/pipeline'
       path: '/pipeline'
@@ -1168,6 +1187,7 @@ interface AtendimentosRouteChildren {
   AtendimentosCampanhasRoute: typeof AtendimentosCampanhasRoute
   AtendimentosChatRoute: typeof AtendimentosChatRoute
   AtendimentosConexaoRoute: typeof AtendimentosConexaoRoute
+  AtendimentosLeiturasRoute: typeof AtendimentosLeiturasRoute
   AtendimentosPipelineRoute: typeof AtendimentosPipelineRoute
   AtendimentosIndexRoute: typeof AtendimentosIndexRoute
 }
@@ -1177,6 +1197,7 @@ const AtendimentosRouteChildren: AtendimentosRouteChildren = {
   AtendimentosCampanhasRoute: AtendimentosCampanhasRoute,
   AtendimentosChatRoute: AtendimentosChatRoute,
   AtendimentosConexaoRoute: AtendimentosConexaoRoute,
+  AtendimentosLeiturasRoute: AtendimentosLeiturasRoute,
   AtendimentosPipelineRoute: AtendimentosPipelineRoute,
   AtendimentosIndexRoute: AtendimentosIndexRoute,
 }
