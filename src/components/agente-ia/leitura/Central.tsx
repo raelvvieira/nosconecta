@@ -996,7 +996,10 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
         <p className="text-sm font-medium">Quando pode sair mensagem</p>
         <ul className="grid gap-1.5 text-sm text-muted-foreground">
           <li>Das 8h às 20h, olhando as conversas de 10 em 10 minutos.</li>
-          <li>No máximo uma mensagem por pessoa a cada 20 horas.</li>
+          <li>
+            No máximo uma mensagem por pessoa a cada 20 horas. Se ele já mandou, os momentos que
+            caírem dentro dessas 20 horas passam sem mensagem.
+          </li>
           <li>Antes de enviar ele confere de novo se a pessoa não escreveu nesse meio-tempo.</li>
         </ul>
       </section>
@@ -1037,6 +1040,9 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
             </p>
           </div>
 
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Quando ele olha a conversa de novo
+          </p>
           <ol className="grid gap-0">
             {(momentos.length ? momentos : [null]).map((m, i, l) => {
               const fase = m === null ? "retomada" : FASE_DE(m);
@@ -1079,8 +1085,9 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
           </ol>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Em cada momento ele avalia, não envia no automático: pode mandar, esperar, chamar a
-            equipe ou não mandar. Se a pessoa responder, o ciclo recomeça.
+            Estes são momentos de olhar, não de enviar. Em cada um ele pode mandar, esperar, chamar
+            a equipe ou não mandar, e quase sempre só um ou dois viram mensagem. Se a pessoa
+            responder, o ciclo recomeça.
             {doRitmo.length > 0 && (
               <>
                 {" "}
