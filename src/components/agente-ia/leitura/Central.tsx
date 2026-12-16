@@ -1010,9 +1010,13 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
         <ul className="grid gap-1.5 text-sm text-muted-foreground">
           <li>Só das 8h às 20h, olhando as conversas de 10 em 10 minutos.</li>
           <li>
+            No dia seguinte, conversa quente ou morna recebe um toque leve por padrão, a não ser que
+            a pessoa tenha pedido um tempo.
+          </li>
+          <li>
             No máximo {MAXIMO_POR_DIA} mensagens por pessoa em 24 horas, com pelo menos{" "}
             {INTERVALO_MINIMO.continuidade / 60} horas entre elas no primeiro dia e{" "}
-            {INTERVALO_MINIMO.retomada / 1440} dias depois disso.
+            {INTERVALO_MINIMO.retomada / 60} horas depois disso.
           </li>
           <li>
             Um total por silêncio, que depende do ritmo. Depois disso ele para até a pessoa

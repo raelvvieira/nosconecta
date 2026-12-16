@@ -1,6 +1,7 @@
 // O Recovery unificado: ritmo, momentos, travas e a conferência da decisão.
 import {
   decisaoConferida,
+  ehDiaSeguinte,
   faseDoMomento,
   MOMENTOS,
   momentoQueVenceu,
@@ -257,12 +258,22 @@ conferir(
   true,
 );
 conferir(
-  "retomada: dois dias entre mensagens",
+  "retomada: menos de 20 h é cedo",
   !!semFolgaNaCadencia(
-    cad({ ritmo: "morno", fase: "retomada", enviadasNoSilencio: 1, minutosDesdeAUltima: 1500 }),
+    cad({ ritmo: "morno", fase: "retomada", enviadasNoSilencio: 1, minutosDesdeAUltima: 600 }),
   ),
   true,
 );
+conferir(
+  "dia seguinte cabe: morna, 21 h depois da última",
+  semFolgaNaCadencia(
+    cad({ ritmo: "morno", fase: "retomada", enviadasNoSilencio: 1, minutosDesdeAUltima: 1260 }),
+  ),
+  null,
+);
+conferir("dia seguinte: morna em 1 dia", ehDiaSeguinte("morno", 1440), true);
+conferir("dia seguinte: fria não", ehDiaSeguinte("frio", 1440), false);
+conferir("dia seguinte: 3 h não", ehDiaSeguinte("quente", 180), false);
 conferir("olhar de novo: 0 segue a tabela", olharDeNovoConferido(0), null);
 conferir("olhar de novo: 5 h", olharDeNovoConferido(5), 300);
 conferir("olhar de novo: teto de 7 dias", olharDeNovoConferido(999), 7 * 24 * 60);

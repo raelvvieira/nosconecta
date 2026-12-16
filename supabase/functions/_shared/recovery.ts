@@ -177,7 +177,9 @@ export const MAXIMO_POR_SILENCIO: Record<Ritmo, number> = {
 /** Menor intervalo entre duas mensagens dele, em minutos. */
 export const INTERVALO_MINIMO: Record<Fase, number> = {
   continuidade: 2 * HORA,
-  retomada: 2 * DIA,
+  // Um dia entre mensagens: o toque do dia seguinte precisa caber, e o total
+  // por silêncio já impede que isso vire uma mensagem por dia para sempre.
+  retomada: 20 * HORA,
   reativacao: 7 * DIA,
 };
 
@@ -311,6 +313,13 @@ const NA_FASE: Record<Fase, string> = {
   reativacao: "REATIVAÇÃO (depois de 30 dias): só com pertinência clara. Na dúvida, não mande.",
 };
 
+/** A avaliação do dia seguinte (de 20 h a 2 dias) numa conversa quente ou morna. */
+export function ehDiaSeguinte(ritmo: Ritmo, momentoMin: number): boolean {
+  return (
+    (ritmo === "quente" || ritmo === "morno") && momentoMin >= 20 * HORA && momentoMin <= 2 * DIA
+  );
+}
+
 export function instrucaoDoRecovery(alma: string): string {
   return [
     "Você é o Recovery da clínica: decide se vale voltar a falar com uma pessoa que parou de responder, e escreve a mensagem quando vale.",
@@ -332,6 +341,7 @@ export function instrucaoDoRecovery(alma: string): string {
     "CADÊNCIA (você decide o ritmo, dentro dos limites que o sistema já garante):",
     "- Pense como uma boa atendente: quem estava quase marcando merece um retorno no mesmo dia; quem esfriou merece espaço.",
     "- Segunda mensagem no mesmo dia só quando há algo concreto a terminar (um horário oferecido, um dado que falta) e a anterior ficou sem resposta. Nunca duas cobranças seguidas.",
+    "- DIA SEGUINTE: em conversa quente ou morna, a avaliação do dia seguinte é a mais importante. O padrão é MANDAR uma mensagem leve, ligada ao que ficou em aberto. Só não mande se a pessoa pediu um tempo, disse quando voltaria, ou se você já mandou duas vezes sem resposta.",
     "- Olhe os horários em que a pessoa costuma escrever. Se agora é um horário ruim para ela, prefira 'nao_mandar' e peça para olhar de novo num horário melhor.",
     "- Se a pessoa disse quando estaria livre ('depois do trabalho', 'à noite', 'amanhã cedo'), respeite: não mande agora e peça para olhar de novo nesse momento.",
     "- olhar_de_novo_em_horas: em quantas horas vale olhar esta conversa de novo, quando você tem um motivo para escolher o momento (de 1 a 168). Use 0 para seguir o ritmo normal. O sistema só olha entre 8h e 20h.",
@@ -355,7 +365,7 @@ export function perguntaDoRecovery(p: {
   return [
     `AGORA: ${p.agora}`,
     `FASE: ${NA_FASE[p.fase]}`,
-    `RITMO DA CONVERSA: ${p.ritmo} · avaliação de ${Math.round(p.momentoMin / 60)} h depois da parada${p.ultimoMomento ? " · ÚLTIMA tentativa deste ciclo" : ""}`,
+    `RITMO DA CONVERSA: ${p.ritmo} · avaliação de ${Math.round(p.momentoMin / 60)} h depois da parada${ehDiaSeguinte(p.ritmo, p.momentoMin) ? " · é a avaliação do DIA SEGUINTE" : ""}${p.ultimoMomento ? " · ÚLTIMA tentativa deste ciclo" : ""}`,
     "",
     "A FICHA (o que a leitura entendeu):",
     JSON.stringify({
