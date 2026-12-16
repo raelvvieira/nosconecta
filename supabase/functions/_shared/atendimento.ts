@@ -611,7 +611,14 @@ export async function atender(
   // A cidade que ela já confirmou nesta conversa. Lida da sessão porque é ela
   // que decide QUAIS horários entram na instrução — precisa estar em mãos antes
   // de montar a instrução, não depois da resposta.
-  const unidadeDaSessao = String(sessao.unidade_id ?? "").trim() || null;
+  //
+  // Na simulação da tela a cidade NÃO vem da sessão nem é gravada nela: todas
+  // as simulações de um consultório dividem a mesma sessão, e a cidade dita
+  // num teste ficava valendo para todos os seguintes. Em 16/12 isso escondeu
+  // que a assistente fechava horário sem perguntar a cidade: o sistema dizia
+  // a ela que a cidade já estava confirmada.
+  const ehSimulacao = deps.ignorarInterruptor === true;
+  const unidadeDaSessao = ehSimulacao ? null : String(sessao.unidade_id ?? "").trim() || null;
   // A que ela confirmou NESTA mensagem, se confirmou. Gravada depois do envio,
   // pelo mesmo motivo do agendamento e da dúvida.
   let cidadeNova: UnidadeComCodigo | null = null;
@@ -857,7 +864,7 @@ export async function atender(
   // Sobrescreve quando muda, ao contrário da dúvida: a pessoa que diz "ah, na
   // verdade eu estou em Porto Alegre agora" está CORRIGINDO, e manter a
   // primeira cidade faria todos os horários seguintes saírem da errada.
-  if (cidadeNova && cidadeNova.id !== unidadeDaSessao) {
+  if (cidadeNova && cidadeNova.id !== unidadeDaSessao && !ehSimulacao) {
     const { error } = await supabase
       .from("ai_agent_sessions")
       .update({
