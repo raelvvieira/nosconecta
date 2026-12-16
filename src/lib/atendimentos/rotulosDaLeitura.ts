@@ -117,7 +117,8 @@ export const RITMO_DO_RECOVERY: Record<string, string> = {
   morno: "Morna",
   frio: "Fria",
   vou_pensar: "Vai pensar",
-  data: "Deu um prazo",
+  combinado: "Marcou um dia",
+  data: "Pediu um tempo",
   eu_te_chamo: "Disse que chama",
 };
 
@@ -139,3 +140,35 @@ export function depoisDaParada(min: number): string {
   const d = Math.round(min / 1440);
   return d === 1 ? "1 dia" : `${d} dias`;
 }
+
+/** Como cada ritmo aparece na tela do Recovery: quando vale e o que ele busca. */
+export const SOBRE_O_RITMO: Record<string, { quando: string; busca: string }> = {
+  quente: {
+    quando: "A pessoa estava decidida: falando de horário, pagamento ou pedindo para marcar.",
+    busca: "Terminar o que ficou pela metade enquanto o interesse está alto.",
+  },
+  morno: {
+    quando: "Tinha interesse, fez perguntas, mas ainda não chegou a marcar.",
+    busca: "Tirar a dúvida que travou e facilitar o próximo passo.",
+  },
+  frio: {
+    quando: "Respondeu pouco ou sumiu logo no começo.",
+    busca: "Voltar só com um motivo novo e útil. Sem motivo, não manda.",
+  },
+  vou_pensar: {
+    quando: "Disse que ia pensar ou falar com alguém.",
+    busca: "Dar o tempo que ela pediu e voltar uma vez, com leveza.",
+  },
+  combinado: {
+    quando: "Deu um dia certo para voltar a falar.",
+    busca: "Chamar no dia combinado, de manhã.",
+  },
+  data: {
+    quando: "Pediu um tempo sem dizer o dia (“agora não”, “mais pra frente”).",
+    busca: "Voltar cerca de uma semana depois, uma vez.",
+  },
+  eu_te_chamo: {
+    quando: "Disse que ela mesma chama depois, sem prazo.",
+    busca: "Um lembrete leve em poucos dias, uma vez só.",
+  },
+};

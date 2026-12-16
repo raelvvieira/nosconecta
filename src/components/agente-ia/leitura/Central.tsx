@@ -43,6 +43,7 @@ import {
   DESFECHO,
   FASE_DO_RECOVERY,
   RITMO_DO_RECOVERY,
+  SOBRE_O_RITMO,
   ENGAJAMENTO,
   ESTAGIO,
   FALHA,
@@ -51,6 +52,7 @@ import {
   rotulo,
 } from "@/lib/atendimentos/rotulosDaLeitura";
 import { cn } from "@/lib/utils";
+import { MOMENTOS } from "../../../../supabase/functions/_shared/recovery.ts";
 
 /**
  * A Leitura da conversa, o Recovery e o Painel do dono, como blocos.
@@ -744,6 +746,7 @@ export function AjustesDaLeitura({ p }: { p: PainelDaLeitura }) {
 // ── Recovery ───────────────────────────────────────────────────────────────
 
 type FiltroDoRecovery = "todas" | "mandar" | "chamar_equipe" | "nao_mandar";
+type VistaDoRecovery = "atividade" | "como";
 
 const TOM_DA_DECISAO: Record<string, string> = {
   mandar: "bg-foreground text-white",
@@ -753,18 +756,58 @@ const TOM_DA_DECISAO: Record<string, string> = {
   parar: "bg-danger-soft text-danger",
 };
 
+/** O que aconteceu de verdade, quando a avaliação já valia envio. */
+const DECISAO_FEITA: Record<string, string> = {
+  nao_mandar: "Não mandou",
+  chamar_equipe: "Chamou a equipe",
+  pausar: "Esperou",
+  parar: "Parou",
+};
+
+function rotuloDaDecisao(a: AvaliacaoDoRecovery): string {
+  if (a.modo !== "ligado") return DECISAO_DO_RECOVERY[a.decisao];
+  if (a.decisao === "mandar") return a.enviadaEm ? "Enviada" : "Não saiu";
+  return DECISAO_FEITA[a.decisao] ?? DECISAO_DO_RECOVERY[a.decisao];
+}
+
+const RITMOS = Object.keys(MOMENTOS) as (keyof typeof MOMENTOS)[];
+
+const FASE_DE = (min: number) =>
+  min <= 1440 ? "continuidade" : min <= 30 * 1440 ? "retomada" : "reativacao";
+
+const TOM_DA_FASE: Record<string, string> = {
+  continuidade: "bg-success-soft text-success",
+  retomada: "bg-coral-soft text-coral",
+  reativacao: "bg-muted text-muted-foreground",
+};
+
+const NUNCA_MANDA = [
+  "Pediu para não receber mensagens. Vale para sempre.",
+  "Já tem horário marcado.",
+  "Disse que desistiu ou que resolveu em outro lugar.",
+  "Recebeu mensagem dele nas últimas 20 horas.",
+];
+
+const CHAMA_A_EQUIPE = [
+  "A próxima resposta é da clínica: ficou uma pergunta da pessoa sem resposta.",
+  "A pessoa pediu para falar com alguém da equipe.",
+  "Disse que agendou ou fechou, e a equipe precisa confirmar no sistema.",
+];
+
 type Modo = PainelDaLeitura["recoveryModo"];
 
-export function Recovery({ modo }: { modo: Modo }) {
+export function Recovery({ modo, ligadoDesde }: { modo: Modo; ligadoDesde?: string | null }) {
   const buscar = useServerFn(listarRecovery);
   const q = useQuery({
     queryKey: ["recovery-avaliacoes"],
     queryFn: () => buscar(),
     staleTime: 60_000,
   });
-  const [filtro, setFiltro] = useState<FiltroDoRecovery>("mandar");
+  const [vista, setVista] = useState<VistaDoRecovery>("atividade");
+  const [filtro, setFiltro] = useState<FiltroDoRecovery>("todas");
   const todas = q.data ?? [];
   const conta = (d: string) => todas.filter((a) => a.decisao === d).length;
+  const enviadas = todas.filter((a) => a.enviadaEm).length;
   const lista = todas.filter((a) =>
     filtro === "todas"
       ? true
@@ -824,12 +867,18 @@ export function Recovery({ modo }: { modo: Modo }) {
               ) : modo === "sombra" ? (
                 <>
                   Aqui está o que ele
-                  <strong className="font-medium text-foreground"> faria</strong> — nada é enviado.
+                  <strong className="font-medium text-foreground"> faria</strong>. Nada é enviado.
                 </>
               ) : (
                 "Desligado, a conta volta para o follow-up antigo."
               )}
             </p>
+            {ligado && ligadoDesde && (
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-1 text-xs text-foreground-secondary">
+                <Clock className="h-3 w-3" />
+                Só envia para conversa que parou depois de {quando(ligadoDesde)}
+              </p>
+            )}
           </div>
         </div>
         <div className="mt-5 max-w-md">
@@ -850,9 +899,10 @@ export function Recovery({ modo }: { modo: Modo }) {
               <DialogTitle>Ligar o envio do Recovery?</DialogTitle>
             </DialogHeader>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              A partir da próxima rodada (de 10 em 10 minutos, das 8h às 20h), as mensagens que o
-              Recovery decidir mandar saem de verdade pelo WhatsApp, em nome da assistente, e contam
-              na cota diária. Quem pediu para parar ou já tem horário marcado nunca recebe.
+              A partir de agora, as mensagens que o Recovery decidir mandar saem de verdade pelo
+              WhatsApp, em nome da assistente, e contam na cota diária. Vale só para conversa que
+              parar depois de ligar: as que já estavam paradas continuam só avaliadas. Quem pediu
+              para parar ou já tem horário marcado nunca recebe.
             </p>
             <div className="mt-2 flex justify-end gap-2">
               <Button variant="outline" onClick={() => setConfirmando(false)}>
@@ -868,47 +918,246 @@ export function Recovery({ modo }: { modo: Modo }) {
             </div>
           </DialogContent>
         </Dialog>
-        <div className="mt-5 grid grid-cols-3 gap-3 text-center">
-          <Contagem numero={conta("mandar")} rotulo={ligado ? "Mandou" : "Mandaria"} />
-          <Contagem
-            numero={conta("chamar_equipe")}
-            rotulo={ligado ? "Chamou a equipe" : "Chamaria a equipe"}
-          />
+        <div className="mt-5 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+          <Contagem numero={enviadas} rotulo="Enviadas" />
+          <Contagem numero={conta("mandar") - enviadas} rotulo="Só simuladas" />
+          <Contagem numero={conta("chamar_equipe")} rotulo="Para a equipe" />
           <Contagem
             numero={conta("nao_mandar") + conta("pausar") + conta("parar")}
-            rotulo={ligado ? "Não mandou" : "Não mandaria"}
+            rotulo="Sem mensagem"
           />
         </div>
       </section>
 
-      <div className="max-w-lg">
+      <div className="max-w-xs">
         <Segmentado
-          rotulo="Filtrar decisões"
-          valor={filtro}
-          aoMudar={setFiltro}
+          rotulo="O que ver"
+          valor={vista}
+          aoMudar={setVista}
           opcoes={[
-            { id: "mandar", rotulo: ligado ? "Mandou" : "Mandaria" },
-            { id: "chamar_equipe", rotulo: "Equipe" },
-            { id: "nao_mandar", rotulo: "Não" },
-            { id: "todas", rotulo: "Todas" },
+            { id: "atividade", rotulo: "Atividade" },
+            { id: "como", rotulo: "Como funciona" },
           ]}
         />
       </div>
 
-      {!lista.length ? (
-        <div className="grid place-items-center rounded-3xl border border-dashed border-border px-6 py-16 text-center">
-          <p className="text-base font-semibold">Nada por aqui ainda</p>
-          <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
-            O Recovery avalia de 10 em 10 minutos, das 8h às 20h, as conversas que já têm ficha.
+      {vista === "como" ? (
+        <ComoFunciona todas={todas} />
+      ) : (
+        <>
+          <div className="max-w-lg">
+            <Segmentado
+              rotulo="Filtrar decisões"
+              valor={filtro}
+              aoMudar={setFiltro}
+              opcoes={[
+                { id: "todas", rotulo: "Todas" },
+                { id: "mandar", rotulo: "Mensagens" },
+                { id: "chamar_equipe", rotulo: "Equipe" },
+                { id: "nao_mandar", rotulo: "Sem mensagem" },
+              ]}
+            />
+          </div>
+
+          {!lista.length ? (
+            <div className="grid place-items-center rounded-3xl border border-dashed border-border px-6 py-16 text-center">
+              <p className="text-base font-semibold">Nada por aqui ainda</p>
+              <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
+                O Recovery avalia de 10 em 10 minutos, das 8h às 20h, as conversas que já têm ficha.
+              </p>
+            </div>
+          ) : (
+            <ul className="grid gap-3">
+              {lista.map((a) => (
+                <CartaoDoRecovery key={a.id} a={a} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * O mapa do Recovery: os ritmos (o que antes eram as trilhas), os momentos de
+ * cada um e as regras fixas. É leitura: os tempos moram no código do motor e
+ * valem para todas as conversas.
+ */
+function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
+  const [ritmo, setRitmo] = useState<(typeof RITMOS)[number]>("quente");
+  const momentos = MOMENTOS[ritmo];
+  const sobre = SOBRE_O_RITMO[ritmo];
+  const doRitmo = todas.filter((a) => a.ritmo === ritmo);
+
+  return (
+    <div className="grid gap-5">
+      <section className="grid gap-2 rounded-2xl bg-muted/40 p-4">
+        <p className="text-sm font-medium">Quando pode sair mensagem</p>
+        <ul className="grid gap-1.5 text-sm text-muted-foreground">
+          <li>Das 8h às 20h, olhando as conversas de 10 em 10 minutos.</li>
+          <li>No máximo uma mensagem por pessoa a cada 20 horas.</li>
+          <li>Antes de enviar ele confere de novo se a pessoa não escreveu nesse meio-tempo.</li>
+        </ul>
+      </section>
+
+      <section className="surface-card grid gap-4 p-5 sm:p-6">
+        <div>
+          <h3 className="text-sm font-semibold">Ritmos</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            O ritmo vem de como a conversa parou. Ele define de quanto em quanto tempo o Recovery
+            olha de novo.
           </p>
         </div>
-      ) : (
-        <ul className="grid gap-3">
-          {lista.map((a) => (
-            <CartaoDoRecovery key={a.id} a={a} />
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          {RITMOS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setRitmo(r)}
+              className={cn(
+                "press shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                r === ritmo
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-border bg-white text-foreground-secondary hover:bg-muted",
+              )}
+            >
+              {rotulo(RITMO_DO_RECOVERY, r)}
+            </button>
           ))}
-        </ul>
-      )}
+        </div>
+
+        <div className="grid gap-4 rounded-2xl border border-border p-4">
+          <div>
+            <p className="text-sm font-semibold">{rotulo(RITMO_DO_RECOVERY, ritmo)}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{sobre?.quando}</p>
+            <p className="mt-2 text-sm">
+              <span className="text-muted-foreground">O que ele busca: </span>
+              {sobre?.busca}
+            </p>
+          </div>
+
+          <ol className="grid gap-0">
+            {(momentos.length ? momentos : [null]).map((m, i, l) => {
+              const fase = m === null ? "retomada" : FASE_DE(m);
+              return (
+                <li key={i} className="flex gap-3">
+                  <div className="flex flex-col items-center">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-foreground text-3xs font-semibold text-background">
+                      {i + 1}
+                    </span>
+                    {i < l.length - 1 && <span className="w-px flex-1 bg-border" />}
+                  </div>
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-2",
+                      i < l.length - 1 && "pb-4",
+                    )}
+                  >
+                    <p className="text-sm">
+                      {m === null ? (
+                        "No dia que a pessoa combinou, às 9h"
+                      ) : (
+                        <>
+                          <span className="font-medium tabular-nums">{depoisDaParada(m)}</span>
+                          <span className="text-muted-foreground"> depois de parar</span>
+                        </>
+                      )}
+                    </p>
+                    <span
+                      className={cn(
+                        "ml-auto shrink-0 rounded-full px-2 py-0.5 text-3xs font-medium uppercase tracking-wide",
+                        TOM_DA_FASE[fase],
+                      )}
+                    >
+                      {FASE_DO_RECOVERY[fase]}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Em cada momento ele avalia, não envia no automático: pode mandar, esperar, chamar a
+            equipe ou não mandar. Se a pessoa responder, o ciclo recomeça.
+            {doRitmo.length > 0 && (
+              <>
+                {" "}
+                <span className="text-foreground-secondary">
+                  {doRitmo.length}{" "}
+                  {doRitmo.length === 1 ? "avaliação recente" : "avaliações recentes"} neste ritmo.
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+      </section>
+
+      <section className="surface-card grid gap-3 p-5 sm:p-6">
+        <h3 className="text-sm font-semibold">As três fases</h3>
+        <dl className="grid gap-3 text-sm">
+          <div>
+            <dt className="font-medium">Continuidade · primeiras 24 horas</dt>
+            <dd className="text-muted-foreground">
+              Termina o que ficou em andamento: uma pergunta sem resposta, um dado que falta.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">Retomada · do dia 3 ao dia 30</dt>
+            <dd className="text-muted-foreground">
+              A conversa esfriou. Só manda se tiver um motivo novo e útil para a pessoa.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">Reativação · depois de 30 dias</dt>
+            <dd className="text-muted-foreground">Ainda desligada.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <section className="surface-card grid content-start gap-3 p-5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <OctagonX className="h-4 w-4 text-danger" /> Nunca manda quando
+          </h3>
+          <ul className="grid gap-2 text-sm text-muted-foreground">
+            {NUNCA_MANDA.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </section>
+        <section className="surface-card grid content-start gap-3 p-5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Users className="h-4 w-4 text-coral" /> Chama a equipe quando
+          </h3>
+          <ul className="grid gap-2 text-sm text-muted-foreground">
+            {CHAMA_A_EQUIPE.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section className="surface-card grid gap-3 p-5 sm:p-6">
+        <div>
+          <h3 className="text-sm font-semibold">Jeitos de voltar</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            A IA escolhe um destes pela ficha e pela conversa, e nunca repete o mesmo duas vezes
+            seguidas.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {Object.values(ABORDAGEM_DO_RECOVERY).map((a) => (
+            <span
+              key={a}
+              className="rounded-full border border-border px-2.5 py-1 text-xs text-foreground-secondary"
+            >
+              {a}
+            </span>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -953,7 +1202,7 @@ function CartaoDoRecovery({ a }: { a: AvaliacaoDoRecovery }) {
           )}
         >
           <Icone className="h-3 w-3" />
-          {DECISAO_DO_RECOVERY[a.decisao]}
+          {rotuloDaDecisao(a)}
         </span>
       </div>
 

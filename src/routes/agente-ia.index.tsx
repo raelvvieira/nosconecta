@@ -318,7 +318,8 @@ function AgentePage() {
             </div>
           )}
 
-          {aba === "recovery" && doPainel((p) => <Recovery modo={p.recoveryModo} />)}
+          {aba === "recovery" &&
+            doPainel((p) => <Recovery modo={p.recoveryModo} ligadoDesde={p.recoveryLigadoDesde} />)}
 
           {aba === "leitura" &&
             doPainel((p) => (

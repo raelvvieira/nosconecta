@@ -179,6 +179,8 @@ export const conferirFicha = createServerFn({ method: "POST" })
 export interface PainelDaLeitura {
   ligada: boolean;
   recoveryModo: "desligado" | "sombra" | "ligado";
+  /** Desde quando o Recovery envia: só conversa que parou depois disto. */
+  recoveryLigadoDesde: string | null;
   fichas: number;
   pessoas: number;
   marcadas: number;
@@ -221,7 +223,7 @@ export const painelDaLeitura = createServerFn({ method: "GET" })
         .limit(3000),
       supabase
         .from("clinicas")
-        .select("leitura_da_conversa, perguntas_da_leitura, recovery_modo")
+        .select("leitura_da_conversa, perguntas_da_leitura, recovery_modo, recovery_ligado_desde")
         .eq("owner_id", context.ownerId)
         .maybeSingle(),
     ]);
@@ -242,6 +244,7 @@ export const painelDaLeitura = createServerFn({ method: "GET" })
     return {
       ligada: !!clinica?.leitura_da_conversa,
       recoveryModo: clinica?.recovery_modo ?? "desligado",
+      recoveryLigadoDesde: (clinica?.recovery_ligado_desde as string | null) ?? null,
       fichas: todas.length,
       pessoas: fichas.length,
       marcadas: todas.filter((l) => (l.marcas ?? []).length).length,
@@ -323,6 +326,9 @@ export interface AvaliacaoDoRecovery {
   motivo: string | null;
   abordagem: string | null;
   mensagem: string | null;
+  /** "sombra": só registrou o que faria. "ligado": valia envio. */
+  modo: "sombra" | "ligado";
+  enviadaEm: string | null;
   conferencia: "boa" | "ruim" | null;
 }
 
@@ -334,7 +340,7 @@ export const listarRecovery = createServerFn({ method: "GET" })
     const { data, error } = await supabase
       .from("recovery_avaliacoes")
       .select(
-        "id, fone, crm_contact_id, created_at, parada_em, momento_min, fase, ritmo, decisao, quem_decidiu, motivo, abordagem, mensagem, conferencia",
+        "id, fone, crm_contact_id, created_at, parada_em, momento_min, fase, ritmo, decisao, quem_decidiu, motivo, abordagem, mensagem, modo, enviada_em, conferencia",
       )
       .eq("owner_id", context.ownerId)
       .order("created_at", { ascending: false })
@@ -365,6 +371,8 @@ export const listarRecovery = createServerFn({ method: "GET" })
       motivo: a.motivo,
       abordagem: a.abordagem,
       mensagem: a.mensagem,
+      modo: a.modo === "ligado" ? "ligado" : "sombra",
+      enviadaEm: a.enviada_em ?? null,
       conferencia: a.conferencia ?? null,
     }));
   });
