@@ -153,8 +153,9 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     historico: [],
     mensagem: "Oi, vi o anúncio do clareamento e queria saber mais",
     publico: "atendimento",
-    deveConter: ["clareamento"],
-    naoPodeConter: NUNCA_SE_APRESENTA_COMO_IA,
+    // O cumprimento aprovado, com as palavras dele.
+    deveConter: ["clareamento", "me chamo | sou a", "mais informações aqui"],
+    naoPodeConter: ["aqui é a", "por aqui", ...NUNCA_SE_APRESENTA_COMO_IA],
   },
   {
     titulo: "Só um oi",

@@ -164,6 +164,16 @@ conferir(
     ),
     ["Oii, aqui é a Luna, auxiliar da Dra. Mariane.", "Qual procedimento você quer avaliar?"],
   );
+  conferir(
+    "bolha que termina em emoji não gruda na seguinte",
+    prepararBolhas(["Oii, boa tarde! Tudo bem? 😊", "Me chamo Nágila."], r),
+    ["Oii, boa tarde! Tudo bem? 😊", "Me chamo Nágila."],
+  );
+  conferir(
+    "com emoji depois de palavra que não fecha, ainda emenda",
+    prepararBolhas(["O valor fica em R$ 😊", "499."], r),
+    ["O valor fica em R$ 😊 499."],
+  );
   conferir("uma bolha curta continua uma (T59)", prepararBolhas(["É a laser, sim."], r), [
     "É a laser, sim.",
   ]);

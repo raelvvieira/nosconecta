@@ -155,12 +155,16 @@ const NAO_FECHAM_MENSAGEM = new Set([
 
 /** A última palavra de um pedaço pode encerrar uma mensagem? */
 function fechaBem(pedaco: string): boolean {
+  // A última PALAVRA, e não o último pedaço entre espaços: uma bolha que
+  // termina em emoji ("Tudo bem? 😊") tem o emoji por último, e ele não é
+  // palavra. Até 16/12 isso contava como "não fecha" e o cumprimento saía
+  // grudado na apresentação.
   const ultima = pedaco
     .trim()
     .split(/\s+/)
-    .pop()
-    ?.replace(/[^\p{L}\p{N}$]/gu, "")
-    .toLowerCase();
+    .map((p) => p.replace(/[^\p{L}\p{N}$]/gu, "").toLowerCase())
+    .filter(Boolean)
+    .pop();
   if (!ultima) return false;
   return !NAO_FECHAM_MENSAGEM.has(ultima);
 }
