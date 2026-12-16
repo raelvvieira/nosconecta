@@ -6,7 +6,9 @@ import {
   momentoQueVenceu,
   momentosDe,
   prioridade,
+  olharDeNovoConferido,
   ritmoDaFicha,
+  semFolgaNaCadencia,
   travaDoRecovery,
   type Situacao,
 } from "../supabase/functions/_shared/recovery.ts";
@@ -161,7 +163,13 @@ const sit = (x: Partial<Situacao>): Situacao => ({
   perguntaSemResposta: false,
   naoContatar: false,
   temAgendamentoFuturo: false,
-  enviadasRecentes: 0,
+  cadencia: {
+    ritmo: "quente",
+    fase: "continuidade",
+    enviadasNoSilencio: 0,
+    enviadasEm24h: 0,
+    minutosDesdeAUltima: null,
+  },
   equipeJaAvisada: false,
   ...x,
 });
@@ -206,7 +214,58 @@ conferir(
   )?.decisao,
   "chamar_equipe",
 );
-conferir("limite por pessoa", travaDoRecovery(sit({ enviadasRecentes: 1 }))?.decisao, "nao_mandar");
+const cad = (c: Partial<Situacao["cadencia"]>) => ({
+  ritmo: "quente" as const,
+  fase: "continuidade" as const,
+  enviadasNoSilencio: 0,
+  enviadasEm24h: 0,
+  minutosDesdeAUltima: null,
+  ...c,
+});
+conferir(
+  "quente: segunda no mesmo dia cabe depois de 2 h",
+  semFolgaNaCadencia(cad({ enviadasNoSilencio: 1, enviadasEm24h: 1, minutosDesdeAUltima: 150 })),
+  null,
+);
+conferir(
+  "quente: antes de 2 h é cedo",
+  travaDoRecovery(
+    sit({ cadencia: cad({ enviadasNoSilencio: 1, enviadasEm24h: 1, minutosDesdeAUltima: 60 }) }),
+  )?.decisao,
+  "nao_mandar",
+);
+conferir(
+  "no máximo duas em 24 h",
+  !!semFolgaNaCadencia(cad({ enviadasNoSilencio: 2, enviadasEm24h: 2, minutosDesdeAUltima: 300 })),
+  true,
+);
+conferir(
+  "quente: quatro por silêncio é o limite",
+  !!semFolgaNaCadencia(cad({ enviadasNoSilencio: 4, minutosDesdeAUltima: 9000 })),
+  true,
+);
+conferir(
+  "vou pensar: uma só",
+  !!semFolgaNaCadencia(
+    cad({
+      ritmo: "vou_pensar",
+      fase: "retomada",
+      enviadasNoSilencio: 1,
+      minutosDesdeAUltima: 9000,
+    }),
+  ),
+  true,
+);
+conferir(
+  "retomada: dois dias entre mensagens",
+  !!semFolgaNaCadencia(
+    cad({ ritmo: "morno", fase: "retomada", enviadasNoSilencio: 1, minutosDesdeAUltima: 1500 }),
+  ),
+  true,
+);
+conferir("olhar de novo: 0 segue a tabela", olharDeNovoConferido(0), null);
+conferir("olhar de novo: 5 h", olharDeNovoConferido(5), 300);
+conferir("olhar de novo: teto de 7 dias", olharDeNovoConferido(999), 7 * 24 * 60);
 
 // ── Conferência da decisão da IA ──
 const d = (b: unknown, usadas: string[] = [], ultimo = false) =>

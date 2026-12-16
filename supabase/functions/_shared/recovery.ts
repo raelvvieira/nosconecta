@@ -156,6 +156,63 @@ export function momentoQueVenceu(p: {
   return p.jaAvaliados.includes(ultimo) ? null : ultimo;
 }
 
+// ── A cadência ──────────────────────────────────────────────────────────
+//
+// Quem decide SE e QUANDO mandar é a IA, lendo a conversa. Aqui ficam só os
+// limites que ela não pode passar, para a inteligência nunca virar insistência.
+// O relógio conta do último recado que não é do próprio Recovery: mandar uma
+// mensagem não recomeça o ciclo, senão ele nunca acabaria.
+
+/** Quantas mensagens o Recovery pode mandar num mesmo silêncio. */
+export const MAXIMO_POR_SILENCIO: Record<Ritmo, number> = {
+  quente: 4,
+  morno: 3,
+  frio: 2,
+  vou_pensar: 1,
+  combinado: 1,
+  data: 1,
+  eu_te_chamo: 1,
+};
+
+/** Menor intervalo entre duas mensagens dele, em minutos. */
+export const INTERVALO_MINIMO: Record<Fase, number> = {
+  continuidade: 2 * HORA,
+  retomada: 2 * DIA,
+  reativacao: 7 * DIA,
+};
+
+/** Mensagens dele para a mesma pessoa em 24 horas. */
+export const MAXIMO_POR_DIA = 2;
+
+export interface Cadencia {
+  ritmo: Ritmo;
+  fase: Fase;
+  /** Mensagens que ele já mandou neste silêncio. */
+  enviadasNoSilencio: number;
+  /** Mensagens dele para esta pessoa nas últimas 24 horas. */
+  enviadasEm24h: number;
+  /** Minutos desde a última mensagem dele; `null` se nunca mandou. */
+  minutosDesdeAUltima: number | null;
+}
+
+/** O motivo de não haver folga para mais uma mensagem, ou `null` se há. */
+export function semFolgaNaCadencia(c: Cadencia): string | null {
+  const maximo = MAXIMO_POR_SILENCIO[c.ritmo];
+  if (c.enviadasNoSilencio >= maximo)
+    return `já mandou ${c.enviadasNoSilencio} ${c.enviadasNoSilencio === 1 ? "mensagem" : "mensagens"} neste silêncio, o limite deste ritmo`;
+  if (c.enviadasEm24h >= MAXIMO_POR_DIA) return "já mandou duas mensagens nas últimas 24 horas";
+  if (c.minutosDesdeAUltima !== null && c.minutosDesdeAUltima < INTERVALO_MINIMO[c.fase])
+    return "ainda é cedo depois da última mensagem dele";
+  return null;
+}
+
+/** Até quando a IA pode pedir para olhar de novo: de 1 hora a 7 dias. */
+export function olharDeNovoConferido(horas: unknown): number | null {
+  const h = Number(horas);
+  if (!Number.isFinite(h) || h <= 0) return null;
+  return Math.round(Math.min(7 * 24, Math.max(1, h)) * HORA);
+}
+
 // ── As travas: o que decide sem IA ──────────────────────────────────────
 
 export interface Situacao {
@@ -165,8 +222,8 @@ export interface Situacao {
   naoContatar: boolean;
   /** Horário marcado daqui para frente. */
   temAgendamentoFuturo: boolean;
-  /** Mensagens mandadas pelo Recovery nas últimas 20 horas, nesta pessoa. */
-  enviadasRecentes: number;
+  /** O que o Recovery já mandou neste silêncio, para a cadência. */
+  cadencia: Cadencia;
   /** Já houve aviso à equipe neste ciclo. */
   equipeJaAvisada: boolean;
 }
@@ -206,8 +263,8 @@ export function travaDoRecovery(s: Situacao): Trava {
     return s.equipeJaAvisada
       ? { decisao: "nao_mandar", motivo: "pediu uma pessoa; a equipe já sabe" }
       : { decisao: "chamar_equipe", motivo: "pediu para falar com uma pessoa" };
-  if (s.enviadasRecentes > 0)
-    return { decisao: "nao_mandar", motivo: "já recebeu mensagem nas últimas 20 horas" };
+  const folga = semFolgaNaCadencia(s.cadencia);
+  if (folga) return { decisao: "nao_mandar", motivo: folga };
   return null;
 }
 
@@ -227,12 +284,13 @@ export function prioridade(f: Ficha, minutosParada: number): number {
 export const FORMATO_DA_DECISAO = {
   type: "object",
   additionalProperties: false,
-  required: ["decisao", "motivo", "abordagem", "mensagem"],
+  required: ["decisao", "motivo", "abordagem", "mensagem", "olhar_de_novo_em_horas"],
   properties: {
     decisao: { type: "string", enum: [...DECISOES] },
     motivo: { type: "string" },
     abordagem: { type: "string", enum: [...ABORDAGENS] },
     mensagem: { type: "string" },
+    olhar_de_novo_em_horas: { type: "number" },
   },
 };
 
@@ -241,6 +299,8 @@ export interface DecisaoDoRecovery {
   motivo: string;
   abordagem: Abordagem;
   mensagem: string;
+  /** Minutos até a IA querer olhar de novo, fora da tabela; `null` = tabela. */
+  olharDeNovoMin: number | null;
 }
 
 const NA_FASE: Record<Fase, string> = {
@@ -268,6 +328,13 @@ export function instrucaoDoRecovery(alma: string): string {
     "- 'pausar' se a pessoa pediu um tempo e o prazo ainda não chegou. 'parar' se ela não quer mais contato.",
     '- Se há retorno_combinado, hoje é o dia que a pessoa deu: não pause. Retome lembrando o combinado, leve e sem cobrança ("Oii! Como combinamos, passando pra saber se agora fica bom pra você").',
     "- 'despedida' só na última tentativa do ciclo.",
+    "",
+    "CADÊNCIA (você decide o ritmo, dentro dos limites que o sistema já garante):",
+    "- Pense como uma boa atendente: quem estava quase marcando merece um retorno no mesmo dia; quem esfriou merece espaço.",
+    "- Segunda mensagem no mesmo dia só quando há algo concreto a terminar (um horário oferecido, um dado que falta) e a anterior ficou sem resposta. Nunca duas cobranças seguidas.",
+    "- Olhe os horários em que a pessoa costuma escrever. Se agora é um horário ruim para ela, prefira 'nao_mandar' e peça para olhar de novo num horário melhor.",
+    "- Se a pessoa disse quando estaria livre ('depois do trabalho', 'à noite', 'amanhã cedo'), respeite: não mande agora e peça para olhar de novo nesse momento.",
+    "- olhar_de_novo_em_horas: em quantas horas vale olhar esta conversa de novo, quando você tem um motivo para escolher o momento (de 1 a 168). Use 0 para seguir o ritmo normal. O sistema só olha entre 8h e 20h.",
     "- Fora de 'mandar', a mensagem fica vazia.",
     "- O motivo é uma frase curta para a equipe ler: por que mandar ou por que não.",
   ].join("\n");
@@ -281,6 +348,8 @@ export function perguntaDoRecovery(p: {
   ficha: Ficha;
   conversa: string;
   tentativas: { em: string; abordagem: string; mensagem: string }[];
+  /** Quantas já foram, quantas ainda cabem, e quando a pessoa costuma escrever. */
+  cadencia: string;
   agora: string;
 }): string {
   return [
@@ -305,7 +374,10 @@ export function perguntaDoRecovery(p: {
       fatos: (p.ficha.fatos_novos ?? []).filter((x) => !x.sensivel).map((x) => x.texto),
     }),
     "",
-    "TENTATIVAS ANTERIORES NESTE CICLO:",
+    "CADÊNCIA ATÉ AGORA:",
+    p.cadencia,
+    "",
+    "SUAS ÚLTIMAS MENSAGENS PARA ESTA PESSOA:",
     p.tentativas.length
       ? p.tentativas.map((t) => `- ${t.em} [${t.abordagem}] ${t.mensagem}`).join("\n")
       : "(nenhuma)",
@@ -334,14 +406,20 @@ export function decisaoConferida(
   const mensagem = String(b.mensagem ?? "")
     .trim()
     .slice(0, 700);
+  const olharDeNovoMin =
+    decisao === "mandar" || decisao === "nao_mandar"
+      ? olharDeNovoConferido(b.olhar_de_novo_em_horas)
+      : null;
 
-  if (decisao !== "mandar") return { decisao, motivo, abordagem: "nenhuma", mensagem: "" };
+  if (decisao !== "mandar")
+    return { decisao, motivo, abordagem: "nenhuma", mensagem: "", olharDeNovoMin };
   if (!mensagem)
     return {
       decisao: "nao_mandar",
       motivo: "a IA não escreveu mensagem",
       abordagem: "nenhuma",
       mensagem: "",
+      olharDeNovoMin,
     };
   if (abordagem === "nenhuma") abordagem = "lembrete_leve";
   if (abordagem === "despedida" && !p.ultimoMomento)
@@ -350,6 +428,7 @@ export function decisaoConferida(
       motivo: "despedida antes da última tentativa",
       abordagem: "nenhuma",
       mensagem: "",
+      olharDeNovoMin,
     };
   const ultima = p.abordagensUsadas[p.abordagensUsadas.length - 1];
   if (ultima && ultima === abordagem)
@@ -358,6 +437,7 @@ export function decisaoConferida(
       motivo: `repetiria a abordagem anterior (${abordagem})`,
       abordagem: "nenhuma",
       mensagem: "",
+      olharDeNovoMin,
     };
   if (/\b(\d{2}\s?)?9?\d{4}-?\d{4}\b|@\w+\.\w+/.test(mensagem))
     return {
@@ -365,6 +445,7 @@ export function decisaoConferida(
       motivo: "mensagem com dado pessoal",
       abordagem: "nenhuma",
       mensagem: "",
+      olharDeNovoMin,
     };
-  return { decisao, motivo, abordagem, mensagem };
+  return { decisao, motivo, abordagem, mensagem, olharDeNovoMin };
 }

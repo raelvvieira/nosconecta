@@ -52,7 +52,12 @@ import {
   rotulo,
 } from "@/lib/atendimentos/rotulosDaLeitura";
 import { cn } from "@/lib/utils";
-import { MOMENTOS } from "../../../../supabase/functions/_shared/recovery.ts";
+import {
+  INTERVALO_MINIMO,
+  MAXIMO_POR_DIA,
+  MAXIMO_POR_SILENCIO,
+  MOMENTOS,
+} from "../../../../supabase/functions/_shared/recovery.ts";
 
 /**
  * A Leitura da conversa, o Recovery e o Painel do dono, como blocos.
@@ -785,7 +790,7 @@ const NUNCA_MANDA = [
   "Pediu para não receber mensagens. Vale para sempre.",
   "Já tem horário marcado.",
   "Disse que desistiu ou que resolveu em outro lugar.",
-  "Recebeu mensagem dele nas últimas 20 horas.",
+  "Já chegou ao limite de mensagens deste silêncio ou do dia.",
 ];
 
 const CHAMA_A_EQUIPE = [
@@ -993,14 +998,27 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
   return (
     <div className="grid gap-5">
       <section className="grid gap-2 rounded-2xl bg-muted/40 p-4">
-        <p className="text-sm font-medium">Quando pode sair mensagem</p>
+        <p className="text-sm font-medium">Cadência inteligente</p>
+        <p className="text-sm text-muted-foreground">
+          Quem decide se manda e quando é a IA, lendo a conversa: o que ficou pendente, quanto a
+          pessoa estava decidida, em que horas ela costuma escrever e o que ela disse sobre quando
+          estaria livre. Ela também pode pedir para olhar de novo num horário escolhido por ela.
+        </p>
+        <p className="mt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Limites que ela não passa
+        </p>
         <ul className="grid gap-1.5 text-sm text-muted-foreground">
-          <li>Das 8h às 20h, olhando as conversas de 10 em 10 minutos.</li>
+          <li>Só das 8h às 20h, olhando as conversas de 10 em 10 minutos.</li>
           <li>
-            No máximo uma mensagem por pessoa a cada 20 horas. Se ele já mandou, os momentos que
-            caírem dentro dessas 20 horas passam sem mensagem.
+            No máximo {MAXIMO_POR_DIA} mensagens por pessoa em 24 horas, com pelo menos{" "}
+            {INTERVALO_MINIMO.continuidade / 60} horas entre elas no primeiro dia e{" "}
+            {INTERVALO_MINIMO.retomada / 1440} dias depois disso.
           </li>
-          <li>Antes de enviar ele confere de novo se a pessoa não escreveu nesse meio-tempo.</li>
+          <li>
+            Um total por silêncio, que depende do ritmo. Depois disso ele para até a pessoa
+            responder.
+          </li>
+          <li>Antes de enviar ele confere de novo se ninguém escreveu nesse meio-tempo.</li>
         </ul>
       </section>
 
@@ -1037,6 +1055,12 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
             <p className="mt-2 text-sm">
               <span className="text-muted-foreground">O que ele busca: </span>
               {sobre?.busca}
+            </p>
+            <p className="mt-1 text-sm">
+              <span className="text-muted-foreground">Limite neste silêncio: </span>
+              {MAXIMO_POR_SILENCIO[ritmo] === 1
+                ? "1 mensagem"
+                : `até ${MAXIMO_POR_SILENCIO[ritmo]} mensagens`}
             </p>
           </div>
 
@@ -1085,9 +1109,9 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
           </ol>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Estes são momentos de olhar, não de enviar. Em cada um ele pode mandar, esperar, chamar
-            a equipe ou não mandar, e quase sempre só um ou dois viram mensagem. Se a pessoa
-            responder, o ciclo recomeça.
+            Estes são os momentos de olhar, não de enviar. Em cada um a IA pode mandar, esperar,
+            chamar a equipe ou não mandar, e pode marcar um momento extra por conta própria. Se a
+            pessoa responder, o ciclo recomeça.
             {doRitmo.length > 0 && (
               <>
                 {" "}

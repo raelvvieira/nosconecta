@@ -33,6 +33,9 @@ import {
   faseDoMomento,
   FORMATO_DA_DECISAO,
   instrucaoDoRecovery,
+  INTERVALO_MINIMO,
+  MAXIMO_POR_DIA,
+  MAXIMO_POR_SILENCIO,
   momentoQueVenceu,
   momentosDe,
   perguntaDoRecovery,
@@ -83,6 +86,9 @@ interface Avaliacao {
   decisao: string;
   abordagem: string | null;
   mensagem: string | null;
+  modo: string | null;
+  enviada_em: string | null;
+  proxima_em: string | null;
   created_at: string;
 }
 
@@ -113,7 +119,9 @@ async function avaliarConta(
 
   const { data: feitas } = await supabase
     .from("recovery_avaliacoes")
-    .select("fone, parada_em, momento_min, decisao, abordagem, mensagem, created_at")
+    .select(
+      "fone, parada_em, momento_min, decisao, abordagem, mensagem, modo, enviada_em, proxima_em, created_at",
+    )
     .eq("owner_id", ownerId)
     .gte("created_at", desde)
     .order("created_at", { ascending: true })
@@ -172,12 +180,26 @@ async function avaliarConta(
       .order("sent_at", { ascending: false })
       .limit(MENSAGENS);
     const msgs = [...(brutas ?? [])].reverse();
-    const ultima = msgs[msgs.length - 1];
-    if (!ultima) continue;
+    const real = msgs[msgs.length - 1];
+    if (!real) continue;
 
     // O cliente escreveu depois da leitura: o ciclo acabou e a conversa voltou
     // para o atendimento normal. A próxima leitura cobre o resto.
-    if (!ultima.from_me && new Date(ultima.sent_at) > new Date(l.lida_ate)) continue;
+    if (!real.from_me && new Date(real.sent_at) > new Date(l.lida_ate)) continue;
+
+    // O relógio conta do último recado que NÃO é do próprio Recovery. Se a
+    // mensagem dele recomeçasse o ciclo, o silêncio nunca teria fim nem limite.
+    const dele = (a: Avaliacao) =>
+      a.decisao === "mandar" && !!a.mensagem && (!!a.enviada_em || a.modo !== "ligado");
+    const mandadas = (avaliacoesDe.get(l.fone) ?? []).filter(dele);
+    const textosDele = new Set(mandadas.map((a) => String(a.mensagem).trim()));
+    let ultima = real;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const m = msgs[i];
+      if (m.from_me && textosDele.has(String(m.body ?? "").trim())) continue;
+      ultima = m;
+      break;
+    }
 
     const parada = String(ultima.sent_at);
     const minutosParada = (agora.getTime() - new Date(parada).getTime()) / 60_000;
@@ -187,18 +209,41 @@ async function avaliarConta(
     // Parar é para sempre: depois de uma trava de parar, nenhum ciclo novo.
     if ((avaliacoesDe.get(l.fone) ?? []).some((a) => a.decisao === "parar")) continue;
     const momentos = momentosDe(c.ritmo, { ficha: c.ficha, paradaEm: parada });
-    const momento = momentoQueVenceu({
+    let momento = momentoQueVenceu({
       ritmo: c.ritmo,
       minutosParada,
       jaAvaliados: doCiclo.map((a) => a.momento_min),
       momentos,
     });
+    // Fora da tabela: a IA pediu para olhar de novo num momento escolhido por
+    // ela, e esse momento chegou sem nenhuma avaliação depois.
+    if (momento === null) {
+      const pedido = [...doCiclo].reverse().find((a) => a.proxima_em);
+      const em = pedido?.proxima_em ? new Date(pedido.proxima_em) : null;
+      if (em && em <= agora && !doCiclo.some((a) => new Date(a.created_at) >= em))
+        momento = Math.round(minutosParada);
+    }
     if (momento === null) continue;
     // Um ciclo que já decidiu parar ou pausar não volta a ser avaliado.
     if (doCiclo.some((a) => a.decisao === "pausar")) continue;
 
     const fase = faseDoMomento(momento);
-    const ultimoMomento = momento === momentos[momentos.length - 1];
+    // ── A cadência até aqui ─────────────────────────────────────────────
+    const quandoFoi = (a: Avaliacao) => new Date(a.enviada_em ?? a.created_at).getTime();
+    const noSilencio = doCiclo.filter(dele);
+    const emUmDia = mandadas.filter((a) => quandoFoi(a) > agora.getTime() - 86_400_000);
+    const ultimaDele = mandadas.length ? Math.max(...mandadas.map(quandoFoi)) : null;
+    const cadencia = {
+      ritmo: c.ritmo,
+      fase,
+      enviadasNoSilencio: noSilencio.length,
+      enviadasEm24h: emUmDia.length,
+      minutosDesdeAUltima:
+        ultimaDele === null ? null : Math.round((agora.getTime() - ultimaDele) / 60_000),
+    };
+    const maximo = MAXIMO_POR_SILENCIO[c.ritmo];
+    const ultimoMomento =
+      momento >= (momentos[momentos.length - 1] ?? Infinity) || noSilencio.length >= maximo - 1;
 
     // ── Os fatos que as travas precisam ─────────────────────────────────
     const [{ data: sessao }, temAgendamentoFuturo] = await Promise.all([
@@ -212,17 +257,13 @@ async function avaliarConta(
         .maybeSingle(),
       agendamentoFuturo(ownerId, l.fone),
     ]);
-    const vinteHoras = agora.getTime() - 20 * 3_600_000;
-    const enviadasRecentes = (avaliacoesDe.get(l.fone) ?? []).filter(
-      (a) => a.decisao === "mandar" && new Date(a.created_at).getTime() > vinteHoras,
-    ).length;
     const textoUltima = String(ultima.body ?? ultima.transcricao ?? "").trim();
     const trava = travaDoRecovery({
       ficha: c.ficha,
       perguntaSemResposta: !ultima.from_me && /\?\s*$/.test(textoUltima),
       naoContatar: !!sessao?.nao_contatar_em,
       temAgendamentoFuturo,
-      enviadasRecentes,
+      cadencia,
       equipeJaAvisada: doCiclo.some((a) => a.decisao === "chamar_equipe"),
     });
 
@@ -278,14 +319,25 @@ async function avaliarConta(
       })
       .filter(Boolean)
       .join("\n");
-    const tentativas = (avaliacoesDe.get(l.fone) ?? [])
-      .filter((a) => a.decisao === "mandar" && a.mensagem)
-      .slice(-4)
-      .map((a) => ({
-        em: quandoSP(a.created_at),
-        abordagem: String(a.abordagem ?? ""),
-        mensagem: String(a.mensagem ?? ""),
-      }));
+    const horas = [
+      ...new Set(msgs.filter((m) => !m.from_me).map((m) => HORA_SP(new Date(m.sent_at)))),
+    ].sort((a, b) => a - b);
+    const haQuanto = cadencia.minutosDesdeAUltima;
+    const textoDaCadencia = [
+      `- Mensagens suas neste silêncio: ${noSilencio.length} de no máximo ${maximo}.`,
+      `- Mensagens suas nas últimas 24 h: ${emUmDia.length} de no máximo ${MAXIMO_POR_DIA}.`,
+      haQuanto === null
+        ? "- Você ainda não mandou nada para esta pessoa."
+        : `- Sua última mensagem foi há ${Math.round(haQuanto / 60)} h (mínimo entre mensagens nesta fase: ${Math.round(INTERVALO_MINIMO[fase] / 60)} h).`,
+      horas.length
+        ? `- Horas do dia em que a pessoa escreveu nesta conversa: ${horas.map((h) => `${h}h`).join(", ")}.`
+        : "- Sem registro de horários da pessoa.",
+    ].join("\n");
+    const tentativas = mandadas.slice(-4).map((a) => ({
+      em: quandoSP(a.created_at),
+      abordagem: String(a.abordagem ?? ""),
+      mensagem: String(a.mensagem ?? ""),
+    }));
 
     let uso: { entrada: number; saida: number; modelo: string } | null = null;
     let decisao: DecisaoDoRecovery;
@@ -302,10 +354,15 @@ async function avaliarConta(
           ficha: c.ficha as Ficha,
           conversa,
           tentativas,
+          cadencia: textoDaCadencia,
           agora: quandoSP(agora.toISOString()),
         }),
-        maxTokens: 800,
-        formato: FORMATO_DA_DECISAO,
+        // Folga, não tamanho: nos modelos que raciocinam, o raciocínio conta
+        // aqui, e um teto curto devolve a decisão vazia.
+        maxTokens: 4000,
+        // `chamarModelo` espera o esquema embrulhado. Passado cru, a OpenAI
+        // recusava toda chamada e nenhuma conversa chegava a ser decidida pela IA.
+        formato: { type: "json_schema", schema: FORMATO_DA_DECISAO },
         nomeDoFormato: "decisao_do_recovery",
         anotarUso: (u) => {
           uso = { entrada: u.entrada, saida: u.saida, modelo: u.modelo };
@@ -334,6 +391,9 @@ async function avaliarConta(
           motivo: decisao.motivo,
           abordagem: decisao.abordagem === "nenhuma" ? null : decisao.abordagem,
           mensagem: decisao.mensagem || null,
+          proxima_em: decisao.olharDeNovoMin
+            ? new Date(agora.getTime() + decisao.olharDeNovoMin * 60_000).toISOString()
+            : null,
           modelo: u?.modelo ?? null,
           tokens_entrada: u?.entrada ?? null,
           tokens_saida: u?.saida ?? null,
@@ -350,7 +410,9 @@ async function avaliarConta(
         avaliacaoId: gravada.id,
         conversationId: String(l.conversation_id ?? ""),
         idsConv,
-        parada,
+        // A última mensagem de verdade (pode ser uma dele): o que importa é
+        // ninguém ter escrito depois dela enquanto a IA decidia.
+        parada: String(real.sent_at),
         mensagem: decisao.mensagem,
         abordagem: decisao.abordagem,
       });
