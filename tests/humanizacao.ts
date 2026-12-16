@@ -190,6 +190,29 @@ conferir(
     prepararBolhas(["Bolha 1: Oi!", "  ", "Bolha 2 - Tudo bem?"], r),
     ["Oi!", "Tudo bem?"],
   );
+  conferir(
+    "duas perguntas na mesma bolha viram duas",
+    prepararBolhas(
+      [
+        "Tenho quinta, 17/12, às 9h ou às 12h, qual fica melhor pra você? Você é de Florianópolis, certo?",
+      ],
+      r,
+    ),
+    [
+      "Tenho quinta, 17/12, às 9h ou às 12h, qual fica melhor pra você?",
+      "Você é de Florianópolis, certo?",
+    ],
+  );
+  conferir(
+    "o emoji fica com a primeira pergunta",
+    prepararBolhas(["Tudo bem? 😊 Já fez alguma vez?"], r),
+    ["Tudo bem? 😊", "Já fez alguma vez?"],
+  );
+  conferir(
+    "uma pergunta só não é cortada",
+    prepararBolhas(["Você acha que eu sou robô? Kkk vou levar como elogio!"], r),
+    ["Você acha que eu sou robô? Kkk vou levar como elogio!"],
+  );
   const cinco = prepararBolhas(["Um.", "Dois.", "Três.", "Quatro.", "Cinco."], r);
   conferir("no máximo quatro", cinco.length, 4);
   conferir("o resto vai na última", cinco[3], "Quatro.\n\nCinco.");

@@ -207,12 +207,31 @@ export function prepararBolhas(bolhas: string[], ritmo: Ritmo): string[] {
     }
   }
 
+  const umaPerguntaPorBolha = emendadas.flatMap(separarPerguntas);
+  emendadas.length = 0;
+  emendadas.push(...umaPerguntaPorBolha);
+
   if (emendadas.length > MAXIMO_DE_BOLHAS) {
     const resto = emendadas.splice(MAXIMO_DE_BOLHAS - 1).join("\n\n");
     emendadas.push(resto);
   }
 
   return emendadas.flatMap((b) => (b.length > ritmo.limite ? segmentar(b, ritmo) : [b]));
+}
+
+/**
+ * Duas perguntas na mesma bolha viram duas bolhas: a pessoa responde uma e a
+ * outra se perde. O caso que pediu isto (16/12): "…qual fica melhor pra você?
+ * Você é de Florianópolis, certo?" numa mensagem só, quando a confirmação da
+ * cidade tem que ir sozinha. Corta depois da primeira pergunta (levando o
+ * emoji que vier grudado nela) e só quando o resto ainda tem outra pergunta.
+ */
+const DUAS_PERGUNTAS = /^(.*?\?(?:\s*\p{Extended_Pictographic}\uFE0F?)?)\s+(\S.*\?.*)$/su;
+
+export function separarPerguntas(bolha: string): string[] {
+  const m = DUAS_PERGUNTAS.exec(bolha);
+  if (!m) return [bolha];
+  return [m[1].trim(), ...separarPerguntas(m[2].trim())];
 }
 
 function dividirAoMeio(texto: string, limite: number): string[] {
