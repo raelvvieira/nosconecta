@@ -306,9 +306,15 @@ async function postar(
   return { corpo: json };
 }
 
-/** Teto de saída da resposta ao paciente. Curto de propósito: ela vai para o
- *  WhatsApp, e um paredão de texto é o que a segmentação existe para evitar. */
-const MAX_TOKENS_DA_RESPOSTA = 2000;
+/**
+ * Teto de saída da resposta ao paciente.
+ *
+ * É folga, não tamanho de texto: nos modelos que raciocinam, o raciocínio
+ * conta neste teto. Com 2000, cerca de 4% das chamadas gastavam tudo pensando
+ * e voltavam sem texto nenhum, e a pessoa ficava sem resposta no WhatsApp. O
+ * tamanho da fala é controlado pelo manual e pela segmentação, não por aqui.
+ */
+const MAX_TOKENS_DA_RESPOSTA = 6000;
 
 /**
  * O pedido que vai ao modelo: a conversa, o que está sem resposta, e o que não
@@ -581,16 +587,24 @@ export async function responderPaciente(
   modelo?: string | null,
   anotarUso?: (uso: UsoDoModelo) => void,
 ): Promise<RespostaAoPaciente> {
-  const bruto = await chamarModelo({
-    chave: chaveDaClinica,
-    modelo,
-    instrucao,
-    pergunta: pedidoDeResposta(historico, mensagens),
-    maxTokens: MAX_TOKENS_DA_RESPOSTA,
-    formato: FORMATO_DA_RESPOSTA,
-    nomeDoFormato: "resposta_ao_paciente",
-    anotarUso,
-  });
+  const pedir = (maxTokens: number) =>
+    chamarModelo({
+      chave: chaveDaClinica,
+      modelo,
+      instrucao,
+      pergunta: pedidoDeResposta(historico, mensagens),
+      maxTokens,
+      formato: FORMATO_DA_RESPOSTA,
+      nomeDoFormato: "resposta_ao_paciente",
+      anotarUso,
+    });
+  let bruto = await pedir(MAX_TOKENS_DA_RESPOSTA);
+  // Voltou sem texto: tenta mais uma vez, com o dobro de folga, antes de
+  // deixar a pessoa sem resposta.
+  if (!bruto.trim()) {
+    console.error("[agente] resposta vazia do modelo; tentando de novo");
+    bruto = await pedir(MAX_TOKENS_DA_RESPOSTA * 2);
+  }
   return lerRespostaAoPaciente(bruto);
 }
 
