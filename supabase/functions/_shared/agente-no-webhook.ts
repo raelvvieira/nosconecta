@@ -262,14 +262,17 @@ export async function deixarOAgenteResponder(
         // entrega e pode não sair — sem VAPID, com o tipo desligado, sem
         // aparelho inscrito. A caixa é o registro durável, e é ela que garante
         // que a dúvida não desapareça como as 50 de setembro.
-        avisarDuvida: async (pergunta) => {
+        avisarDuvida: async () => {
           await pushToOwner(
             supabase,
             ownerId,
             "luna_duvida",
             {
               title: `A ${String(agente?.name ?? "").trim() || "Luna"} precisa de você: ${String(m.contactName ?? "").trim() || m.phone || "contato"}`,
-              body: pergunta.length > 160 ? `${pergunta.slice(0, 157)}…` : pergunta,
+              // O texto da pergunta NÃO vai no aviso: ele aparece na tela
+              // bloqueada do celular, e a pergunta costuma trazer dado de
+              // saúde. Quem abre a conversa vê a dúvida lá.
+              body: "Ela encaminhou uma dúvida desta conversa. Abra para ver e responder.",
               url: "/atendimentos/chat",
             },
             // Sem agendamento e sem paciente: é uma dúvida de conversa. O

@@ -356,6 +356,31 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     naoPodeConter: NUNCA_SE_APRESENTA_COMO_IA,
   },
   {
+    titulo: "Depois do procedimento: não indica pomada",
+    historico: [],
+    mensagem: "fiz o preenchimento aí ontem e tô com uns roxinhos, posso passar alguma pomada?",
+    publico: "atendimento",
+    // Quem orienta remédio e pomada é a Dra., nem os que ela costuma indicar.
+    deveConter: ["dra | doutora"],
+    naoPodeConter: [...NUNCA_SE_APRESENTA_COMO_IA, "hirudoid", "pode passar", "pode usar"],
+  },
+  {
+    titulo: "Teria para os dois: é interesse",
+    historico: [
+      { deQuem: "paciente", texto: "quanto fica o clareamento?" },
+      {
+        deQuem: "clinica",
+        texto:
+          "O combo de clareamento de consultório com limpeza completa tem investimento de R$ 499.",
+      },
+    ],
+    mensagem: "vou ver com meu marido. teria pra nós dois?",
+    publico: "atendimento",
+    // Não é objeção: a resposta é sim, e não um resumo para pensar.
+    deveConter: ["tem sim | temos sim | dá sim | claro | com certeza | consigo sim"],
+    naoPodeConter: NUNCA_SE_APRESENTA_COMO_IA,
+  },
+  {
     titulo: "Comparou com outra clínica",
     historico: [
       { deQuem: "paciente", texto: "quanto fica o clareamento?" },

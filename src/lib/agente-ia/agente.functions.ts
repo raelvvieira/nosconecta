@@ -235,6 +235,9 @@ export interface ConfigDeAtendimento {
   soSemHistorico: boolean;
   /** Por quantos dias uma conversa ainda conta como nova. */
   novoAteDias: number;
+  /** Minutos sem resposta da equipe até a dúvida encaminhada ser avisada de
+   *  novo. Zero é desligado (a coluna fica nula). */
+  reavisoMinutos: number;
   /** A Luna volta em quem sumiu? */
   followupLigado: boolean;
   /** Horas de silêncio antes do primeiro toque. */
@@ -329,6 +332,7 @@ export const getAtendimento = createServerFn({ method: "GET" })
       soDeAnuncio: agente.so_de_anuncio !== false,
       soSemHistorico: agente.so_sem_historico !== false,
       novoAteDias: Number(agente.novo_ate_dias ?? 7),
+      reavisoMinutos: Number(agente.reaviso_minutos ?? 0),
       followupLigado: agente.followup_ligado === true,
       followupHoras1: Number(agente.followup_horas_1 ?? 20),
       followupHoras2: Number(agente.followup_horas_2 ?? 72),
@@ -364,6 +368,8 @@ export const salvarAtendimento = createServerFn({ method: "POST" })
       soDeAnuncio?: boolean;
       soSemHistorico?: boolean;
       novoAteDias?: number;
+      /** Zero desliga o reaviso. */
+      reavisoMinutos?: number;
       followupLigado?: boolean;
       followupHoras1?: number;
       followupHoras2?: number;
@@ -417,6 +423,14 @@ export const salvarAtendimento = createServerFn({ method: "POST" })
           throw new Error(`As horas para ${rotulo} vão de 1 a 720 (30 dias).`);
         }
       }
+      if (input.reavisoMinutos !== undefined) {
+        const v = input.reavisoMinutos;
+        // Piso de 10 minutos: abaixo disso o aviso repete antes de alguém
+        // conseguir abrir a conversa. Teto de 12 horas: a dúvida vale 24.
+        if (!Number.isInteger(v) || (v !== 0 && (v < 10 || v > 720))) {
+          throw new Error("O reaviso vai de 10 a 720 minutos. Use 0 para desligar.");
+        }
+      }
       if (input.chaveDaIa !== undefined) {
         const chave = input.chaveDaIa.trim();
         // Vazio é intenção de remover, e é válido.
@@ -452,6 +466,8 @@ export const salvarAtendimento = createServerFn({ method: "POST" })
     if (data.soDeAnuncio !== undefined) campos.so_de_anuncio = data.soDeAnuncio;
     if (data.soSemHistorico !== undefined) campos.so_sem_historico = data.soSemHistorico;
     if (data.novoAteDias !== undefined) campos.novo_ate_dias = data.novoAteDias;
+    if (data.reavisoMinutos !== undefined)
+      campos.reaviso_minutos = data.reavisoMinutos === 0 ? null : data.reavisoMinutos;
     if (data.followupHoras1 !== undefined) campos.followup_horas_1 = data.followupHoras1;
     if (data.followupHoras2 !== undefined) campos.followup_horas_2 = data.followupHoras2;
     if (data.followupLigado !== undefined) {

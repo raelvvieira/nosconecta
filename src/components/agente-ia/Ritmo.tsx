@@ -11,6 +11,28 @@ export function Ritmo() {
   const { config, gravar } = useAtendimento();
 
   return (
+    <>
+      <BlocoDoRitmo config={config} gravar={gravar} />
+      <Bloco
+        titulo="Dúvida sem resposta"
+        descricao="Quando ela encaminha uma dúvida para a equipe e ninguém responde."
+      >
+        <Campo
+          rotulo="Avisar de novo depois de"
+          sufixo="minutos"
+          valor={config?.reavisoMinutos ?? 0}
+          dica="Até dois avisos a mais, só das 8h às 20h, de segunda a sábado. O aviso não mostra o texto da pergunta. Use 0 para desligar."
+          onSalvar={(v) => void gravar({ reavisoMinutos: v })}
+        />
+      </Bloco>
+    </>
+  );
+}
+
+type Atendimento = ReturnType<typeof useAtendimento>;
+
+function BlocoDoRitmo({ config, gravar }: Pick<Atendimento, "config" | "gravar">) {
+  return (
     <Bloco
       titulo="Ritmo"
       descricao="O que faz parecer alguém digitando, e não um sistema respondendo."
