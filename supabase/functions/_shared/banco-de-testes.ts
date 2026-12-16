@@ -331,7 +331,8 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     ],
     mensagem: "sou sim",
     publico: "atendimento",
-    deveConter: ["h"],
+    // Dois horários e a pergunta de escolha no fim, que puxa a resposta.
+    deveConter: ["h", "qual fica melhor"],
     naoPodeConter: NUNCA_SE_APRESENTA_COMO_IA,
   },
   {
