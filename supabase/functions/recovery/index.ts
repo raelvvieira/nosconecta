@@ -28,7 +28,10 @@ import { enviarWhatsapp } from "../_shared/whatsapp-send.ts";
 import { telefoneDoJid } from "../_shared/evolution-mapear.ts";
 import { debitDailyUsage, getDailyUsage } from "../_shared/daily-quota.ts";
 import { fichaGuardada, type Ficha } from "../_shared/leitura-da-conversa.ts";
+import { esperaDeDigitacao, normalizarRitmo } from "../_shared/humanizacao.ts";
+import { semTravessao } from "../_shared/sem-travessao.ts";
 import {
+  bolhasDaMensagem,
   decisaoConferida,
   faseDoMomento,
   FORMATO_DA_DECISAO,
@@ -192,7 +195,14 @@ async function avaliarConta(
     const dele = (a: Avaliacao) =>
       a.decisao === "mandar" && !!a.mensagem && (!!a.enviada_em || a.modo !== "ligado");
     const mandadas = (avaliacoesDe.get(l.fone) ?? []).filter(dele);
-    const textosDele = new Set(mandadas.map((a) => String(a.mensagem).trim()));
+    // Cada bolha chega como uma mensagem separada no WhatsApp.
+    const textosDele = new Set(
+      mandadas.flatMap((a) => [
+        String(a.mensagem).trim(),
+        ...bolhasDaMensagem(a.mensagem),
+        ...bolhasDaMensagem(a.mensagem).map(semTravessao),
+      ]),
+    );
     let ultima = real;
     for (let i = msgs.length - 1; i >= 0; i--) {
       const m = msgs[i];
@@ -336,7 +346,7 @@ async function avaliarConta(
     const tentativas = mandadas.slice(-4).map((a) => ({
       em: quandoSP(a.created_at),
       abordagem: String(a.abordagem ?? ""),
-      mensagem: String(a.mensagem ?? ""),
+      mensagem: bolhasDaMensagem(a.mensagem).join(" / "),
     }));
 
     let uso: { entrada: number; saida: number; modelo: string } | null = null;
@@ -476,43 +486,73 @@ async function enviar(p: {
     .order("updated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  let linhaId: string | null = null;
-  if (sessao?.id) {
-    const { data: linha } = await supabase
-      .from("ai_agent_messages")
-      .insert({
-        owner_id: ownerId,
-        session_id: sessao.id,
-        direction: "saida",
-        content: p.mensagem,
-        recovery_trilha: "RECOVERY",
-        recovery_mecanismo: p.abordagem,
-      })
-      .select("id")
-      .maybeSingle();
-    linhaId = linha?.id ?? null;
-  }
-
-  try {
-    const envio = await enviarWhatsapp(
-      supabase,
-      ownerId,
-      { conversation_id: p.conversationId, phone: telefone },
-      p.mensagem,
-      null,
-    );
-    if (linhaId && typeof envio?.messageId === "string") {
-      await supabase
-        .from("ai_agent_messages")
-        .update({ wa_message_id: envio.messageId })
-        .eq("id", linhaId);
+  // Bolha por bolha, com a pausa de quem digita: o "Oii, bom dia!" chega
+  // antes, sozinho, e o assunto vem na seguinte. Cada bolha ganha a sua linha
+  // em `ai_agent_messages` ANTES de sair, para o eco dela ser reconhecido.
+  const ritmo = normalizarRitmo({
+    debounceSegundos: p.agente.debounce_seconds,
+    segmentar: p.agente.segment_enabled,
+    limite: p.agente.segment_limit,
+    minimo: p.agente.segment_min_size,
+    msPorCaractere: Number(p.agente.delay_per_character ?? 0),
+  });
+  const bolhas = bolhasDaMensagem(p.mensagem).map(semTravessao);
+  let saiu = 0;
+  for (const bolha of bolhas) {
+    if (saiu > 0) {
+      await new Promise((r) => setTimeout(r, Math.max(1500, esperaDeDigitacao(bolha, ritmo))));
+      // A pessoa respondeu no meio: o resto não faz mais sentido.
+      const { data: chegou } = await supabase
+        .from("wa_messages")
+        .select("id")
+        .eq("owner_id", ownerId)
+        .in("crm_conversation_id", p.idsConv)
+        .eq("from_me", false)
+        .gt("sent_at", agora.toISOString())
+        .limit(1);
+      if (chegou?.length) break;
     }
-  } catch (e) {
-    if (linhaId) await supabase.from("ai_agent_messages").delete().eq("id", linhaId);
-    return naoSaiu(e instanceof Error ? e.message : String(e));
+    let linhaId: string | null = null;
+    if (sessao?.id) {
+      const { data: linha } = await supabase
+        .from("ai_agent_messages")
+        .insert({
+          owner_id: ownerId,
+          session_id: sessao.id,
+          direction: "saida",
+          content: bolha,
+          recovery_trilha: "RECOVERY",
+          recovery_mecanismo: p.abordagem,
+        })
+        .select("id")
+        .maybeSingle();
+      linhaId = linha?.id ?? null;
+    }
+    try {
+      const envio = await enviarWhatsapp(
+        supabase,
+        ownerId,
+        { conversation_id: p.conversationId, phone: telefone },
+        bolha,
+        null,
+      );
+      if (linhaId && typeof envio?.messageId === "string") {
+        await supabase
+          .from("ai_agent_messages")
+          .update({ wa_message_id: envio.messageId })
+          .eq("id", linhaId);
+      }
+      saiu++;
+    } catch (e) {
+      if (linhaId) await supabase.from("ai_agent_messages").delete().eq("id", linhaId);
+      // Se nem a primeira saiu, nada foi enviado. Se já saiu alguma, para aqui.
+      if (!saiu) return naoSaiu(e instanceof Error ? e.message : String(e));
+      break;
+    }
   }
+  if (!saiu) return naoSaiu("mensagem vazia");
 
-  await debitDailyUsage(supabase, ownerId, "recovery", 1);
+  await debitDailyUsage(supabase, ownerId, "recovery", saiu);
   await supabase
     .from("recovery_avaliacoes")
     .update({ enviada_em: new Date().toISOString() })

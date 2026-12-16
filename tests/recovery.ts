@@ -1,5 +1,6 @@
 // O Recovery unificado: ritmo, momentos, travas e a conferência da decisão.
 import {
+  bolhasDaMensagem,
   decisaoConferida,
   ehDiaSeguinte,
   faseDoMomento,
@@ -274,6 +275,31 @@ conferir(
 conferir("dia seguinte: morna em 1 dia", ehDiaSeguinte("morno", 1440), true);
 conferir("dia seguinte: fria não", ehDiaSeguinte("frio", 1440), false);
 conferir("dia seguinte: 3 h não", ehDiaSeguinte("quente", 180), false);
+conferir(
+  "bolhas: cumprimento separado do assunto",
+  bolhasDaMensagem(
+    decisaoConferida(
+      {
+        decisao: "mandar",
+        motivo: "m",
+        abordagem: "lembrete_leve",
+        bolhas: ["Oii, bom dia!", " Conseguiu pensar com calma? ", ""],
+      },
+      { abordagensUsadas: [], ultimoMomento: false },
+    ).mensagem,
+  ),
+  ["Oii, bom dia!", "Conseguiu pensar com calma?"],
+);
+conferir(
+  "bolhas: no máximo três",
+  bolhasDaMensagem(
+    decisaoConferida(
+      { decisao: "mandar", motivo: "m", abordagem: "lembrete_leve", bolhas: ["a", "b", "c", "d"] },
+      { abordagensUsadas: [], ultimoMomento: false },
+    ).mensagem,
+  ).length,
+  3,
+);
 conferir("olhar de novo: 0 segue a tabela", olharDeNovoConferido(0), null);
 conferir("olhar de novo: 5 h", olharDeNovoConferido(5), 300);
 conferir("olhar de novo: teto de 7 dias", olharDeNovoConferido(999), 7 * 24 * 60);

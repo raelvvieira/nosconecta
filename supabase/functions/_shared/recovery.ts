@@ -301,12 +301,12 @@ export function prioridade(f: Ficha, minutosParada: number): number {
 export const FORMATO_DA_DECISAO = {
   type: "object",
   additionalProperties: false,
-  required: ["decisao", "motivo", "abordagem", "mensagem", "olhar_de_novo_em_horas"],
+  required: ["decisao", "motivo", "abordagem", "bolhas", "olhar_de_novo_em_horas"],
   properties: {
     decisao: { type: "string", enum: [...DECISOES] },
     motivo: { type: "string" },
     abordagem: { type: "string", enum: [...ABORDAGENS] },
-    mensagem: { type: "string" },
+    bolhas: { type: "array", items: { type: "string" } },
     olhar_de_novo_em_horas: { type: "number" },
   },
 };
@@ -335,43 +335,121 @@ export function ehDiaSeguinte(ritmo: Ritmo, momentoMin: number): boolean {
   );
 }
 
-/** O que é cada jeito de voltar, para a IA escolher sabendo o que escolhe. */
-export const SOBRE_A_ABORDAGEM: Record<Exclude<Abordagem, "nenhuma">, string> = {
-  terminar_pendencia:
-    "retomar exatamente o que ficou em aberto (um horário oferecido, um dado que falta)",
-  facilitar_decisao: "tirar um peso da decisão: resumir o próximo passo, mostrar que é simples",
-  informacao_util:
-    "trazer um fato do manual que ajuda a pessoa a decidir e que ela ainda não ouviu",
-  isolar_objecao: "perguntar com leveza o que travou (valor, medo, tempo) para poder ajudar",
-  oportunidade_de_horario: "oferecer um ou dois horários concretos",
-  prova_social: "contar, sem inventar, como costuma ser para quem faz esse procedimento",
-  lembrete_leve: "um toque curto e simpático, sem cobrança",
-  pergunta_simples: "uma pergunta que se responde com uma palavra (sim ou não, manhã ou tarde)",
-  retomar_o_objetivo: "lembrar o motivo que a própria pessoa contou para querer o procedimento",
-  duvida_comum:
-    "responder a dúvida que costuma segurar quem está neste ponto (dói? quanto tempo dura? como é o pagamento?), só com o que está no manual",
-  opcao_mais_simples:
-    "apresentar uma porta de entrada menor que exista no manual (avaliação sem custo, uma variação menor do produto)",
-  perguntar_disponibilidade:
-    "em vez de oferecer horário, perguntar qual dia ou turno costuma ser melhor para ela",
-  oferecer_a_equipe:
-    "oferecer que a Dra. ou alguém da equipe explique pessoalmente, se a pessoa preferir",
-  novidade: "avisar de uma condição ou novidade que esteja ATIVA no manual; se não houver, não use",
-  chamar_atencao:
-    "chamar de leve, curtíssimo, pelo nome se souber, como uma pessoa faria; bom para a primeira tentativa em quem ainda nem respondeu",
-  quebra_de_padrao: "algo leve e simpático que não pareça cobrança nem venda, sem pressão nenhuma",
-  lembrar_combinado: "lembrar com leveza um combinado que a própria pessoa fez, sem culpa",
-  saber_como_esta:
-    "saber como a situação evoluiu, sem pedir compra; só quando já houve conversa de verdade e vínculo",
-  como_e_a_experiencia:
-    "explicar como é ser atendida (o passo a passo, o que acontece na avaliação), quando não conhecer a experiência parece ser o obstáculo",
-  momento_oportuno:
-    "ligar a retomada a um momento real que a pessoa citou (uma data, um evento dela); nunca a uma data artificial",
-  corrigir_atendimento:
-    "reconhecer e corrigir um atendimento que deixou dúvida, informação ou promessa sem retorno",
-  resolveu_em_outro_lugar:
-    "perguntar, sem cobrança, se ela já resolveu de outro jeito; só em contato mais antigo e com vínculo",
-  despedida: "encerrar com carinho e deixar a porta aberta; só na última tentativa",
+/**
+ * Cada jeito de voltar: o que é, e como soa na voz da Alma.
+ *
+ * O exemplo mostra o tom, não é texto pronto: a IA adapta ao que a pessoa
+ * contou. A barra separa as bolhas.
+ */
+export const SOBRE_A_ABORDAGEM: Record<
+  Exclude<Abordagem, "nenhuma">,
+  { oQueE: string; exemplo: string }
+> = {
+  terminar_pendencia: {
+    oQueE: "retomar exatamente o que ficou em aberto (um horário oferecido, um dado que falta)",
+    exemplo:
+      "Oii, boa tarde! / Consegui segurar aqueles dois horários pra você, quinta às 9h ou sexta às 14h. Algum fica bom?",
+  },
+  facilitar_decisao: {
+    oQueE: "tirar um peso da decisão, mostrando que o próximo passo é simples",
+    exemplo: "Pra facilitar: é só me dizer o dia que fica melhor que eu cuido do resto, tá?",
+  },
+  informacao_util: {
+    oQueE: "trazer um fato do manual que ajuda a decidir e que a pessoa ainda não ouviu",
+    exemplo:
+      "Lembrei de você: muita gente pergunta se o clareamento dá sensibilidade. Dá um pouquinho nos primeiros dias e passa, viu?",
+  },
+  isolar_objecao: {
+    oQueE: "perguntar com leveza o que travou (valor, receio, tempo) para poder ajudar",
+    exemplo:
+      "Me conta, ficou alguma dúvida que eu possa te ajudar? Às vezes é o valor, às vezes é o receio do procedimento, é super normal.",
+  },
+  oportunidade_de_horario: {
+    oQueE: "oferecer um ou dois horários concretos, só os que existem de verdade",
+    exemplo: "Oii! / Tenho quinta às 10h ou sexta às 15h, algum fica bom pra você?",
+  },
+  prova_social: {
+    oQueE: "contar, sem inventar, como costuma ser para quem faz esse procedimento",
+    exemplo: "O que mais escuto de quem faz é que fica natural, ninguém percebe que fez.",
+  },
+  lembrete_leve: {
+    oQueE: "um toque curto e simpático, ligado ao assunto, sem cobrança",
+    exemplo: "Oii! / Conseguiu pensar com calma sobre o clareamento? 😊",
+  },
+  pergunta_simples: {
+    oQueE: "uma pergunta que se responde com uma palavra",
+    exemplo: "Pra você costuma ser melhor de manhã ou à tarde?",
+  },
+  retomar_o_objetivo: {
+    oQueE: "lembrar o motivo que a própria pessoa contou para querer o procedimento",
+    exemplo:
+      "Oii, bom dia! / Lembrei que você queria fazer antes do casamento em janeiro. Ainda dá tempo de se organizar com calma, viu?",
+  },
+  duvida_comum: {
+    oQueE:
+      "responder a dúvida que costuma segurar quem está neste ponto, só com o que está no manual",
+    exemplo:
+      "Muita gente fica na dúvida se dói. A Dra. vai no seu ritmo e define com você a necessidade de anestésico.",
+  },
+  opcao_mais_simples: {
+    oQueE: "apresentar uma porta de entrada menor que exista no manual",
+    exemplo:
+      "Se preferir, dá pra começar só pela avaliação sem compromisso. A Dra. te explica tudo e você decide com calma.",
+  },
+  perguntar_disponibilidade: {
+    oQueE: "em vez de oferecer horário, perguntar qual dia ou turno costuma ser melhor",
+    exemplo: "Qual dia da semana costuma ser mais tranquilo pra você?",
+  },
+  oferecer_a_equipe: {
+    oQueE: "oferecer que a Dra. explique pessoalmente, se a pessoa preferir",
+    exemplo: "Se preferir, posso pedir pra Dra. te explicar isso pessoalmente. Quer?",
+  },
+  novidade: {
+    oQueE: "avisar de uma condição ou novidade que esteja ATIVA no manual; se não houver, não use",
+    exemplo: "Oii! / É a última semana dessa condição do combo, quis te avisar antes de acabar.",
+  },
+  chamar_atencao: {
+    oQueE: "chamar de leve, curtíssimo, pelo nome se souber; bom para quem ainda nem respondeu",
+    exemplo: "Oii, Ana! / Tudo bem por aí?",
+  },
+  quebra_de_padrao: {
+    oQueE: "algo leve e simpático que não pareça cobrança nem venda",
+    exemplo:
+      "Passando só pra te desejar uma ótima semana ✨ / Quando quiser continuar, tô por aqui.",
+  },
+  lembrar_combinado: {
+    oQueE: "lembrar com leveza um combinado que a própria pessoa fez, sem culpa",
+    exemplo: "Oii! / Como combinamos, passando pra saber se agora fica bom pra você.",
+  },
+  saber_como_esta: {
+    oQueE:
+      "saber como a situação evoluiu, sem pedir compra; só quando já houve conversa de verdade",
+    exemplo: "Oi, Ana! / Passando pra saber como você está. Aquele incômodo melhorou?",
+  },
+  como_e_a_experiencia: {
+    oQueE: "contar como é ser atendida, quando não conhecer a experiência parece ser o obstáculo",
+    exemplo:
+      "A avaliação é bem tranquila: a Dra. olha, te mostra as opções e você decide na hora, sem compromisso.",
+  },
+  momento_oportuno: {
+    oQueE: "ligar a retomada a um momento real que a pessoa citou; nunca a uma data artificial",
+    exemplo:
+      "Oii! / Você tinha comentado que em janeiro ficaria mais tranquilo pra você. Quer que eu já veja um horário?",
+  },
+  corrigir_atendimento: {
+    oQueE: "reconhecer e corrigir um atendimento que deixou dúvida ou promessa sem retorno",
+    exemplo:
+      "Oii! Vi que ficou faltando te responder sobre o parcelamento, desculpa a demora. / Dá pra fazer em até 12x no cartão.",
+  },
+  resolveu_em_outro_lugar: {
+    oQueE: "perguntar, sem cobrança, se ela já resolveu de outro jeito; só em contato mais antigo",
+    exemplo:
+      "Oi, Ana! / Passando pra saber se você conseguiu resolver aquilo do dente. Se ainda precisar, tô por aqui.",
+  },
+  despedida: {
+    oQueE: "encerrar com carinho e deixar a porta aberta; só na última tentativa",
+    exemplo: "Não vou mais te incomodar por aqui. Quando quiser, é só chamar 🤍",
+  },
 };
 
 export function instrucaoDoRecovery(alma: string): string {
@@ -386,19 +464,26 @@ export function instrucaoDoRecovery(alma: string): string {
     "- Nunca repita a abordagem de uma tentativa anterior nem reescreva a mesma mensagem com outras palavras.",
     "- Nunca culpe nem cobre de forma seca. Um lembrete leve, ligado ao assunto da conversa, é permitido ('ainda tem interesse?', 'conseguiu pensar com calma?').",
     "- Nunca invente desconto, vaga ou preço que não esteja no manual. Urgência só quando for verdade (uma condição ativa que termina mesmo): aí ela ajuda a pessoa a decidir.",
-    "- Use o que a pessoa contou. Uma mensagem só, curta, no tom do WhatsApp, sem despedida formal.",
+    "- Use o que a pessoa contou. Curta, no tom do WhatsApp, sem despedida formal.",
     "- 'chamar_equipe' quando o próximo passo depende de alguém da clínica (uma resposta que só a equipe tem, um caso delicado).",
     "- 'pausar' se a pessoa pediu um tempo e o prazo ainda não chegou. 'parar' se ela não quer mais contato.",
     '- Se há retorno_combinado, hoje é o dia que a pessoa deu: não pause. Retome lembrando o combinado, leve e sem cobrança ("Oii! Como combinamos, passando pra saber se agora fica bom pra você").',
     "- 'despedida' só na última tentativa do ciclo.",
     "",
     "JEITOS DE VOLTAR (o campo abordagem; varie, e escolha o que combina com onde a conversa parou):",
-    ...Object.entries(SOBRE_A_ABORDAGEM).map(([k, v]) => `- ${k}: ${v}.`),
+    ...Object.entries(SOBRE_A_ABORDAGEM).map(
+      ([k, v]) => `- ${k}: ${v.oQueE}. Soa assim: "${v.exemplo}"`,
+    ),
+    "Os exemplos mostram o TOM da Alma, não são texto pronto: nunca copie igual. Escreva com o nome, o procedimento e o que ESTA pessoa contou. A barra ( / ) nos exemplos separa as bolhas.",
     "",
     "COMO ESCREVER:",
     "- Continue a conversa: não recomece e não se apresente de novo.",
     "- Acompanhe o tom da pessoa: se ela escreveu curto e informal, você também.",
-    "- Uma ou duas frases, do tamanho do que alguém digita no celular. Emoji só se fizer sentido, e no máximo um.",
+    "- Escreva em BOLHAS, como alguém digitando no celular: de 1 a 3, cada uma com uma ideia só e 1 ou 2 frases. Nunca tudo num bloco.",
+    "- Na primeira mensagem do dia para a pessoa, o cumprimento vem sozinho na primeira bolha ('Oii, bom dia!', 'Oi, Ana, boa tarde!', conforme a hora em AGORA), e o assunto vem na seguinte. Se vocês já se falaram hoje, não cumprimente de novo.",
+    "- Pergunta, quando houver, fica sozinha na última bolha. Uma pergunta só.",
+    "- Texto puro, sem negrito, lista ou travessão. Emoji raro, só 🤍 ✨ 💛 😊, no máximo um na mensagem inteira.",
+    "- As marcas de conversa da Alma ('Oii', 'viu?', 'tá?') valem aqui, com a mesma dosagem: no máximo uma.",
     "- Proibido: 'você sumiu', 'não recebi resposta', 'só passando para…', e dizer que é mensagem automática.",
     "- Não repita o que a clínica já disse acima na conversa.",
     "",
@@ -409,7 +494,7 @@ export function instrucaoDoRecovery(alma: string): string {
     "- Olhe os horários em que a pessoa costuma escrever. Se agora é um horário ruim para ela, prefira 'nao_mandar' e peça para olhar de novo num horário melhor.",
     "- Se a pessoa disse quando estaria livre ('depois do trabalho', 'à noite', 'amanhã cedo'), respeite: não mande agora e peça para olhar de novo nesse momento.",
     "- olhar_de_novo_em_horas: em quantas horas vale olhar esta conversa de novo, quando você tem um motivo para escolher o momento (de 1 a 168). Use 0 para seguir o ritmo normal. O sistema só olha entre 8h e 20h.",
-    "- Fora de 'mandar', a mensagem fica vazia.",
+    "- Fora de 'mandar', bolhas fica vazio.",
     "- O motivo é uma frase curta para a equipe ler: por que mandar ou por que não.",
   ].join("\n");
 }
@@ -481,6 +566,17 @@ export function perguntaDoRecovery(p: {
   ].join("\n");
 }
 
+/** No máximo três bolhas por retomada. */
+export const MAXIMO_DE_BOLHAS = 3;
+
+/** As bolhas de uma mensagem guardada. */
+export function bolhasDaMensagem(mensagem: string | null | undefined): string[] {
+  return String(mensagem ?? "")
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+}
+
 /** A resposta da IA, conferida. Qualquer coisa estranha vira "não mandar". */
 export function decisaoConferida(
   bruto: unknown,
@@ -497,9 +593,20 @@ export function decisaoConferida(
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 300);
-  const mensagem = String(b.mensagem ?? "")
-    .trim()
-    .slice(0, 700);
+  // As bolhas viram uma mensagem só, separadas por linha em branco: é assim
+  // que ela fica guardada, e `bolhasDaMensagem` devolve as bolhas na hora de
+  // enviar. Aceita também o campo antigo, de uma mensagem só.
+  const brutas = Array.isArray(b.bolhas) ? b.bolhas : [b.mensagem];
+  const mensagem = brutas
+    .map((x) =>
+      String(x ?? "")
+        .replace(/\s*\n\s*/g, " ")
+        .trim()
+        .slice(0, 350),
+    )
+    .filter(Boolean)
+    .slice(0, MAXIMO_DE_BOLHAS)
+    .join("\n\n");
   const olharDeNovoMin =
     decisao === "mandar" || decisao === "nao_mandar"
       ? olharDeNovoConferido(b.olhar_de_novo_em_horas)

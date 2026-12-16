@@ -53,6 +53,7 @@ import {
 } from "@/lib/atendimentos/rotulosDaLeitura";
 import { cn } from "@/lib/utils";
 import {
+  bolhasDaMensagem,
   INTERVALO_MINIMO,
   MAXIMO_POR_DIA,
   MAXIMO_POR_SILENCIO,
@@ -1242,10 +1243,15 @@ function CartaoDoRecovery({ a }: { a: AvaliacaoDoRecovery }) {
       </div>
 
       {a.mensagem && (
-        <div className="mt-4 flex justify-end">
-          <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-primary px-3.5 py-2 text-sm text-white">
-            {a.mensagem}
-          </p>
+        <div className="mt-4 grid justify-items-end gap-1.5">
+          {bolhasDaMensagem(a.mensagem).map((b, i) => (
+            <p
+              key={i}
+              className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-primary px-3.5 py-2 text-sm text-white"
+            >
+              {b}
+            </p>
+          ))}
         </div>
       )}
 
