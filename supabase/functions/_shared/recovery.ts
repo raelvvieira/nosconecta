@@ -108,6 +108,14 @@ export const ABORDAGENS = [
   "perguntar_disponibilidade",
   "oferecer_a_equipe",
   "novidade",
+  "chamar_atencao",
+  "quebra_de_padrao",
+  "lembrar_combinado",
+  "saber_como_esta",
+  "como_e_a_experiencia",
+  "momento_oportuno",
+  "corrigir_atendimento",
+  "resolveu_em_outro_lugar",
   "despedida",
   "nenhuma",
 ] as const;
@@ -320,10 +328,10 @@ const NA_FASE: Record<Fase, string> = {
   reativacao: "REATIVAÇÃO (depois de 30 dias): só com pertinência clara. Na dúvida, não mande.",
 };
 
-/** A avaliação do dia seguinte (de 20 h a 2 dias) numa conversa quente ou morna. */
+/** A avaliação do dia seguinte (de 20 h até antes de 2 dias) numa conversa quente ou morna. */
 export function ehDiaSeguinte(ritmo: Ritmo, momentoMin: number): boolean {
   return (
-    (ritmo === "quente" || ritmo === "morno") && momentoMin >= 20 * HORA && momentoMin <= 2 * DIA
+    (ritmo === "quente" || ritmo === "morno") && momentoMin >= 20 * HORA && momentoMin < 2 * DIA
   );
 }
 
@@ -349,6 +357,20 @@ export const SOBRE_A_ABORDAGEM: Record<Exclude<Abordagem, "nenhuma">, string> = 
   oferecer_a_equipe:
     "oferecer que a Dra. ou alguém da equipe explique pessoalmente, se a pessoa preferir",
   novidade: "avisar de uma condição ou novidade que esteja ATIVA no manual; se não houver, não use",
+  chamar_atencao:
+    "chamar de leve, curtíssimo, pelo nome se souber, como uma pessoa faria; bom para a primeira tentativa em quem ainda nem respondeu",
+  quebra_de_padrao: "algo leve e simpático que não pareça cobrança nem venda, sem pressão nenhuma",
+  lembrar_combinado: "lembrar com leveza um combinado que a própria pessoa fez, sem culpa",
+  saber_como_esta:
+    "saber como a situação evoluiu, sem pedir compra; só quando já houve conversa de verdade e vínculo",
+  como_e_a_experiencia:
+    "explicar como é ser atendida (o passo a passo, o que acontece na avaliação), quando não conhecer a experiência parece ser o obstáculo",
+  momento_oportuno:
+    "ligar a retomada a um momento real que a pessoa citou (uma data, um evento dela); nunca a uma data artificial",
+  corrigir_atendimento:
+    "reconhecer e corrigir um atendimento que deixou dúvida, informação ou promessa sem retorno",
+  resolveu_em_outro_lugar:
+    "perguntar, sem cobrança, se ela já resolveu de outro jeito; só em contato mais antigo e com vínculo",
   despedida: "encerrar com carinho e deixar a porta aberta; só na última tentativa",
 };
 
@@ -373,6 +395,13 @@ export function instrucaoDoRecovery(alma: string): string {
     "JEITOS DE VOLTAR (o campo abordagem; varie, e escolha o que combina com onde a conversa parou):",
     ...Object.entries(SOBRE_A_ABORDAGEM).map(([k, v]) => `- ${k}: ${v}.`),
     "",
+    "COMO ESCREVER:",
+    "- Continue a conversa: não recomece e não se apresente de novo.",
+    "- Acompanhe o tom da pessoa: se ela escreveu curto e informal, você também.",
+    "- Uma ou duas frases, do tamanho do que alguém digita no celular. Emoji só se fizer sentido, e no máximo um.",
+    "- Proibido: 'você sumiu', 'não recebi resposta', 'só passando para…', e dizer que é mensagem automática.",
+    "- Não repita o que a clínica já disse acima na conversa.",
+    "",
     "CADÊNCIA (você decide o ritmo, dentro dos limites que o sistema já garante):",
     "- Pense como uma boa atendente: quem estava quase marcando merece um retorno no mesmo dia; quem esfriou merece espaço.",
     "- Segunda mensagem no mesmo dia só quando há algo concreto a terminar (um horário oferecido, um dado que falta) e a anterior ficou sem resposta. Nunca duas cobranças seguidas.",
@@ -384,6 +413,23 @@ export function instrucaoDoRecovery(alma: string): string {
     "- O motivo é uma frase curta para a equipe ler: por que mandar ou por que não.",
   ].join("\n");
 }
+
+/** O cuidado que cada jeito de a conversa parar pede, além da abordagem. */
+const CUIDADO_DO_SILENCIO: Record<string, string> = {
+  INITIAL_NO_RESPONSE:
+    "A pessoa ainda não respondeu nada. Não finja intimidade nem cite queixa que ela não disse.",
+  ACTIVE_CONVERSATION_DROP:
+    "Vocês estavam conversando. Continue de onde parou, como quem lembra da conversa.",
+  PRICE_SILENCE: "Ela já recebeu o preço. Não repita o valor nem o parcelamento.",
+  SCHEDULE_IGNORED:
+    "Ela já recebeu horários e não escolheu. Só ofereça horário de novo se a abordagem for oportunidade_de_horario ou terminar_pendencia.",
+  SAID_WILL_THINK: "Ela pediu tempo para pensar. Respeite: nada de pressa nem de pressão.",
+  PROMISED_CALLBACK: "Ela disse que chamaria. Retome leve, lembrando o combinado, sem cobrança.",
+  AWAITING_DATA:
+    "Ela já escolheu e falta só um dado para concluir. Peça só o que falta, sem recomeçar a venda.",
+  AWAITING_RESERVATION:
+    "Ela demonstrou interesse na reserva. Facilite concluir essa etapa, sem pressionar pagamento.",
+};
 
 export function perguntaDoRecovery(p: {
   fase: Fase;
@@ -401,6 +447,9 @@ export function perguntaDoRecovery(p: {
     `AGORA: ${p.agora}`,
     `FASE: ${NA_FASE[p.fase]}`,
     `RITMO DA CONVERSA: ${p.ritmo} · avaliação de ${Math.round(p.momentoMin / 60)} h depois da parada${ehDiaSeguinte(p.ritmo, p.momentoMin) ? " · é a avaliação do DIA SEGUINTE" : ""}${p.ultimoMomento ? " · ÚLTIMA tentativa deste ciclo" : ""}`,
+    CUIDADO_DO_SILENCIO[String(p.ficha.tipo_de_silencio ?? "")]
+      ? `CUIDADO: ${CUIDADO_DO_SILENCIO[String(p.ficha.tipo_de_silencio)]}`
+      : "",
     "",
     "A FICHA (o que a leitura entendeu):",
     JSON.stringify({

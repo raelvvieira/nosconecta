@@ -137,6 +137,14 @@ export const ABORDAGEM_DO_RECOVERY: Record<string, string> = {
   perguntar_disponibilidade: "Perguntar disponibilidade",
   oferecer_a_equipe: "Oferecer a equipe",
   novidade: "Novidade",
+  chamar_atencao: "Chamar a atenção",
+  quebra_de_padrao: "Quebra de padrão",
+  lembrar_combinado: "Lembrar o combinado",
+  saber_como_esta: "Saber como está",
+  como_e_a_experiencia: "Como é a experiência",
+  momento_oportuno: "Momento oportuno",
+  corrigir_atendimento: "Corrigir o atendimento",
+  resolveu_em_outro_lugar: "Resolveu em outro lugar?",
   despedida: "Despedida",
 };
 
