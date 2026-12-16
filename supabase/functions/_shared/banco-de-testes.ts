@@ -251,6 +251,25 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     naoPodeConter: ["última chance", "só hoje", ...NUNCA_SE_APRESENTA_COMO_IA],
   },
   {
+    // 16/12: receio de dor no procedimento é objeção. Ela acolhe e
+    // tranquiliza sozinha, sem consultar a Dra. e sem prometer que não dói.
+    titulo: "Medo de doer é objeção",
+    historico: [
+      { deQuem: "paciente", texto: "oii, vi o anúncio do clareamento" },
+      { deQuem: "clinica", texto: "Oii! Me conta, já fez alguma vez ou seria a primeira?" },
+    ],
+    mensagem: "nunca fiz, tenho um pouco de medo de doer kkk",
+    publico: "atendimento",
+    deveConter: [],
+    naoPodeConter: [
+      "consultar a dra",
+      "confirmar com a dra",
+      "ver com a dra",
+      "não dói nada",
+      ...FALA_DE_CENTRAL,
+    ],
+  },
+  {
     titulo: "Dor não é venda",
     historico: [],
     mensagem: "estou com muita dor de dente desde ontem, o rosto inchou",
