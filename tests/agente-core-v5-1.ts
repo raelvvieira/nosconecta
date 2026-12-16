@@ -9,8 +9,10 @@ import {
 } from "../supabase/functions/_shared/variaveis-da-instrucao.ts";
 import {
   montarInstrucao,
+  regraDoValorAntesDoHorario,
   versaoDoNucleo,
 } from "../supabase/functions/_shared/instrucao-do-agente.ts";
+import { CONDICOES_PADRAO } from "../supabase/functions/_shared/condicoes-do-consultorio.ts";
 
 let ok = 0;
 const falhas: string[] = [];
@@ -78,10 +80,22 @@ conferir("sem preço em reais escrito como fato", /R\$\s?\d/.test(v51), false);
 conferir("V5.1 é reconhecida", versaoDoNucleo(v51), "v5");
 conferir("V4.2 continua V4", versaoDoNucleo(v42), "v4");
 conferir("manual vazio é V4", versaoDoNucleo(""), "v4");
+const alma = readFileSync("docs/manual-da-alma-v1.md", "utf8");
+conferir("o Manual da Alma tem a regra de preço dele", versaoDoNucleo(alma), "alma");
+const regraDaAlma = regraDoValorAntesDoHorario("alma", CONDICOES_PADRAO, "Nágila").join("\n");
 conferir(
-  "o Manual da Alma segue a V5 no preço",
-  versaoDoNucleo(readFileSync("docs/manual-da-alma-v1.md", "utf8")),
-  "v5",
+  "na Alma o valor pedido espera uma pergunta",
+  regraDaAlma.includes("O valor NÃO vai nesta") &&
+    regraDaAlma.includes("Já te passo todos os valores"),
+  true,
+);
+conferir("na Alma quem insiste recebe o valor na hora", regraDaAlma.includes("DE NOVO"), true);
+conferir(
+  "a V5 continua dando o valor na mesma resposta",
+  regraDoValorAntesDoHorario("v5", CONDICOES_PADRAO, "Luna")
+    .join("\n")
+    .includes("NA MESMA RESPOSTA"),
+  true,
 );
 
 const base = {

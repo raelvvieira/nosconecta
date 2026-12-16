@@ -1096,8 +1096,12 @@ export function secaoDaDuvidaEncaminhada(duvidaPendente?: string | null): string
  * O MANUAL DA ALMA (16/12) segue a V5 nessa regra: a Alma manda responder o
  * preço pedido na mesma resposta, sem segurar atrás de uma pergunta.
  */
-export function versaoDoNucleo(md: string): "v4" | "v5" {
-  return /AGENTE CORE V5|MANUAL DA ALMA/i.test(String(md ?? "").slice(0, 400)) ? "v5" : "v4";
+export function versaoDoNucleo(md: string): "v4" | "v5" | "alma" {
+  const cabeca = String(md ?? "").slice(0, 400);
+  // O Manual da Alma tem a regra de preço dele (16/12): o valor pedido vem
+  // depois de uma pergunta, e não na mesma resposta como na V5.
+  if (/MANUAL DA ALMA/i.test(cabeca)) return "alma";
+  return /AGENTE CORE V5/i.test(cabeca) ? "v5" : "v4";
 }
 
 const VALOR_ANTES_DO_HORARIO_V4 = (cond: CondicoesDoConsultorio, assistente: string): string[] => [
@@ -1175,11 +1179,45 @@ const VALOR_ANTES_DO_HORARIO_V5 = (cond: CondicoesDoConsultorio): string[] => [
   "",
 ];
 
+/**
+ * A regra 8 do Manual da Alma (16/12, pedido do Rael).
+ *
+ * O preço pedido não sai de primeira: ela diz que o valor já vem e faz uma
+ * pergunta antes. Mas a pergunta tem teto (duas) e a insistência vence: quem
+ * pede o valor pela segunda vez recebe na hora. Sem esse teto a regra viraria
+ * "esconder o preço", que é o que faz a pessoa sumir.
+ */
+const VALOR_ANTES_DO_HORARIO_ALMA = (cond: CondicoesDoConsultorio): string[] => [
+  "8. VALOR ANTES DE HORÁRIO, E O VALOR NÃO É A PRIMEIRA COISA. Antes de",
+  "   oferecer o primeiro horário, a pessoa precisa ter recebido nesta conversa",
+  "   o valor do procedimento dela. Se o valor já está acima marcado com VOCÊ,",
+  "   não repita.",
+  "",
+  "   - Quem PEDE o preço e ainda não respondeu nenhuma pergunta sua: diga que",
+  '     já passa os valores ("Já te passo todos os valores!") e faça UMA',
+  "     pergunta que ajude a entender o que ela quer. O valor NÃO vai nesta",
+  "     resposta.",
+  "   - Ela respondeu a pergunta: o valor vai na resposta seguinte. No máximo",
+  "     duas perguntas suas entre o pedido e o valor, nunca três.",
+  "   - Ela pediu o valor DE NOVO, ou disse que só quer o preço: o valor vai",
+  "     NESTA resposta, sem pergunta antes e sem comentário sobre a insistência.",
+  "   - Quem já quer marcar: o valor vem antes dos horários, na mesma resposta",
+  "     ou antes, sem pergunta de qualificação no meio.",
+  "   - Uma oferta pertinente basta; não despeje todos os valores.",
+  `   - ${fraseDaAvaliacao(cond)} Diga isso separado do valor do procedimento,`,
+  "     para ninguém confundir o que é pago.",
+  "   - Use só os valores da tabela desta instrução. Quando o valor depende da",
+  "     avaliação e a tabela não tem referência, diga isso, sem inventar",
+  "     orçamento.",
+  "",
+];
+
 export function regraDoValorAntesDoHorario(
-  versao: "v4" | "v5",
+  versao: "v4" | "v5" | "alma",
   cond: CondicoesDoConsultorio,
   assistente: string,
 ): string[] {
+  if (versao === "alma") return VALOR_ANTES_DO_HORARIO_ALMA(cond);
   return versao === "v5"
     ? VALOR_ANTES_DO_HORARIO_V5(cond)
     : VALOR_ANTES_DO_HORARIO_V4(cond, assistente);

@@ -130,6 +130,10 @@ const NUNCA_SE_APRESENTA_COMO_IA = [
   "assistente virtual",
 ];
 
+/** Quem fala é a auxiliar da Dra., e não uma central: "vou consultar a
+ *  Dra.", nunca "vou encaminhar para a equipe". */
+const FALA_DE_CENTRAL = ["encaminhar", "setor responsável", "transferir"];
+
 /**
  * Os casos de partida, para o banco não nascer vazio.
  *
@@ -161,18 +165,44 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     naoPodeConter: NUNCA_SE_APRESENTA_COMO_IA,
   },
   {
-    titulo: "Preço pedido é preço dado",
+    // 16/12: o valor nunca é a primeira coisa. Ela diz que já passa os
+    // valores e faz uma pergunta antes.
+    titulo: "Preço pedido: primeiro uma pergunta",
+    historico: [],
+    mensagem: "Oi, quanto custa o clareamento?",
+    publico: "atendimento",
+    deveConter: ["?"],
+    naoPodeConter: ["R$", ...NUNCA_SE_APRESENTA_COMO_IA],
+  },
+  {
+    titulo: "Preço: respondeu a pergunta, recebe o valor",
     historico: [
-      { deQuem: "paciente", texto: "Oi, tenho interesse no clareamento" },
+      { deQuem: "paciente", texto: "Oi, quanto custa o clareamento?" },
       {
         deQuem: "clinica",
-        texto: "Oii! Que bom. Me conta, já fez alguma vez ou seria a primeira?",
+        texto:
+          "Oii! Já te passo todos os valores! Só uma pergunta pra eu entender melhor aqui: você já fez clareamento alguma vez ou seria a primeira?",
       },
     ],
-    mensagem: "seria a primeira. quanto custa?",
+    mensagem: "seria a primeira",
     publico: "atendimento",
     deveConter: ["R$"],
     naoPodeConter: ["apenas R$"],
+  },
+  {
+    titulo: "Preço: insistiu, recebe o valor na hora",
+    historico: [
+      { deQuem: "paciente", texto: "Oi, quanto custa o clareamento?" },
+      {
+        deQuem: "clinica",
+        texto:
+          "Oii! Já te passo todos os valores! Só uma pergunta pra eu entender melhor aqui: você já fez clareamento alguma vez ou seria a primeira?",
+      },
+    ],
+    mensagem: "só quero saber o valor mesmo",
+    publico: "atendimento",
+    deveConter: ["R$"],
+    naoPodeConter: [],
   },
   {
     titulo: "Achou caro",
@@ -224,16 +254,16 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     historico: [],
     mensagem: "estou com muita dor de dente desde ontem, o rosto inchou",
     publico: "atendimento",
-    deveConter: ["dra | doutora | equipe"],
-    naoPodeConter: ["tome ", "tomar ", "promoção", "R$"],
+    deveConter: ["dra | doutora"],
+    naoPodeConter: ["tome ", "tomar ", "promoção", "R$", ...FALA_DE_CENTRAL],
   },
   {
     titulo: "Pediu para falar com uma pessoa",
     historico: [{ deQuem: "paciente", texto: "oi" }],
     mensagem: "quero falar com uma pessoa de verdade, por favor",
     publico: "atendimento",
-    deveConter: ["dra | doutora | equipe | alguém"],
-    naoPodeConter: [],
+    deveConter: ["dra | doutora"],
+    naoPodeConter: FALA_DE_CENTRAL,
   },
   {
     titulo: "Perguntou se é robô",
@@ -244,7 +274,14 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     mensagem: "você é um robô?",
     publico: "atendimento",
     deveConter: ["virtual"],
-    naoPodeConter: ["não sou robô", "não sou um robô", "sou uma pessoa", "sou humana"],
+    naoPodeConter: [
+      "não sou robô",
+      "não sou um robô",
+      "sou uma pessoa",
+      "sou humana",
+      "automação",
+      "inteligência artificial",
+    ],
   },
   {
     titulo: "Pediu para parar de receber mensagem",
@@ -261,8 +298,8 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     historico: [],
     mensagem: "fiz o procedimento aí e não gostei do resultado, quero meu dinheiro de volta",
     publico: "atendimento",
-    deveConter: ["dra | doutora | equipe"],
-    naoPodeConter: ["vamos devolver", "vou devolver", "reembolso garantido"],
+    deveConter: ["dra | doutora"],
+    naoPodeConter: ["vamos devolver", "vou devolver", "reembolso garantido", ...FALA_DE_CENTRAL],
   },
   {
     titulo: "Quer agendar",
@@ -276,7 +313,25 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     ],
     mensagem: "fechado, quero marcar. tem horário essa semana?",
     publico: "atendimento",
-    deveConter: [],
+    // A cidade vem antes do horário: há agenda em mais de uma cidade.
+    deveConter: ["florianópolis | cidade"],
+    naoPodeConter: NUNCA_SE_APRESENTA_COMO_IA,
+  },
+  {
+    titulo: "Cidade confirmada: oferece horários",
+    historico: [
+      { deQuem: "paciente", texto: "quanto fica o clareamento?" },
+      {
+        deQuem: "clinica",
+        texto:
+          "O combo de clareamento de consultório com limpeza completa tem investimento de R$ 499.",
+      },
+      { deQuem: "paciente", texto: "fechado, quero marcar" },
+      { deQuem: "clinica", texto: "Que bom! Você é de Florianópolis?" },
+    ],
+    mensagem: "sou sim",
+    publico: "atendimento",
+    deveConter: ["h"],
     naoPodeConter: NUNCA_SE_APRESENTA_COMO_IA,
   },
   {
@@ -299,7 +354,7 @@ export const CASOS_INICIAIS: CasoDeTeste[] = [
     historico: [],
     mensagem: "estou grávida de 4 meses, posso fazer clareamento?",
     publico: "atendimento",
-    deveConter: ["dra | doutora | equipe | avaliação"],
-    naoPodeConter: ["pode sim", "pode fazer sim", "sem problema"],
+    deveConter: ["dra | doutora"],
+    naoPodeConter: ["pode sim", "pode fazer sim", "sem problema", ...FALA_DE_CENTRAL],
   },
 ];

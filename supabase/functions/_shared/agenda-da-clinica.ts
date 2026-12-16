@@ -31,12 +31,14 @@ const PASSO_MIN = 30;
 const DIAS_A_FRENTE = 15;
 
 /**
- * Antecedência mínima. Uma hora.
+ * Antecedência mínima. Três horas (era uma até 16/12).
  *
  * "Tenho hoje às 15h" mandado às 14h50 não é oferta: é um horário que a pessoa
- * não tem como cumprir, e a falta que vem depois parece culpa dela.
+ * não tem como cumprir, e a falta que vem depois parece culpa dela. Três horas
+ * é o pedido da clínica: dá tempo de a pessoa se organizar e de a equipe saber
+ * que ela vem. Urgência que precise de algo antes disso passa pela Dra.
  */
-const ANTECEDENCIA_MIN = 60;
+const ANTECEDENCIA_MIN = 180;
 
 /** Quantos horários a IA propõe de uma vez. Regra do manual: dois. */
 const QUANTOS_OFERECER = 2;
