@@ -72,7 +72,7 @@ conferir(
   ),
   "data",
 );
-conferir("eu te chamo volta em 4 dias", MOMENTOS.eu_te_chamo, [4 * 24 * 60]);
+conferir("eu te chamo volta em 4 dias", MOMENTOS.eu_te_chamo[0], 4 * 24 * 60);
 
 // ── Prazo combinado ──
 const comData = ficha({
@@ -151,7 +151,7 @@ conferir(
 conferir(
   "servidor parado: só o mais recente",
   momentoQueVenceu({ ritmo: "quente", minutosParada: 5000, jaAvaliados: [] }),
-  4320,
+  2880,
 );
 conferir("30 min é continuidade", faseDoMomento(30), "continuidade");
 conferir("1 dia é continuidade", faseDoMomento(1440), "continuidade");
@@ -241,17 +241,17 @@ conferir(
   true,
 );
 conferir(
-  "quente: quatro por silêncio é o limite",
-  !!semFolgaNaCadencia(cad({ enviadasNoSilencio: 4, minutosDesdeAUltima: 9000 })),
+  "quente: cinco por silêncio é o limite",
+  !!semFolgaNaCadencia(cad({ enviadasNoSilencio: 5, minutosDesdeAUltima: 9000 })),
   true,
 );
 conferir(
-  "vou pensar: uma só",
+  "vou pensar: duas no máximo",
   !!semFolgaNaCadencia(
     cad({
       ritmo: "vou_pensar",
       fase: "retomada",
-      enviadasNoSilencio: 1,
+      enviadasNoSilencio: 2,
       minutosDesdeAUltima: 9000,
     }),
   ),

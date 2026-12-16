@@ -6,7 +6,7 @@
 // olhando a mesma conversa parada em momentos diferentes:
 //
 //   Continuidade  primeiras 24 h   terminar o que ficou em andamento
-//   Retomada      dia 3 ao dia 30  a conversa esfriou; trazer um motivo novo
+//   Retomada      dia 2 ao dia 30  a conversa esfriou; trazer um motivo novo
 //   Reativação    depois de 30 d   só com pertinência e permissão (desligada)
 //
 // A Leitura da conversa descreve (a ficha: onde parou, como parou, quem ficou
@@ -45,19 +45,19 @@ const DIA = 24 * HORA;
 
 /** Minutos depois da parada em que o Recovery AVALIA (não envia). */
 export const MOMENTOS: Record<Ritmo, number[]> = {
-  quente: [30, 3 * HORA, 1 * DIA, 3 * DIA, 7 * DIA],
-  morno: [3 * HORA, 1 * DIA, 4 * DIA, 10 * DIA, 30 * DIA],
-  frio: [3 * DIA, 10 * DIA, 30 * DIA],
-  vou_pensar: [3 * DIA],
+  quente: [30, 3 * HORA, 1 * DIA, 2 * DIA, 4 * DIA, 7 * DIA, 14 * DIA],
+  morno: [3 * HORA, 1 * DIA, 2 * DIA, 4 * DIA, 7 * DIA, 14 * DIA, 30 * DIA],
+  frio: [1 * DIA, 3 * DIA, 7 * DIA, 14 * DIA, 30 * DIA],
+  vou_pensar: [3 * DIA, 7 * DIA],
   // A pessoa deu um prazo e a leitura virou data: o momento é o próprio dia
   // combinado, calculado por conversa em `momentosDe`. Aqui fica vazio.
   combinado: [],
   // Pediu um tempo, mas sem data clara ("agora não", "mais pra frente"):
   // cerca de uma semana, como diz a Alma.
-  data: [7 * DIA],
+  data: [7 * DIA, 14 * DIA],
   // "Eu te chamo" sem prazo: a pessoa costuma esquecer. Volta em 4 dias, uma
   // vez só, com uma mensagem leve.
-  eu_te_chamo: [4 * DIA],
+  eu_te_chamo: [4 * DIA, 10 * DIA],
 };
 
 /** O dia combinado, às 9h de Brasília (12h UTC). */
@@ -101,6 +101,13 @@ export const ABORDAGENS = [
   "oportunidade_de_horario",
   "prova_social",
   "lembrete_leve",
+  "pergunta_simples",
+  "retomar_o_objetivo",
+  "duvida_comum",
+  "opcao_mais_simples",
+  "perguntar_disponibilidade",
+  "oferecer_a_equipe",
+  "novidade",
   "despedida",
   "nenhuma",
 ] as const;
@@ -165,13 +172,13 @@ export function momentoQueVenceu(p: {
 
 /** Quantas mensagens o Recovery pode mandar num mesmo silêncio. */
 export const MAXIMO_POR_SILENCIO: Record<Ritmo, number> = {
-  quente: 4,
-  morno: 3,
-  frio: 2,
-  vou_pensar: 1,
+  quente: 5,
+  morno: 4,
+  frio: 3,
+  vou_pensar: 2,
   combinado: 1,
-  data: 1,
-  eu_te_chamo: 1,
+  data: 2,
+  eu_te_chamo: 2,
 };
 
 /** Menor intervalo entre duas mensagens dele, em minutos. */
@@ -309,7 +316,7 @@ const NA_FASE: Record<Fase, string> = {
   continuidade:
     "CONTINUIDADE (até 24 h da parada): termine o que ficou em andamento — uma pergunta sem resposta, um dado que falta, uma decisão a facilitar. Nada de 'oi, sumiu?'.",
   retomada:
-    "RETOMADA (dia 3 ao 30): a conversa esfriou. Só mande se houver um MOTIVO NOVO e útil para a pessoa (informação, horário, facilidade). Sem motivo novo, não mande.",
+    "RETOMADA (dia 2 ao 30): a conversa esfriou. Volte com um ÂNGULO NOVO: um jeito de voltar que você ainda não usou e que combine com o que a pessoa contou já é motivo para mandar. Só não mande se não sobrou nada diferente a dizer, ou se seria repetir.",
   reativacao: "REATIVAÇÃO (depois de 30 dias): só com pertinência clara. Na dúvida, não mande.",
 };
 
@@ -320,6 +327,31 @@ export function ehDiaSeguinte(ritmo: Ritmo, momentoMin: number): boolean {
   );
 }
 
+/** O que é cada jeito de voltar, para a IA escolher sabendo o que escolhe. */
+export const SOBRE_A_ABORDAGEM: Record<Exclude<Abordagem, "nenhuma">, string> = {
+  terminar_pendencia:
+    "retomar exatamente o que ficou em aberto (um horário oferecido, um dado que falta)",
+  facilitar_decisao: "tirar um peso da decisão: resumir o próximo passo, mostrar que é simples",
+  informacao_util:
+    "trazer um fato do manual que ajuda a pessoa a decidir e que ela ainda não ouviu",
+  isolar_objecao: "perguntar com leveza o que travou (valor, medo, tempo) para poder ajudar",
+  oportunidade_de_horario: "oferecer um ou dois horários concretos",
+  prova_social: "contar, sem inventar, como costuma ser para quem faz esse procedimento",
+  lembrete_leve: "um toque curto e simpático, sem cobrança",
+  pergunta_simples: "uma pergunta que se responde com uma palavra (sim ou não, manhã ou tarde)",
+  retomar_o_objetivo: "lembrar o motivo que a própria pessoa contou para querer o procedimento",
+  duvida_comum:
+    "responder a dúvida que costuma segurar quem está neste ponto (dói? quanto tempo dura? como é o pagamento?), só com o que está no manual",
+  opcao_mais_simples:
+    "apresentar uma porta de entrada menor que exista no manual (avaliação sem custo, uma variação menor do produto)",
+  perguntar_disponibilidade:
+    "em vez de oferecer horário, perguntar qual dia ou turno costuma ser melhor para ela",
+  oferecer_a_equipe:
+    "oferecer que a Dra. ou alguém da equipe explique pessoalmente, se a pessoa preferir",
+  novidade: "avisar de uma condição ou novidade que esteja ATIVA no manual; se não houver, não use",
+  despedida: "encerrar com carinho e deixar a porta aberta; só na última tentativa",
+};
+
 export function instrucaoDoRecovery(alma: string): string {
   return [
     "Você é o Recovery da clínica: decide se vale voltar a falar com uma pessoa que parou de responder, e escreve a mensagem quando vale.",
@@ -328,7 +360,7 @@ export function instrucaoDoRecovery(alma: string): string {
     alma.trim() || "(sem manual)",
     "",
     "REGRAS:",
-    "- 'nao_mandar' é uma resposta certa e frequente. Mande só quando a mensagem ajuda a pessoa a dar o próximo passo.",
+    "- O objetivo é recuperar a conversa: enquanto houver limite e um ângulo novo, vale tentar. 'nao_mandar' é a resposta certa quando a mensagem não ajudaria a pessoa a dar o próximo passo, quando seria repetir, ou quando o momento é ruim para ela.",
     "- Nunca repita a abordagem de uma tentativa anterior nem reescreva a mesma mensagem com outras palavras.",
     "- Nunca culpe nem cobre de forma seca. Um lembrete leve, ligado ao assunto da conversa, é permitido ('ainda tem interesse?', 'conseguiu pensar com calma?').",
     "- Nunca invente desconto, vaga ou preço que não esteja no manual. Urgência só quando for verdade (uma condição ativa que termina mesmo): aí ela ajuda a pessoa a decidir.",
@@ -337,6 +369,9 @@ export function instrucaoDoRecovery(alma: string): string {
     "- 'pausar' se a pessoa pediu um tempo e o prazo ainda não chegou. 'parar' se ela não quer mais contato.",
     '- Se há retorno_combinado, hoje é o dia que a pessoa deu: não pause. Retome lembrando o combinado, leve e sem cobrança ("Oii! Como combinamos, passando pra saber se agora fica bom pra você").',
     "- 'despedida' só na última tentativa do ciclo.",
+    "",
+    "JEITOS DE VOLTAR (o campo abordagem; varie, e escolha o que combina com onde a conversa parou):",
+    ...Object.entries(SOBRE_A_ABORDAGEM).map(([k, v]) => `- ${k}: ${v}.`),
     "",
     "CADÊNCIA (você decide o ritmo, dentro dos limites que o sistema já garante):",
     "- Pense como uma boa atendente: quem estava quase marcando merece um retorno no mesmo dia; quem esfriou merece espaço.",

@@ -1139,7 +1139,7 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
             </dd>
           </div>
           <div>
-            <dt className="font-medium">Retomada · do dia 3 ao dia 30</dt>
+            <dt className="font-medium">Retomada · do dia 2 ao dia 30</dt>
             <dd className="text-muted-foreground">
               A conversa esfriou. Só manda se tiver um motivo novo e útil para a pessoa.
             </dd>

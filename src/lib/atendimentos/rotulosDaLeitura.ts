@@ -130,6 +130,13 @@ export const ABORDAGEM_DO_RECOVERY: Record<string, string> = {
   oportunidade_de_horario: "Oferecer horário",
   prova_social: "Prova social",
   lembrete_leve: "Lembrete leve",
+  pergunta_simples: "Pergunta simples",
+  retomar_o_objetivo: "Lembrar o objetivo",
+  duvida_comum: "Dúvida comum",
+  opcao_mais_simples: "Opção mais simples",
+  perguntar_disponibilidade: "Perguntar disponibilidade",
+  oferecer_a_equipe: "Oferecer a equipe",
+  novidade: "Novidade",
   despedida: "Despedida",
 };
 
@@ -157,7 +164,7 @@ export const SOBRE_O_RITMO: Record<string, { quando: string; busca: string }> = 
   },
   vou_pensar: {
     quando: "Disse que ia pensar ou falar com alguém.",
-    busca: "Dar o tempo que ela pediu e voltar uma vez, com leveza.",
+    busca: "Dar o tempo que ela pediu e voltar com leveza, no máximo duas vezes.",
   },
   combinado: {
     quando: "Deu um dia certo para voltar a falar.",
@@ -165,10 +172,10 @@ export const SOBRE_O_RITMO: Record<string, { quando: string; busca: string }> = 
   },
   data: {
     quando: "Pediu um tempo sem dizer o dia (“agora não”, “mais pra frente”).",
-    busca: "Voltar cerca de uma semana depois, uma vez.",
+    busca: "Voltar cerca de uma semana depois, e mais uma vez se ficar sem resposta.",
   },
   eu_te_chamo: {
     quando: "Disse que ela mesma chama depois, sem prazo.",
-    busca: "Um lembrete leve em poucos dias, uma vez só.",
+    busca: "Um lembrete leve em poucos dias, e mais um depois se ela não responder.",
   },
 };
