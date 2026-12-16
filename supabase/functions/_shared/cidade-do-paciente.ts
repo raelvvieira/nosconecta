@@ -496,3 +496,45 @@ function linhasDaCidadeDita(
   );
   return linhas;
 }
+
+// ── A rede: não fecha horário sem cidade ──────────────────────────────────
+//
+// A seção acima deixa a assistente OFERECER horário pelo palpite do DDD, e
+// isso está certo: perguntar a cidade antes de tudo é burocracia. O que não
+// pode é FECHAR. Cada cidade tem a sua agenda, e um horário fechado na agenda
+// errada é uma pessoa esperada em Porto Alegre que mora em Florianópolis. O
+// DDD não resolve: tem gente de 51 morando em Florianópolis, e o contrário.
+//
+// Em 16/12, numa conversa simulada, ela ofereceu dois horários, a pessoa
+// escolheu um e a consulta foi anotada sem a cidade ter sido dita em momento
+// nenhum. A instrução já pedia a confirmação; isto é o que segura quando o
+// modelo pula.
+
+/**
+ * A resposta está fechando um horário sem a cidade confirmada?
+ *
+ * Só existe a pergunta quando há mais de uma unidade. `cidadeNaResposta` é a
+ * unidade que o modelo confirmou NESTA resposta (a pessoa acabou de dizer).
+ */
+export function fechaSemCidade(p: {
+  fechando: boolean;
+  quantasUnidades: number;
+  confirmadaAntes: boolean;
+  cidadeNaResposta: boolean;
+}): boolean {
+  if (!p.fechando) return false;
+  if (p.quantasUnidades < 2) return false;
+  return !p.confirmadaAntes && !p.cidadeNaResposta;
+}
+
+/** O recado para reescrever. Vai no fim da instrução, só na segunda tentativa. */
+export const CORRECAO_FECHOU_SEM_CIDADE = [
+  "",
+  "## CORREÇÃO DA SUA RESPOSTA",
+  "Sua resposta fechava um horário, mas esta pessoa ainda não disse de que",
+  "cidade é, e cada cidade tem a sua agenda. Reescreva SEM fechar: deixe",
+  "`horarioFechado` vazio, não diga que anotou ou agendou, e mande uma mensagem",
+  "curta confirmando a cidade da unidade dos horários que você ofereceu, em tom",
+  'de confirmação e não de interrogatório: "Você é de Florianópolis, certo?"',
+  "(com o nome da cidade certa). Quando ela responder, você fecha.",
+].join("\n");

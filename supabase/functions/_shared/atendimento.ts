@@ -45,6 +45,8 @@ import { catalogoDeVagas, vagaFechada, type VagaComCodigo } from "./agendamento-
 import { casoEscolhido, catalogoDeCasos, type CasoComCodigo } from "./casos-da-ia.ts";
 import {
   catalogoDeUnidades,
+  CORRECAO_FECHOU_SEM_CIDADE,
+  fechaSemCidade,
   unidadeEscolhida,
   unidadePeloDdd,
   ufDoTelefone,
@@ -1654,6 +1656,30 @@ async function responderComModelo(
     if (corrigida.texto) resposta = corrigida;
     if (horarioAntesDoValor(resposta.texto, daClinica)) {
       console.warn("[atendimento] horário antes do valor mesmo depois da correção");
+    }
+  }
+
+  // ── Não fecha horário sem cidade ────────────────────────────────────────
+  //
+  // Mesma rede, para a agenda certa: fechar sem a pessoa ter dito a cidade
+  // volta uma vez para reescrever como confirmação. Ver `fechaSemCidade`. Se a
+  // segunda sair igual, vai assim mesmo, pela mesma razão da rede de cima.
+  const fechouSemCidade = (r: typeof resposta) =>
+    fechaSemCidade({
+      fechando: !!vagaFechada({ codigo: r.horarioFechado }, catalogoDeVagas(instrucao.horarios)),
+      quantasUnidades: instrucao.unidades.length,
+      confirmadaAntes: !!unidadeConfirmadaId,
+      cidadeNaResposta: !!unidadeEscolhida({ codigo: r.cidadeConfirmada }, instrucao.unidades),
+    });
+  if (fechouSemCidade(resposta)) {
+    const corrigida = await deps.responderComIa(
+      instrucao.texto + "\n" + CORRECAO_FECHOU_SEM_CIDADE,
+      historico,
+      bloco,
+    );
+    if (corrigida.texto) resposta = corrigida;
+    if (fechouSemCidade(resposta)) {
+      console.warn("[atendimento] fechou horário sem cidade mesmo depois da correção");
     }
   }
 

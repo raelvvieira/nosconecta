@@ -7,7 +7,9 @@
 // chega a uma sala vazia.
 import {
   catalogoDeUnidades,
+  CORRECAO_FECHOU_SEM_CIDADE,
   dddDoTelefone,
+  fechaSemCidade,
   secaoDaCidade,
   unidadeEscolhida,
   unidadePeloDdd,
@@ -363,5 +365,30 @@ console.log(`ok — ${feitas} checagens da cidade do paciente`);
     true,
   );
   conferir("V4.1: sem profissionais, sem seção", secaoDeQuemAtende([]), "");
+  // ── Não fecha horário sem cidade (16/12) ────────────────────────────────
+  const fechando = {
+    fechando: true,
+    quantasUnidades: 2,
+    confirmadaAntes: false,
+    cidadeNaResposta: false,
+  };
+  conferir("fechar sem cidade dita volta para reescrever", fechaSemCidade(fechando), true);
+  conferir("oferecer sem fechar passa", fechaSemCidade({ ...fechando, fechando: false }), false);
+  conferir(
+    "cidade confirmada antes passa",
+    fechaSemCidade({ ...fechando, confirmadaAntes: true }),
+    false,
+  );
+  conferir(
+    "cidade dita nesta resposta passa",
+    fechaSemCidade({ ...fechando, cidadeNaResposta: true }),
+    false,
+  );
+  conferir(
+    "uma unidade só não tem o que confirmar",
+    fechaSemCidade({ ...fechando, quantasUnidades: 1 }),
+    false,
+  );
+  conferir("a correção manda não fechar", CORRECAO_FECHOU_SEM_CIDADE.includes("SEM fechar"), true);
   console.log(`ok — ${feitas} checagens com a V4.1`);
 }
