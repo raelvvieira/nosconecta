@@ -2,7 +2,7 @@
 //
 // ── O que roda aqui ─────────────────────────────────────────────────────
 //
-// De 10 em 10 minutos, em cada conta com o Recovery em modo sombra: para cada
+// De 10 em 10 minutos, em cada conta com o Recovery em sombra ou ligado: para cada
 // pessoa com ficha da Leitura da conversa, vê se um momento de avaliar venceu
 // (os momentos dependem de como a conversa parou) e decide — primeiro pelas
 // travas fixas, depois pela IA, que lê a ficha, a conversa e as tentativas
@@ -86,8 +86,12 @@ interface Avaliacao {
   created_at: string;
 }
 
-// deno-lint-ignore no-explicit-any
-async function avaliarConta(agente: any, modo: "sombra" | "ligado") {
+async function avaliarConta(
+  // deno-lint-ignore no-explicit-any
+  agente: any,
+  modoDaConta: "sombra" | "ligado",
+  ligadoDesde: string | null,
+) {
   const ownerId: string = agente.owner_id;
   const agora = new Date();
   if (HORA_SP(agora) < JANELA.inicio || HORA_SP(agora) >= JANELA.fim)
@@ -222,6 +226,13 @@ async function avaliarConta(agente: any, modo: "sombra" | "ligado") {
       equipeJaAvisada: doCiclo.some((a) => a.decisao === "chamar_equipe"),
     });
 
+    // Ligado só vale para conversa que parou depois de ligar. As que já
+    // estavam paradas seguem só avaliadas: ninguém recebe retomada de conversa
+    // antiga de surpresa.
+    const modo: "sombra" | "ligado" =
+      modoDaConta === "ligado" && ligadoDesde && new Date(parada) >= new Date(ligadoDesde)
+        ? "ligado"
+        : "sombra";
     const linhaBase = {
       owner_id: ownerId,
       fone: l.fone,
@@ -346,7 +357,7 @@ async function avaliarConta(agente: any, modo: "sombra" | "ligado") {
       if (resultado === "enviada") enviadas++;
     }
   }
-  return { ownerId, modo, candidatos: candidatos.length, comIa, porRegra, enviadas };
+  return { ownerId, modo: modoDaConta, candidatos: candidatos.length, comIa, porRegra, enviadas };
 }
 
 /**
@@ -481,11 +492,14 @@ Deno.serve(async (req) => {
   try {
     const { data: contas, error: erroContas } = await supabase
       .from("clinicas")
-      .select("owner_id, recovery_modo")
+      .select("owner_id, recovery_modo, recovery_ligado_desde")
       .in("recovery_modo", ["sombra", "ligado"]);
     if (erroContas) throw new Error(erroContas.message);
     const modoDe = new Map(
       (contas ?? []).map((c) => [String(c.owner_id), c.recovery_modo as "sombra" | "ligado"]),
+    );
+    const desdeDe = new Map(
+      (contas ?? []).map((c) => [String(c.owner_id), (c.recovery_ligado_desde as string) ?? null]),
     );
     const donos = [...modoDe.keys()];
     if (!donos.length) return Response.json({ ok: true, clinicas: [] });
@@ -503,7 +517,11 @@ Deno.serve(async (req) => {
         resultado.push(
           semIa
             ? { ownerId: a.owner_id, motivo: semIa }
-            : await avaliarConta(a, modoDe.get(String(a.owner_id)) ?? "sombra"),
+            : await avaliarConta(
+                a,
+                modoDe.get(String(a.owner_id)) ?? "sombra",
+                desdeDe.get(String(a.owner_id)) ?? null,
+              ),
         );
       } catch (e) {
         console.error(`[recovery] falhou em ${a.owner_id}:`, e);

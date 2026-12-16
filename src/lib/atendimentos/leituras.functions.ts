@@ -408,7 +408,11 @@ export const definirModoDoRecovery = createServerFn({ method: "POST" })
     const admin = await clienteAdmin();
     const { error } = await (admin as any)
       .from("clinicas")
-      .update({ recovery_modo: data.modo })
+      .update({
+        recovery_modo: data.modo,
+        // Ligado só envia para o que parar daqui em diante.
+        ...(data.modo === "ligado" ? { recovery_ligado_desde: new Date().toISOString() } : {}),
+      })
       .eq("owner_id", context.ownerId);
     if (error) throw new Error(error.message);
     return { ok: true as const };
