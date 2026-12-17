@@ -46,7 +46,8 @@ const DIA = 24 * HORA;
 /** Minutos depois da parada em que o Recovery AVALIA (não envia). */
 export const MOMENTOS: Record<Ritmo, number[]> = {
   quente: [30, 3 * HORA, 1 * DIA, 2 * DIA, 4 * DIA, 7 * DIA, 14 * DIA],
-  morno: [3 * HORA, 1 * DIA, 2 * DIA, 4 * DIA, 7 * DIA, 14 * DIA, 30 * DIA],
+  // 40 min: quem recebeu o valor e sumiu ainda está com o assunto na cabeça.
+  morno: [40, 3 * HORA, 1 * DIA, 2 * DIA, 4 * DIA, 7 * DIA, 14 * DIA, 30 * DIA],
   frio: [1 * DIA, 3 * DIA, 7 * DIA, 14 * DIA, 30 * DIA],
   vou_pensar: [3 * DIA, 7 * DIA],
   // A pessoa deu um prazo e a leitura virou data: o momento é o próprio dia
@@ -493,7 +494,7 @@ export function instrucaoDoRecovery(alma: string): string {
     "- DIA SEGUINTE: em conversa quente ou morna, a avaliação do dia seguinte é a mais importante. O padrão é MANDAR uma mensagem leve, ligada ao que ficou em aberto. Só não mande se a pessoa pediu um tempo, disse quando voltaria, ou se você já mandou duas vezes sem resposta.",
     "- Olhe os horários em que a pessoa costuma escrever. Se agora é um horário ruim para ela, prefira 'nao_mandar' e peça para olhar de novo num horário melhor.",
     "- Se a pessoa disse quando estaria livre ('depois do trabalho', 'à noite', 'amanhã cedo'), respeite: não mande agora e peça para olhar de novo nesse momento.",
-    "- olhar_de_novo_em_horas: em quantas horas vale olhar esta conversa de novo, quando você tem um motivo para escolher o momento (de 1 a 168). Use 0 para seguir o ritmo normal. O sistema só olha entre 8h e 20h.",
+    "- olhar_de_novo_em_horas: em quantas horas vale olhar esta conversa de novo, quando você tem um motivo para escolher o momento (de 1 a 168). Use 0 para seguir o ritmo normal. O sistema só olha entre 8h e 21h.",
     "- Fora de 'mandar', bolhas fica vazio.",
     "- O motivo é uma frase curta para a equipe ler: por que mandar ou por que não.",
   ].join("\n");

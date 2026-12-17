@@ -61,7 +61,7 @@ const DIAS_PARA_TRAS = 31;
 /** Mensagens da conversa que a IA lê. */
 const MENSAGENS = 30;
 /** Avalia só dentro deste horário (São Paulo), como se fosse mandar. */
-const JANELA = { inicio: 8, fim: 20 };
+const JANELA = { inicio: 8, fim: 21 };
 
 const HORA_SP = (d: Date) =>
   Number(

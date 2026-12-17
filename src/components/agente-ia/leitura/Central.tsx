@@ -969,7 +969,7 @@ export function Recovery({ modo, ligadoDesde }: { modo: Modo; ligadoDesde?: stri
             <div className="grid place-items-center rounded-3xl border border-dashed border-border px-6 py-16 text-center">
               <p className="text-base font-semibold">Nada por aqui ainda</p>
               <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
-                O Recovery avalia de 10 em 10 minutos, das 8h às 20h, as conversas que já têm ficha.
+                O Recovery avalia de 10 em 10 minutos, das 8h às 21h, as conversas que já têm ficha.
               </p>
             </div>
           ) : (
@@ -1009,7 +1009,7 @@ function ComoFunciona({ todas }: { todas: AvaliacaoDoRecovery[] }) {
           Limites que ela não passa
         </p>
         <ul className="grid gap-1.5 text-sm text-muted-foreground">
-          <li>Só das 8h às 20h, olhando as conversas de 10 em 10 minutos.</li>
+          <li>Só das 8h às 21h, olhando as conversas de 10 em 10 minutos.</li>
           <li>
             No dia seguinte, conversa quente ou morna recebe um toque leve por padrão, a não ser que
             a pessoa tenha pedido um tempo.

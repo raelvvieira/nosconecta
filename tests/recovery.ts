@@ -136,7 +136,7 @@ conferir(
 // ── Momentos ──
 conferir(
   "nada antes do primeiro",
-  momentoQueVenceu({ ritmo: "morno", minutosParada: 60, jaAvaliados: [] }),
+  momentoQueVenceu({ ritmo: "morno", minutosParada: 30, jaAvaliados: [] }),
   null,
 );
 conferir(
