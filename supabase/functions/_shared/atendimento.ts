@@ -30,6 +30,7 @@ import { manualEfetivo, montarInstrucao } from "./instrucao-do-agente.ts";
 import { agoraNaClinica, horariosParaOferecer } from "./agenda-da-clinica.ts";
 import { semTravessao } from "./sem-travessao.ts";
 import { emojiNaMedida } from "./emoji-na-medida.ts";
+import { cumprimentoNaHora } from "./cumprimento-na-hora.ts";
 import { cancelarRecuperacao, iniciarRecuperacao } from "./recuperacao-no-banco.ts";
 import { pediuParaParar } from "./recuperacao.ts";
 import { CORRECAO_VALOR_ANTES_DO_HORARIO, horarioAntesDoValor } from "./valor-antes-do-horario.ts";
@@ -731,7 +732,7 @@ export async function atender(
   const jaSaiu = anteriores.map((m) => m.texto);
   const pedacos = prepararBolhas(
     bolhas.map((b) => {
-      const pronta = emojiNaMedida(semTravessao(b), jaSaiu);
+      const pronta = emojiNaMedida(cumprimentoNaHora(semTravessao(b), agora), jaSaiu);
       jaSaiu.push(pronta);
       return pronta;
     }),

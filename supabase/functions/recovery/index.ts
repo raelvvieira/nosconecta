@@ -30,6 +30,7 @@ import { debitDailyUsage, getDailyUsage } from "../_shared/daily-quota.ts";
 import { fichaGuardada, type Ficha } from "../_shared/leitura-da-conversa.ts";
 import { esperaDeDigitacao, normalizarRitmo } from "../_shared/humanizacao.ts";
 import { semTravessao } from "../_shared/sem-travessao.ts";
+import { cumprimentoNaHora } from "../_shared/cumprimento-na-hora.ts";
 import {
   bolhasDaMensagem,
   decisaoConferida,
@@ -415,6 +416,16 @@ async function avaliarConta(
       if (/chave|quota|401|429/i.test(erro)) break;
       continue;
     }
+    // O cumprimento segue o relógio já aqui, antes de gravar: o texto gravado
+    // tem de ser o que sai, porque é por ele que o Recovery reconhece depois
+    // as próprias mensagens.
+    if (decisao.mensagem)
+      decisao = {
+        ...decisao,
+        mensagem: bolhasDaMensagem(decisao.mensagem)
+          .map((b) => cumprimentoNaHora(b, agora))
+          .join("\n\n"),
+      };
     comIa++;
     const u = uso as { entrada: number; saida: number; modelo: string } | null;
     const { data: gravada } = await supabase
