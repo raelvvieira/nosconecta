@@ -567,6 +567,29 @@ export function perguntaDoRecovery(p: {
   ].join("\n");
 }
 
+/**
+ * Alguém da equipe escreveu nesta conversa.
+ *
+ * O Recovery só envia onde quem atende é a IA. Onde a equipe falou, ele segue
+ * avaliando (para a equipe ver o que ele faria), mas não manda: já aconteceu
+ * de ele repetir a pergunta que a equipe tinha feito e de reabrir uma conversa
+ * que a equipe tinha encerrado.
+ *
+ * Mensagem da clínica sem texto (foto de caso, figurinha) não conta: pode ser
+ * da IA. Texto que não bate com nada que a IA escreveu é da equipe, e na
+ * dúvida vale "a equipe falou", que é o lado seguro.
+ */
+export function equipeFalou(
+  mensagens: { from_me: boolean; body?: string | null }[],
+  textosDaIa: Set<string>,
+): boolean {
+  return mensagens.some((m) => {
+    if (!m.from_me) return false;
+    const t = String(m.body ?? "").trim();
+    return !!t && !textosDaIa.has(t);
+  });
+}
+
 /** No máximo três bolhas por retomada. */
 export const MAXIMO_DE_BOLHAS = 3;
 

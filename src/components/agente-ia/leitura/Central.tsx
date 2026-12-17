@@ -882,7 +882,8 @@ export function Recovery({ modo, ligadoDesde }: { modo: Modo; ligadoDesde?: stri
             {ligado && ligadoDesde && (
               <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-1 text-xs text-foreground-secondary">
                 <Clock className="h-3 w-3" />
-                Só envia para conversa que parou depois de {quando(ligadoDesde)}
+                Só envia para conversa que parou depois de {quando(ligadoDesde)}, e só onde a equipe
+                não escreveu
               </p>
             )}
           </div>

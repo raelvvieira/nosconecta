@@ -1,5 +1,6 @@
 // O Recovery unificado: ritmo, momentos, travas e a conferência da decisão.
 import {
+  equipeFalou,
   bolhasDaMensagem,
   decisaoConferida,
   ehDiaSeguinte,
@@ -355,6 +356,33 @@ conferir(
   true,
 );
 conferir("recente antes de antiga", prioridade(base, 60) > prioridade(base, 20 * 1440), true);
+
+// ── Onde a equipe falou, ele não envia ──
+const daIa = new Set(["Oii, tudo bem?", "Me conta, já fez clareamento?"]);
+conferir(
+  "só a IA falou",
+  equipeFalou(
+    [
+      { from_me: false, body: "Olá" },
+      { from_me: true, body: "Oii, tudo bem? " },
+      { from_me: true, body: "" },
+    ],
+    daIa,
+  ),
+  false,
+);
+conferir(
+  "a equipe escreveu",
+  equipeFalou(
+    [
+      { from_me: true, body: "Oii, tudo bem?" },
+      { from_me: true, body: "Nosso consultório fica em Florianópolis" },
+    ],
+    daIa,
+  ),
+  true,
+);
+conferir("só o cliente", equipeFalou([{ from_me: false, body: "Oi" }], daIa), false);
 
 if (falhas.length) {
   console.error(`${falhas.length} falha(s):`);

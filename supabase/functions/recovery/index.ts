@@ -35,6 +35,7 @@ import {
   decisaoConferida,
   faseDoMomento,
   FORMATO_DA_DECISAO,
+  equipeFalou,
   instrucaoDoRecovery,
   INTERVALO_MINIMO,
   MAXIMO_POR_DIA,
@@ -280,10 +281,35 @@ async function avaliarConta(
     // Ligado só vale para conversa que parou depois de ligar. As que já
     // estavam paradas seguem só avaliadas: ninguém recebe retomada de conversa
     // antiga de surpresa.
-    const modo: "sombra" | "ligado" =
+    // E só onde quem atende é a IA: se alguém da equipe escreveu, ele avalia
+    // mas não envia.
+    let modo: "sombra" | "ligado" =
       modoDaConta === "ligado" && ligadoDesde && new Date(parada) >= new Date(ligadoDesde)
         ? "ligado"
         : "sombra";
+    if (modo === "ligado") {
+      const { data: sessoesDaIa } = await supabase
+        .from("ai_agent_sessions")
+        .select("id")
+        .eq("owner_id", ownerId)
+        .eq("contact_id", l.crm_contact_id);
+      const idsSessao = (sessoesDaIa ?? []).map((x) => String(x.id));
+      const { data: daIa } = idsSessao.length
+        ? await supabase
+            .from("ai_agent_messages")
+            .select("content")
+            .eq("owner_id", ownerId)
+            .in("session_id", idsSessao)
+            .eq("direction", "saida")
+            .order("created_at", { ascending: false })
+            .limit(200)
+        : { data: [] };
+      const textosDaIa = new Set([
+        ...textosDele,
+        ...(daIa ?? []).map((x) => String(x.content ?? "").trim()),
+      ]);
+      if (equipeFalou(msgs, textosDaIa)) modo = "sombra";
+    }
     const linhaBase = {
       owner_id: ownerId,
       fone: l.fone,
