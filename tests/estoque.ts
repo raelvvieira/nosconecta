@@ -244,7 +244,7 @@ conferir(
   conferir(
     "saiu só parte do primeiro lote",
     validadeDoItem([lote(10, "2027-06-30"), lote(10, "2027-01-15")], 14, hoje),
-    { dia: "2027-01-15", quantidade: 4, dias: 27, situacao: "vence_logo" },
+    { dia: "2027-01-15", lote: null, quantidade: 4, dias: 27, situacao: "vence_logo" },
   );
   conferir(
     "o que não tem data sai primeiro",

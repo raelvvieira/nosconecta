@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -39,6 +39,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ROTULO_DA_SITUACAO } from "@/lib/estoque/estoque";
 import { getEstoque, type ItemDoEstoque } from "@/lib/estoque/estoque.functions";
 import { formatBRL } from "@/lib/finance/format";
@@ -55,6 +62,9 @@ const searchSchema = z.object({
   unidade: z.string().uuid().optional(),
   /** Só o que está zerado ou acabando. */
   acabando: z.literal(true).optional(),
+  /** Só o que venceu ou vence nos próximos 60 dias. */
+  validade: z.literal(true).optional(),
+  categoria: z.string().max(60).optional(),
   q: z.string().max(60).optional(),
 });
 
@@ -74,6 +84,10 @@ export const Route = createFileRoute("/estoque")({
   component: EstoquePage,
 });
 
+const SEM_CATEGORIA = "Sem categoria";
+const TODAS = "__todas__";
+const diaBr = (dia: string) => dia.split("-").reverse().join("/");
+
 const moedaCurta = (n: number) =>
   new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -91,7 +105,7 @@ type Folha =
   | { tipo: "nota" };
 
 function EstoquePage() {
-  const { unidade, acabando, q } = Route.useSearch();
+  const { unidade, acabando, validade, categoria, q } = Route.useSearch();
   const navigate = Route.useNavigate();
   const buscar = useServerFn(getEstoque);
   const consulta = useQuery({
@@ -104,22 +118,49 @@ function EstoquePage() {
   const fechar = () => setFolha({ tipo: "nenhuma" });
 
   const painel = consulta.data;
-  const mudar = (patch: { unidade?: string; acabando?: true; q?: string }) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const mudar = (patch: {
+    unidade?: string;
+    acabando?: true;
+    validade?: true;
+    categoria?: string;
+    q?: string;
+  }) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const visiveis = useMemo(() => {
     const itens = painel?.itens ?? [];
     const termo = (q ?? "").trim().toLowerCase();
     return itens
-      .filter((i) => !termo || `${i.nome} ${i.categoria ?? ""}`.toLowerCase().includes(termo))
+      .filter(
+        (i) =>
+          !termo ||
+          `${i.nome} ${i.categoria ?? ""} ${i.marcas.join(" ")}`.toLowerCase().includes(termo),
+      )
+      .filter((i) => !categoria || (i.categoria ?? SEM_CATEGORIA) === categoria)
       .filter((i) => !acabando || i.situacao === "zerado" || i.situacao === "critico")
+      .filter((i) => !validade || (i.validade != null && i.validade.situacao !== "ok"))
       .sort((a, b) => {
         // O que pede atenção sobe: os dias que restam, do menor para o maior.
         const da = a.situacao === "zerado" ? -1 : (a.diasRestantes ?? Number.POSITIVE_INFINITY);
         const db = b.situacao === "zerado" ? -1 : (b.diasRestantes ?? Number.POSITIVE_INFINITY);
         return da === db ? a.nome.localeCompare(b.nome, "pt-BR") : da - db;
       });
-  }, [painel, q, acabando]);
+  }, [painel, q, acabando, validade, categoria]);
+
+  // A lista vem separada por categoria, em ordem alfabética; o que não tem
+  // categoria fica por último.
+  const grupos = useMemo(() => {
+    const mapa = new Map<string, ItemDoEstoque[]>();
+    for (const i of visiveis) {
+      const c = i.categoria ?? SEM_CATEGORIA;
+      mapa.set(c, [...(mapa.get(c) ?? []), i]);
+    }
+    return [...mapa.entries()].sort(([a], [b]) =>
+      a === SEM_CATEGORIA ? 1 : b === SEM_CATEGORIA ? -1 : a.localeCompare(b, "pt-BR"),
+    );
+  }, [visiveis]);
+  const comValidadeApertada = (painel?.itens ?? []).filter(
+    (i) => i.validade != null && i.validade.situacao !== "ok",
+  ).length;
 
   const base = {
     itens: painel?.itens ?? [],
@@ -323,6 +364,39 @@ function EstoquePage() {
               >
                 Só os que estão acabando
               </button>
+              {(comValidadeApertada > 0 || validade) && (
+                <button
+                  type="button"
+                  aria-pressed={validade === true}
+                  onClick={() => mudar({ validade: validade ? undefined : true })}
+                  className={cn(
+                    "h-9 rounded-full border px-3 text-xs font-medium transition-colors",
+                    validade
+                      ? "border-warning bg-warning-soft text-warning"
+                      : "border-border/70 bg-card text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Vencidos ou vencendo ({comValidadeApertada})
+                </button>
+              )}
+              {painel.categorias.length > 1 && (
+                <Select
+                  value={categoria ?? TODAS}
+                  onValueChange={(v) => mudar({ categoria: v === TODAS ? undefined : v })}
+                >
+                  <SelectTrigger className="h-9 w-[230px] rounded-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={TODAS}>Todas as categorias</SelectItem>
+                    {painel.categorias.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               <Button
                 variant="outline"
                 className="ml-auto h-9 gap-2 rounded-full"
@@ -353,12 +427,13 @@ function EstoquePage() {
             ) : (
               <div className="mt-4 overflow-hidden rounded-3xl border border-border/70 bg-card shadow-1">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[860px] text-sm">
+                  <table className="w-full min-w-[980px] text-sm">
                     <thead>
                       <tr className="border-b border-border/70 text-left text-xs uppercase tracking-wide text-muted-foreground">
                         <th className="px-4 py-3 font-medium">Item</th>
+                        <th className="px-3 py-3 font-medium">Marca</th>
                         <th className="px-3 py-3 font-medium">Em estoque</th>
-                        <th className="px-3 py-3 font-medium">Por caixa</th>
+                        <th className="px-3 py-3 font-medium">Validade</th>
                         <th className="px-3 py-3 font-medium">Último valor</th>
                         <th className="px-3 py-3 font-medium">Consumo</th>
                         <th className="px-3 py-3 font-medium">Situação</th>
@@ -366,20 +441,36 @@ function EstoquePage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {visiveis.map((i) => (
-                        <LinhaDoItem
-                          key={i.id}
-                          item={i}
-                          aoEditar={() => setFolha({ tipo: "item", item: i })}
-                          aoEntrar={() => setFolha({ tipo: "entrada", itemId: i.id })}
-                          aoSair={() => setFolha({ tipo: "saida", itemId: i.id })}
-                          aoAjustar={() => setFolha({ tipo: "ajuste", itemId: i.id })}
-                        />
+                      {grupos.map(([nomeDoGrupo, itensDoGrupo]) => (
+                        <Fragment key={nomeDoGrupo}>
+                          <tr className="border-b border-border/50 bg-muted/50">
+                            <th
+                              colSpan={8}
+                              scope="colgroup"
+                              className="px-4 py-2 text-left text-xs font-semibold text-foreground"
+                            >
+                              {nomeDoGrupo}
+                              <span className="ml-2 font-normal text-muted-foreground">
+                                {itensDoGrupo.length} {itensDoGrupo.length === 1 ? "item" : "itens"}
+                              </span>
+                            </th>
+                          </tr>
+                          {itensDoGrupo.map((i) => (
+                            <LinhaDoItem
+                              key={i.id}
+                              item={i}
+                              aoEditar={() => setFolha({ tipo: "item", item: i })}
+                              aoEntrar={() => setFolha({ tipo: "entrada", itemId: i.id })}
+                              aoSair={() => setFolha({ tipo: "saida", itemId: i.id })}
+                              aoAjustar={() => setFolha({ tipo: "ajuste", itemId: i.id })}
+                            />
+                          ))}
+                        </Fragment>
                       ))}
                       {!visiveis.length && (
                         <tr>
                           <td
-                            colSpan={7}
+                            colSpan={8}
                             className="px-4 py-8 text-center text-sm text-muted-foreground"
                           >
                             Nenhum item com esse filtro.
@@ -448,37 +539,60 @@ function LinhaDoItem({
     <tr className="border-b border-border/50 last:border-0 hover:bg-muted/40">
       <td className="px-4 py-3">
         <p className="font-medium">{i.nome}</p>
-        {(i.categoria || i.marcas.length > 0) && (
-          <p className="text-xs text-muted-foreground">
-            {[i.categoria, i.marcas.slice(0, 3).join(", ")].filter(Boolean).join(" · ")}
+        {i.observacoes && (
+          <p className="max-w-[340px] truncate text-xs text-muted-foreground" title={i.observacoes}>
+            {i.observacoes}
           </p>
         )}
-        {i.validade && i.validade.situacao !== "ok" && (
-          <span
-            className={cn(
-              "mt-1 inline-block rounded-full px-2 py-0.5 text-2xs font-semibold",
-              i.validade.situacao === "vencido"
-                ? "bg-danger-soft text-danger"
-                : "bg-warning-soft text-warning",
+      </td>
+      <td className="px-3 py-3 text-muted-foreground">
+        {i.marcas.length ? (
+          <>
+            <p className="text-foreground">{i.marcas[0]}</p>
+            {i.marcas.length > 1 && (
+              <p className="text-xs" title={i.marcas.slice(1).join(", ")}>
+                + {i.marcas.slice(1, 3).join(", ")}
+                {i.marcas.length > 3 ? "…" : ""}
+              </p>
             )}
-          >
-            {i.validade.situacao === "vencido" ? "Venceu em " : "Vence em "}
-            {i.validade.dia.split("-").reverse().join("/")}
-          </span>
+          </>
+        ) : (
+          "—"
         )}
       </td>
       <td className="px-3 py-3">
         <p className="font-medium tabular-nums">{i.saldoEmTexto}</p>
-        {i.unidadesPorEmbalagem > 1 && i.saldo > 0 && (
+        {i.unidadesPorEmbalagem > 1 && (
           <p className="text-xs tabular-nums text-muted-foreground">
-            {i.saldo.toLocaleString("pt-BR")} {i.rotuloUnidade}
-            {i.saldo === 1 ? "" : "s"}
+            {i.rotuloEmbalagem} com {i.unidadesPorEmbalagem.toLocaleString("pt-BR")}{" "}
+            {i.rotuloUnidade}s
           </p>
         )}
       </td>
-      <td className="px-3 py-3 tabular-nums text-muted-foreground">
-        {i.unidadesPorEmbalagem.toLocaleString("pt-BR")} {i.rotuloUnidade}
-        {i.unidadesPorEmbalagem === 1 ? "" : "s"}
+      <td className="px-3 py-3 tabular-nums">
+        {i.validade ? (
+          <>
+            <span
+              className={cn(
+                "inline-block rounded-full px-2 py-0.5 text-xs font-semibold",
+                i.validade.situacao === "vencido"
+                  ? "bg-danger-soft text-danger"
+                  : i.validade.situacao === "vence_logo"
+                    ? "bg-warning-soft text-warning"
+                    : "text-foreground",
+                i.validade.situacao === "ok" && "px-0 font-normal",
+              )}
+            >
+              {i.validade.situacao === "vencido" ? "Venceu " : ""}
+              {diaBr(i.validade.dia)}
+            </span>
+            {i.validade.lote && (
+              <p className="text-xs text-muted-foreground">lote {i.validade.lote}</p>
+            )}
+          </>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
       </td>
       <td className="px-3 py-3 tabular-nums">
         {i.compra ? (

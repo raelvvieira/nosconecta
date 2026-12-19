@@ -322,6 +322,8 @@ export interface ValidadeDoItem {
   dia: string;
   /** Quanto do saldo vence nesse dia. */
   quantidade: number;
+  /** O lote dessa validade, quando o rótulo trazia. */
+  lote: string | null;
   dias: number;
   situacao: SituacaoDaValidade;
 }
@@ -358,6 +360,7 @@ export function validadeDoItem(
     const dias = diasEntre(hoje, dia);
     return {
       dia,
+      lote: l.lote,
       quantidade: Math.min(saldo, l.quantidade - saiuDosDatados),
       dias,
       situacao: dias < 0 ? "vencido" : dias <= DIAS_DO_AVISO_DE_VALIDADE ? "vence_logo" : "ok",
