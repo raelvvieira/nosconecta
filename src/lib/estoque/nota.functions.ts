@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { exigeEstoque } from "@/lib/auth/area.middleware";
 import { resolveUnitId } from "@/lib/auth/resolve-unit";
 import { clinicTodayStr } from "@/lib/date";
-import { custoPorUnidade, emUnidades } from "@/lib/estoque/estoque";
+import { custoPorUnidade, emUnidades, validadeDoRotulo } from "@/lib/estoque/estoque";
 import {
   catalogoDeItens,
   diaDoLancamento,
@@ -197,7 +197,24 @@ export const lerArquivosDeEstoque = createServerFn({ method: "POST" })
       .eq("ativo", true)
       .order("nome");
     if (error) throw new Error(error.message);
+    // As marcas que cada item já recebeu: é o que mostra ao modelo que o mesmo
+    // produto de outra marca cai no mesmo item.
+    const { data: marcasDb } = await supabase
+      .from("estoque_movimentos")
+      .select("item_id, marca")
+      .eq("owner_id", context.ownerId)
+      .not("marca", "is", null)
+      .order("ocorreu_em", { ascending: false })
+      .limit(3000);
+    const marcasPorItem = new Map<string, string[]>();
+    for (const m of (marcasDb ?? []) as { item_id: string; marca: string }[]) {
+      const lista = marcasPorItem.get(String(m.item_id)) ?? [];
+      const marca = String(m.marca).trim();
+      if (marca && !lista.some((x) => x.toLowerCase() === marca.toLowerCase())) lista.push(marca);
+      marcasPorItem.set(String(m.item_id), lista);
+    }
     const conhecidos: ItemConhecido[] = ((itensDb ?? []) as Record<string, unknown>[]).map((i) => ({
+      marcas: marcasPorItem.get(String(i.id)) ?? [],
       id: String(i.id),
       nome: String(i.nome),
       categoria: (i.categoria as string | null) ?? null,
@@ -252,6 +269,9 @@ interface LinhaParaLancar {
   caixas: number;
   avulsas: number;
   custoTotal: number | null;
+  marca?: string | null;
+  lote?: string | null;
+  validade?: string | null;
 }
 
 export const lancarLeituraDeEstoque = createServerFn({ method: "POST" })
@@ -279,8 +299,20 @@ export const lancarLeituraDeEstoque = createServerFn({ method: "POST" })
           l.custoTotal == null || String(l.custoTotal) === "" ? null : numero(l.custoTotal);
         if (custo != null && (custo < 0 || custo > 100_000_000))
           throw new Error(`Linha ${n + 1}: valor inválido.`);
+        const rotulo = {
+          marca: texto(l.marca, 80) || null,
+          lote: texto(l.lote, 60) || null,
+          validade: validadeDoRotulo(l.validade),
+        };
         if (l.itemId)
-          return { itemId: String(l.itemId), novoItem: null, caixas, avulsas, custoTotal: custo };
+          return {
+            itemId: String(l.itemId),
+            novoItem: null,
+            caixas,
+            avulsas,
+            custoTotal: custo,
+            ...rotulo,
+          };
         const nome = texto(l.novoItem?.nome, 120);
         const por = numero(l.novoItem?.unidadesPorEmbalagem ?? 1);
         if (!nome) throw new Error(`Linha ${n + 1}: dê um nome ao item novo.`);
@@ -298,6 +330,7 @@ export const lancarLeituraDeEstoque = createServerFn({ method: "POST" })
           caixas,
           avulsas,
           custoTotal: custo,
+          ...rotulo,
         };
       });
       return {
@@ -418,7 +451,14 @@ export const lancarLeituraDeEstoque = createServerFn({ method: "POST" })
         const por = l.itemId
           ? (porEmbalagemDoItem.get(l.itemId) ?? 1)
           : (l.novoItem?.unidadesPorEmbalagem ?? 1);
-        return { itemId, unidades: emUnidades(l.caixas, l.avulsas, por), custoTotal: l.custoTotal };
+        return {
+          itemId,
+          unidades: emUnidades(l.caixas, l.avulsas, por),
+          custoTotal: l.custoTotal,
+          marca: l.marca,
+          lote: l.lote,
+          validade: l.validade,
+        };
       });
       if (linhas.some((l) => !l.itemId))
         throw new Error("Não foi possível identificar um dos itens.");
@@ -465,6 +505,9 @@ export const lancarLeituraDeEstoque = createServerFn({ method: "POST" })
             custo_unitario: l.custoTotal == null ? null : custoPorUnidade(l.custoTotal, l.unidades),
             fornecedor: data.documento.fornecedor || null,
             motivo: motivoPadrao,
+            marca: l.marca,
+            lote: l.lote,
+            validade: l.validade,
           }));
         semMudanca = linhas.length - movimentos.length;
       }

@@ -256,6 +256,9 @@ export function FolhaDeEntrada({
   const [valor, setValor] = useState("");
   const [valorEh, setValorEh] = useState<"total" | "caixa">("total");
   const [fornecedor, setFornecedor] = useState("");
+  const [marca, setMarca] = useState("");
+  const [lote, setLote] = useState("");
+  const [validade, setValidade] = useState("");
 
   useEffect(() => {
     if (!base.aberto) return;
@@ -264,6 +267,9 @@ export function FolhaDeEntrada({
     setAvulsas("");
     setValor("");
     setFornecedor("");
+    setMarca("");
+    setLote("");
+    setValidade("");
     setValorEh("total");
   }, [base.aberto, itemInicial]);
 
@@ -291,6 +297,9 @@ export function FolhaDeEntrada({
               : { custoPorEmbalagem: pago }
             : {}),
           fornecedor: fornecedor || null,
+          marca: marca || null,
+          lote: lote || null,
+          validade: validade || null,
         },
       }),
     onSuccess: () => depois("Entrada registrada."),
@@ -339,6 +348,28 @@ export function FolhaDeEntrada({
           Fica {moeda(porPeca, 4)} por {item?.rotuloUnidade ?? "unidade"} · {moeda(total)} no total.
         </p>
       )}
+      <Campo rotulo="Marca (opcional)">
+        <Input
+          value={marca}
+          onChange={(e) => setMarca(e.target.value)}
+          maxLength={80}
+          list="marcas-do-item"
+          placeholder={item?.marcas[0] ?? ""}
+        />
+        <datalist id="marcas-do-item">
+          {(item?.marcas ?? []).map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+      </Campo>
+      <div className="grid grid-cols-2 gap-3">
+        <Campo rotulo="Lote (opcional)">
+          <Input value={lote} onChange={(e) => setLote(e.target.value)} maxLength={60} />
+        </Campo>
+        <Campo rotulo="Validade (opcional)">
+          <Input type="date" value={validade} onChange={(e) => setValidade(e.target.value)} />
+        </Campo>
+      </div>
       <Campo rotulo="Fornecedor (opcional)">
         <Input value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} maxLength={80} />
       </Campo>

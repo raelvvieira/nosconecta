@@ -85,7 +85,7 @@ conferir("instrução proíbe inventar", instrucaoDaLeitura("nota").includes("N�
 conferir(
   "o formato exige todos os campos da linha",
   (FORMATO_DA_LEITURA.schema as any).properties.linhas.items.required.length,
-  10,
+  14,
 );
 
 // ── Números e datas ─────────────────────────────────────────────────────────
@@ -382,6 +382,77 @@ conferir("sem data", diaDoLancamento("", "2026-11-15"), null);
 conferir("marca da nota", marcaDaNota("5531", "Dental Sul"), "Nota 5531 · Dental Sul");
 conferir("marca sem fornecedor", marcaDaNota("5531", ""), "Nota 5531");
 conferir("sem número não há marca", marcaDaNota("", "Dental Sul"), null);
+
+// ── Marca, lote e validade ─────────────────────────────────────────────────
+{
+  const comMarcas = catalogoDeItens([{ ...conhecidos[0], marcas: ["Supermax", "Descarpack"] }]);
+  const p2 = pedidoDaLeitura({ itens: comMarcas, observacao: "", arquivos: 1 });
+  conferir(
+    "o pedido mostra as marcas já compradas",
+    p2.includes("marcas já compradas: Supermax, Descarpack"),
+    true,
+  );
+  conferir(
+    "a regra da marca está na instrução",
+    instrucaoDaLeitura("nota").includes("A MARCA NÃO SEPARA"),
+    true,
+  );
+  conferir(
+    "a regra da especificação está na instrução",
+    instrucaoDaLeitura("nota").includes("A ESPECIFICAÇÃO SEPARA"),
+    true,
+  );
+  const linha = (extra: Record<string, unknown>) => ({
+    descricao: "LUVA PROC LATEX M CX100 MEDIX",
+    codigoDoItem: "",
+    quantidade: 2,
+    medida: "embalagem",
+    unidadesPorEmbalagem: 100,
+    valorTotal: 60,
+    valorUnitario: null,
+    categoria: "Descartáveis",
+    confianca: "alta",
+    observacao: "",
+    ...extra,
+  });
+  const r = lerRespostaDaLeitura(
+    JSON.stringify({
+      fornecedor: "",
+      data: "",
+      numero: "",
+      total: null,
+      linhas: [
+        linha({
+          codigoDoItem: "I1",
+          produto: "Luva de procedimento M",
+          marca: "Medix",
+          lote: "L123",
+          validade: "2028-03",
+        }),
+        linha({
+          descricao: "SUGADOR PCT40 SSPLUS",
+          produto: "Sugador descartável",
+          marca: "SSPlus",
+          validade: "31/12/2027",
+        }),
+      ],
+      avisos: [],
+    }),
+    itens,
+    "nota",
+  );
+  conferir("outra marca cai no item cadastrado", r.linhas[0].itemId, "uuid-luva");
+  conferir("a marca vem na linha", r.linhas[0].marca, "Medix");
+  conferir("o lote vem na linha", r.linhas[0].lote, "L123");
+  conferir("validade de mês vira o último dia", r.linhas[0].validade, "2028-03-31");
+  conferir(
+    "item novo nasce sem a marca no nome",
+    r.linhas[1].novoItem?.nome,
+    "Sugador descartável",
+  );
+  conferir("validade fora do formato fica vazia", r.linhas[1].validade, "");
+  conferir("resposta antiga, sem os campos, continua valendo", lida.linhas[0].marca, "");
+}
 
 if (falhas.length) {
   console.error(falhas.join("\n"));

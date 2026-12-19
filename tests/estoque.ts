@@ -5,6 +5,9 @@
 // dias, ajuste de contagem virar "gasto", ou um item quase no fim aparecer
 // verde.
 import {
+  marcasDoItem,
+  validadeDoItem,
+  validadeDoRotulo,
   comprasNoPeriodo,
   consumoMedio,
   corDoNivel,
@@ -216,6 +219,54 @@ conferir(
   ),
   150,
 );
+
+// ── Marca e validade ───────────────────────────────────────────────────────
+{
+  const hoje = "2026-12-19";
+  const lote = (quantidade: number, validade: string | null, marca: string | null = null) => ({
+    quantidade,
+    validade,
+    marca,
+    lote: null,
+  });
+  conferir("sem saldo não há validade", validadeDoItem([lote(10, "2027-01-01")], 0, hoje), null);
+  conferir("sem data anotada não há validade", validadeDoItem([lote(10, null)], 10, hoje), null);
+  conferir(
+    "prateleira cheia: vale a mais próxima",
+    validadeDoItem([lote(10, "2027-06-30"), lote(10, "2027-01-15")], 20, hoje)?.dia,
+    "2027-01-15",
+  );
+  conferir(
+    "o que saiu veio do lote que vence antes",
+    validadeDoItem([lote(10, "2027-06-30"), lote(10, "2027-01-15")], 10, hoje)?.dia,
+    "2027-06-30",
+  );
+  conferir(
+    "saiu só parte do primeiro lote",
+    validadeDoItem([lote(10, "2027-06-30"), lote(10, "2027-01-15")], 14, hoje),
+    { dia: "2027-01-15", quantidade: 4, dias: 27, situacao: "vence_logo" },
+  );
+  conferir(
+    "o que não tem data sai primeiro",
+    validadeDoItem([lote(10, null), lote(5, "2025-09-15")], 5, hoje)?.situacao,
+    "vencido",
+  );
+  conferir(
+    "longe do vencimento fica ok",
+    validadeDoItem([lote(5, "2028-01-01")], 5, hoje)?.situacao,
+    "ok",
+  );
+  conferir(
+    "marcas: a mais recente primeiro, sem repetir",
+    marcasDoItem([lote(1, null, "D Care"), lote(1, null, "Descarpack"), lote(1, null, "d care")]),
+    ["d care", "Descarpack"],
+  );
+  conferir("validade só com mês vira o último dia", validadeDoRotulo("2027-02"), "2027-02-28");
+  conferir("validade completa passa", validadeDoRotulo("2027-02-10"), "2027-02-10");
+  conferir("dia que não existe é recusado", validadeDoRotulo("2027-02-31"), null);
+  conferir("mês 13 é recusado", validadeDoRotulo("2027-13"), null);
+  conferir("texto solto é recusado", validadeDoRotulo("fev/27"), null);
+}
 
 if (falhas.length) {
   console.error(falhas.join("\n"));

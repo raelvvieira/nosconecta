@@ -18,6 +18,11 @@ import {
   type SituacaoDoEstoque,
   type TipoDeMovimento,
   type UltimaCompra,
+  type LoteDoEstoque,
+  type ValidadeDoItem,
+  marcasDoItem,
+  validadeDoItem,
+  validadeDoRotulo,
 } from "@/lib/estoque/estoque";
 
 // O estoque. Toda consulta filtra por `owner_id` (nunca confiar só na regra do
@@ -50,6 +55,10 @@ export interface ItemDoEstoque {
   nivel: number;
   cor: string;
   compra: UltimaCompra | null;
+  /** As marcas que já entraram neste item, a mais recente primeiro. */
+  marcas: string[];
+  /** A validade mais próxima do que ainda está na prateleira. */
+  validade: ValidadeDoItem | null;
   /** Saldo de cada unidade da clínica, para quem vê todas. */
   porUnidade: { unitId: string; saldo: number }[];
 }
@@ -154,6 +163,33 @@ export const getEstoque = createServerFn({ method: "GET" })
       return q;
     });
 
+    // Tudo que já entrou, sem limite de data: é daí que saem as marcas e a
+    // validade do que ainda está na prateleira (um lote antigo e parado é
+    // justamente o que vence).
+    const entradasBrutas = await lerTodasAsLinhas((de, ate) => {
+      let q = supabase
+        .from("estoque_movimentos")
+        .select("item_id, quantidade, marca, lote, validade")
+        .eq("owner_id", context.ownerId)
+        .gt("quantidade", 0)
+        .order("ocorreu_em", { ascending: true })
+        .range(de, ate);
+      if (unidadeAtual) q = q.eq("unit_id", unidadeAtual);
+      return q;
+    });
+    const lotesPorItem = new Map<string, LoteDoEstoque[]>();
+    for (const e of entradasBrutas) {
+      const id = String(e.item_id);
+      const lista = lotesPorItem.get(id) ?? [];
+      lista.push({
+        quantidade: numero(e.quantidade),
+        marca: (e.marca as string | null) ?? null,
+        lote: (e.lote as string | null) ?? null,
+        validade: (e.validade as string | null) ?? null,
+      });
+      lotesPorItem.set(id, lista);
+    }
+
     const saldoPorItem = new Map<string, number>();
     const porUnidadePorItem = new Map<string, { unitId: string; saldo: number }[]>();
     for (const s of (saldosBrutos ?? []) as {
@@ -220,6 +256,8 @@ export const getEstoque = createServerFn({ method: "GET" })
         nivel: leitura.nivel,
         cor: leitura.cor,
         compra: ultimaCompra(movs, porEmbalagem),
+        marcas: marcasDoItem(lotesPorItem.get(id) ?? []),
+        validade: validadeDoItem(lotesPorItem.get(id) ?? [], saldo, hoje),
         porUnidade: porUnidadePorItem.get(id) ?? [],
       };
     });
@@ -387,6 +425,10 @@ export const registrarEntradaDeEstoque = createServerFn({ method: "POST" })
         custoTotal?: number | null;
         custoPorEmbalagem?: number | null;
         fornecedor?: string | null;
+        marca?: string | null;
+        lote?: string | null;
+        /** AAAA-MM-DD ou AAAA-MM. */
+        validade?: string | null;
       },
     ) => {
       if (!input?.itemId) throw new Error("Escolha o item.");
@@ -402,6 +444,9 @@ export const registrarEntradaDeEstoque = createServerFn({ method: "POST" })
             ? null
             : positivo(input.custoPorEmbalagem, "Valor da caixa", 100_000_000),
         fornecedor: texto(input.fornecedor, 80) || null,
+        marca: texto(input.marca, 80) || null,
+        lote: texto(input.lote, 60) || null,
+        validade: validadeDoRotulo(input.validade),
       };
     },
   )
@@ -422,6 +467,9 @@ export const registrarEntradaDeEstoque = createServerFn({ method: "POST" })
       custo_total: custoTotal,
       custo_unitario: custoTotal == null ? null : custoPorUnidade(custoTotal, unidades),
       fornecedor: data.fornecedor,
+      marca: data.marca,
+      lote: data.lote,
+      validade: data.validade,
     });
     return { ok: true, unidades };
   });

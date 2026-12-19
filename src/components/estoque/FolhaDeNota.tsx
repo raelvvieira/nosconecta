@@ -130,6 +130,9 @@ interface LinhaEditavel {
   caixas: string;
   avulsas: string;
   valor: string;
+  marca: string;
+  lote: string;
+  validade: string;
   confianca: "alta" | "media" | "baixa";
   avisos: string[];
 }
@@ -148,6 +151,9 @@ function linhasEditaveis(leitura: LeituraDaNota): LinhaEditavel[] {
     caixas: texto(l.caixas),
     avulsas: texto(l.avulsas),
     valor: l.custoTotal == null ? "" : texto(l.custoTotal),
+    marca: l.marca,
+    lote: l.lote,
+    validade: l.validade,
     confianca: l.confianca,
     avisos: l.avisos,
   }));
@@ -278,6 +284,9 @@ export function FolhaDeNota({
               caixas: lerNumero(l.caixas),
               avulsas: lerNumero(l.avulsas),
               custoTotal: modo === "contagem" || !l.valor.trim() ? null : lerNumero(l.valor),
+              marca: l.marca || null,
+              lote: l.lote || null,
+              validade: l.validade || null,
             })),
         },
       }),
@@ -631,6 +640,55 @@ export function FolhaDeNota({
                             </div>
                           )}
                         </div>
+
+                        {modo !== "contagem" && (
+                          <div className="grid grid-cols-3 gap-3">
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Marca</Label>
+                              <Input
+                                value={l.marca}
+                                onChange={(e) => mudarLinha(l.chave, { marca: e.target.value })}
+                                maxLength={80}
+                                placeholder="—"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Lote</Label>
+                              <Input
+                                value={l.lote}
+                                onChange={(e) => mudarLinha(l.chave, { lote: e.target.value })}
+                                maxLength={60}
+                                placeholder="—"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Validade</Label>
+                              <Input
+                                type="date"
+                                value={l.validade}
+                                onChange={(e) => mudarLinha(l.chave, { validade: e.target.value })}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {(() => {
+                          const escolhido = itens.find((i) => i.id === l.itemId);
+                          const nova =
+                            escolhido &&
+                            l.marca.trim() &&
+                            escolhido.marcas.length > 0 &&
+                            !escolhido.marcas.some(
+                              (m) => m.toLowerCase() === l.marca.trim().toLowerCase(),
+                            );
+                          return nova ? (
+                            <p className="text-xs text-muted-foreground">
+                              Marca nova neste item (antes:{" "}
+                              {escolhido.marcas.slice(0, 3).join(", ")}
+                              ). Soma no mesmo saldo.
+                            </p>
+                          ) : null;
+                        })()}
 
                         {l.avisos.length > 0 && (
                           <ul className="space-y-0.5 text-xs text-warning">

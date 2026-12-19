@@ -448,7 +448,24 @@ function LinhaDoItem({
     <tr className="border-b border-border/50 last:border-0 hover:bg-muted/40">
       <td className="px-4 py-3">
         <p className="font-medium">{i.nome}</p>
-        {i.categoria && <p className="text-xs text-muted-foreground">{i.categoria}</p>}
+        {(i.categoria || i.marcas.length > 0) && (
+          <p className="text-xs text-muted-foreground">
+            {[i.categoria, i.marcas.slice(0, 3).join(", ")].filter(Boolean).join(" · ")}
+          </p>
+        )}
+        {i.validade && i.validade.situacao !== "ok" && (
+          <span
+            className={cn(
+              "mt-1 inline-block rounded-full px-2 py-0.5 text-2xs font-semibold",
+              i.validade.situacao === "vencido"
+                ? "bg-danger-soft text-danger"
+                : "bg-warning-soft text-warning",
+            )}
+          >
+            {i.validade.situacao === "vencido" ? "Venceu em " : "Vence em "}
+            {i.validade.dia.split("-").reverse().join("/")}
+          </span>
+        )}
       </td>
       <td className="px-3 py-3">
         <p className="font-medium tabular-nums">{i.saldoEmTexto}</p>

@@ -300,3 +300,91 @@ export function comprasNoPeriodo(
     2,
   );
 }
+
+// ── Marca e validade ────────────────────────────────────────────────────────
+
+/** Uma entrada (ou contagem) que trouxe marca, lote ou validade. */
+export interface LoteDoEstoque {
+  quantidade: number;
+  marca: string | null;
+  lote: string | null;
+  /** AAAA-MM-DD, ou `null` quando o rótulo não trazia. */
+  validade: string | null;
+}
+
+export type SituacaoDaValidade = "vencido" | "vence_logo" | "ok";
+
+/** Até quantos dias antes do vencimento o item já pede atenção. */
+export const DIAS_DO_AVISO_DE_VALIDADE = 60;
+
+export interface ValidadeDoItem {
+  /** A validade mais próxima entre o que ainda deve estar na prateleira. */
+  dia: string;
+  /** Quanto do saldo vence nesse dia. */
+  quantidade: number;
+  dias: number;
+  situacao: SituacaoDaValidade;
+}
+
+/**
+ * A validade que mais aperta, dado o saldo de hoje.
+ *
+ * O sistema não sabe de qual lote saiu cada peça, então supõe o uso normal de
+ * uma prateleira: o que já saiu veio primeiro do que não tinha validade
+ * anotada e, depois, do que vence antes. O que sobra é o saldo de hoje, e a
+ * validade mais próxima dentro dele é a que vale.
+ */
+export function validadeDoItem(
+  lotes: readonly LoteDoEstoque[],
+  saldo: number,
+  hoje: string,
+): ValidadeDoItem | null {
+  if (!(saldo > 0)) return null;
+  const positivos = lotes.filter((l) => l.quantidade > 0);
+  const entrou = positivos.reduce((t, l) => t + l.quantidade, 0);
+  const semData = positivos.filter((l) => !l.validade).reduce((t, l) => t + l.quantidade, 0);
+  // O que já saiu além do que não tinha data come os lotes datados, do mais
+  // antigo para o mais novo.
+  let saiuDosDatados = Math.max(0, entrou - saldo - semData);
+  const comData = positivos
+    .filter((l) => !!l.validade)
+    .sort((a, b) => String(a.validade).localeCompare(String(b.validade)));
+  for (const l of comData) {
+    if (saiuDosDatados >= l.quantidade - 1e-9) {
+      saiuDosDatados -= l.quantidade;
+      continue;
+    }
+    const dia = String(l.validade);
+    const dias = diasEntre(hoje, dia);
+    return {
+      dia,
+      quantidade: Math.min(saldo, l.quantidade - saiuDosDatados),
+      dias,
+      situacao: dias < 0 ? "vencido" : dias <= DIAS_DO_AVISO_DE_VALIDADE ? "vence_logo" : "ok",
+    };
+  }
+  return null;
+}
+
+/** As marcas já vistas de um item, a mais recente primeiro, sem repetir. */
+export function marcasDoItem(lotes: readonly LoteDoEstoque[]): string[] {
+  const vistas = new Map<string, string>();
+  for (const l of [...lotes].reverse()) {
+    const m = (l.marca ?? "").trim();
+    if (m && !vistas.has(m.toLowerCase())) vistas.set(m.toLowerCase(), m);
+  }
+  return [...vistas.values()];
+}
+
+/** "AAAA-MM-DD" ou "AAAA-MM" (vale o último dia do mês); o resto é nulo. */
+export function validadeDoRotulo(v: unknown): string | null {
+  const t = typeof v === "string" ? v.trim() : "";
+  const mes = /^(\d{4})-(\d{2})$/.exec(t);
+  if (mes) {
+    const ultimo = new Date(Date.UTC(Number(mes[1]), Number(mes[2]), 0));
+    return Number(mes[2]) >= 1 && Number(mes[2]) <= 12 ? ultimo.toISOString().slice(0, 10) : null;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return null;
+  const d = new Date(`${t}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t ? null : t;
+}

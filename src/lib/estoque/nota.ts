@@ -8,7 +8,7 @@
 // O modelo recebe a lista de itens que a clínica já cadastrou, com um código
 // curto (I1, I2…). Assim "Luva nitrílica M cx c/100" na nota casa com o item
 // "Luva de procedimento M" já existente, em vez de nascer um item duplicado.
-import { emCaixas, emUnidades } from "./estoque";
+import { emCaixas, emUnidades, validadeDoRotulo } from "./estoque";
 
 export type ModoDaLeitura = "nota" | "produtos" | "contagem";
 
@@ -38,6 +38,8 @@ export interface ItemConhecido {
   rotuloEmbalagem: string;
   rotuloUnidade: string;
   unidadesPorEmbalagem: number;
+  /** As marcas que já entraram neste item, para o modelo ver que marca não separa. */
+  marcas?: string[];
 }
 
 /** No máximo isto vai ao modelo: uma lista maior estoura o pedido sem ajudar. */
@@ -62,6 +64,11 @@ const REGRAS_COMUNS = [
   "Uma linha para cada produto diferente. Não some produtos diferentes e não repita o mesmo produto.",
   "Se uma linha parece ser frete, imposto, desconto ou total, NÃO a coloque em `linhas`: use `avisos` ou o valor total do documento.",
   "Casamento com o que já está cadastrado: se a linha for claramente o mesmo produto de um item da lista, devolva o código dele em `codigoDoItem` (I1, I2…). Se não houver correspondência segura, devolva vazio. Na dúvida, vazio: criar um item novo é melhor que somar no item errado.",
+  "A MARCA NÃO SEPARA PRODUTOS DE CONSUMO. Luva, agulha, seringa, gaze, sugador, babador, fio de sutura, álcool, anestésico: o mesmo produto de outra marca é o MESMO item da lista, mesmo que a lista mostre outras marcas. Case pelo que o produto é e pela especificação.",
+  "A ESPECIFICAÇÃO SEPARA. Tamanho (P, M, 6,5), calibre (27G, 30G), comprimento, concentração (16%, 22%, 35%), volume da apresentação (seringa de 1 ml e de 10 ml) e cor, quando o item cadastrado diz a cor, fazem produtos diferentes. Se a linha não diz a especificação que o item cadastrado tem, não case: deixe vazio e explique em `observacao`.",
+  "EXCEÇÃO: quando o nome comercial É o produto (preenchedor, bioestimulador, toxina botulínica, clareador, resina, adesivo: Radiesse, Xeomin, Whiteness), só case com o item de mesmo nome comercial. Radiesse não é Belotero.",
+  "`produto` é o nome do produto SEM a marca e sem a quantidade da embalagem, do jeito que uma clínica chamaria: 'Luva nitrílica preta, tamanho M', 'Agulha gengival curta 30G'. Quando o nome comercial é o produto, `produto` é o nome comercial.",
+  "`marca` é o fabricante ou a marca impressa. `lote` é o número do lote. `validade` é AAAA-MM-DD, ou AAAA-MM quando só há mês e ano. Os três só quando estiverem escritos: senão, vazio.",
 ];
 
 const REGRAS_DO_MODO: Record<ModoDaLeitura, string[]> = {
@@ -97,7 +104,7 @@ export function pedidoDaLeitura(args: {
     ? args.itens
         .map(
           (i) =>
-            `${i.codigo} | ${i.nome} | vem em ${i.rotuloEmbalagem} com ${i.unidadesPorEmbalagem} ${i.rotuloUnidade}(s)`,
+            `${i.codigo} | ${i.nome} | vem em ${i.rotuloEmbalagem} com ${i.unidadesPorEmbalagem} ${i.rotuloUnidade}(s)${i.marcas?.length ? ` | marcas já compradas: ${i.marcas.slice(0, 4).join(", ")}` : ""}`,
         )
         .join("\n")
     : "(nenhum item cadastrado ainda)";
@@ -143,6 +150,10 @@ export const FORMATO_DA_LEITURA = {
           additionalProperties: false,
           required: [
             "descricao",
+            "produto",
+            "marca",
+            "lote",
+            "validade",
             "codigoDoItem",
             "quantidade",
             "medida",
@@ -155,6 +166,10 @@ export const FORMATO_DA_LEITURA = {
           ],
           properties: {
             descricao: { type: "string", description: "O nome do produto como está no documento." },
+            produto: { type: "string", description: "O produto sem a marca." },
+            marca: { type: "string", description: "Marca ou fabricante, ou vazio." },
+            lote: { type: "string", description: "Número do lote, ou vazio." },
+            validade: { type: "string", description: "AAAA-MM-DD ou AAAA-MM, ou vazio." },
             codigoDoItem: { type: "string", description: "I1, I2… do item cadastrado, ou vazio." },
             quantidade: { type: "number" },
             medida: { type: "string", enum: ["embalagem", "unidade"] },
@@ -198,6 +213,11 @@ export interface LinhaProposta {
   /** Total em unidades, já considerando a embalagem do item. */
   unidades: number;
   custoTotal: number | null;
+  /** O que o rótulo ou a nota trouxe desta compra. Vazio quando não trouxe. */
+  marca: string;
+  lote: string;
+  /** AAAA-MM-DD, ou vazio. */
+  validade: string;
   confianca: "alta" | "media" | "baixa";
   avisos: string[];
 }
@@ -341,7 +361,9 @@ export function lerRespostaDaLeitura(
       novoItem: conhecido
         ? null
         : {
-            nome: descricao,
+            // O item novo nasce com o nome do PRODUTO, sem a marca: a próxima
+            // compra, de outra marca, cai nele em vez de abrir outro item.
+            nome: texto(l.produto, 120) || descricao,
             categoria: texto(l.categoria, 60) || null,
             rotuloEmbalagem: "caixa",
             rotuloUnidade: "unidade",
@@ -351,6 +373,9 @@ export function lerRespostaDaLeitura(
       avulsas,
       unidades,
       custoTotal,
+      marca: texto(l.marca, 80),
+      lote: texto(l.lote, 60),
+      validade: validadeDoRotulo(texto(l.validade, 10)) ?? "",
       confianca: confiancaLida,
       avisos: avisosDaLinha,
     });
