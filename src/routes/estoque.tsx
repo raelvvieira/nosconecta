@@ -65,6 +65,8 @@ const searchSchema = z.object({
   /** Só o que venceu ou vence nos próximos 60 dias. */
   validade: z.literal(true).optional(),
   categoria: z.string().max(60).optional(),
+  /** Como a lista vem ordenada; sem isto, separada por categoria. */
+  ordem: z.enum(["nivel", "nome", "validade", "menos", "mais", "marca"]).optional(),
   q: z.string().max(60).optional(),
 });
 
@@ -88,6 +90,27 @@ const SEM_CATEGORIA = "Sem categoria";
 const TODAS = "__todas__";
 const diaBr = (dia: string) => dia.split("-").reverse().join("/");
 
+const POR_CATEGORIA = "__categoria__";
+type Ordem = "nivel" | "nome" | "validade" | "menos" | "mais" | "marca";
+
+/** A faixa de nível: quantos dos 4 gomos acendem, e em que cor. */
+const FAIXA: Record<ItemDoEstoque["situacao"], { gomos: number; cor: string }> = {
+  ok: { gomos: 4, cor: "hsl(142 62% 40%)" },
+  medio: { gomos: 3, cor: "hsl(46 96% 48%)" },
+  baixo: { gomos: 2, cor: "hsl(26 92% 52%)" },
+  critico: { gomos: 1, cor: "hsl(0 74% 52%)" },
+  zerado: { gomos: 0, cor: "hsl(0 74% 40%)" },
+  sem_dados: { gomos: 0, cor: "hsl(220 9% 70%)" },
+};
+
+/** Quanto menor, mais urgente. Quem não tem mínimo nem histórico vai para o fim. */
+function urgencia(i: ItemDoEstoque): number {
+  if (i.situacao === "zerado") return -1;
+  if (i.situacao === "sem_dados") return 1000;
+  if (i.diasRestantes != null) return i.diasRestantes / 30;
+  return i.minimoUnidades > 0 ? i.saldo / i.minimoUnidades : 1000;
+}
+
 const moedaCurta = (n: number) =>
   new Intl.NumberFormat("pt-BR", {
     style: "currency",
@@ -105,7 +128,7 @@ type Folha =
   | { tipo: "nota" };
 
 function EstoquePage() {
-  const { unidade, acabando, validade, categoria, q } = Route.useSearch();
+  const { unidade, acabando, validade, categoria, ordem, q } = Route.useSearch();
   const navigate = Route.useNavigate();
   const buscar = useServerFn(getEstoque);
   const consulta = useQuery({
@@ -123,6 +146,7 @@ function EstoquePage() {
     acabando?: true;
     validade?: true;
     categoria?: string;
+    ordem?: Ordem;
     q?: string;
   }) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
@@ -139,25 +163,38 @@ function EstoquePage() {
       .filter((i) => !acabando || i.situacao === "zerado" || i.situacao === "critico")
       .filter((i) => !validade || (i.validade != null && i.validade.situacao !== "ok"))
       .sort((a, b) => {
-        // O que pede atenção sobe: os dias que restam, do menor para o maior.
-        const da = a.situacao === "zerado" ? -1 : (a.diasRestantes ?? Number.POSITIVE_INFINITY);
-        const db = b.situacao === "zerado" ? -1 : (b.diasRestantes ?? Number.POSITIVE_INFINITY);
-        return da === db ? a.nome.localeCompare(b.nome, "pt-BR") : da - db;
+        const nome = a.nome.localeCompare(b.nome, "pt-BR");
+        const dif = (x: number, y: number) => (x === y ? nome : x - y);
+        if (ordem === "nome") return nome;
+        if (ordem === "menos") return dif(a.saldo, b.saldo);
+        if (ordem === "mais") return dif(b.saldo, a.saldo);
+        if (ordem === "validade")
+          return (a.validade?.dia ?? "9999").localeCompare(b.validade?.dia ?? "9999") || nome;
+        if (ordem === "marca")
+          return (a.marcas[0] ?? "\uffff").localeCompare(b.marcas[0] ?? "\uffff", "pt-BR") || nome;
+        // Padrão e "nível": o que pede atenção sobe.
+        return dif(urgencia(a), urgencia(b));
       });
-  }, [painel, q, acabando, validade, categoria]);
+  }, [painel, q, acabando, validade, categoria, ordem]);
 
   // A lista vem separada por categoria, em ordem alfabética; o que não tem
   // categoria fica por último.
   const grupos = useMemo(() => {
+    // Com uma ordem escolhida, a lista vem corrida, sem separar por categoria.
+    if (ordem) return [[null, visiveis]] as [string | null, ItemDoEstoque[]][];
     const mapa = new Map<string, ItemDoEstoque[]>();
     for (const i of visiveis) {
       const c = i.categoria ?? SEM_CATEGORIA;
       mapa.set(c, [...(mapa.get(c) ?? []), i]);
     }
-    return [...mapa.entries()].sort(([a], [b]) =>
-      a === SEM_CATEGORIA ? 1 : b === SEM_CATEGORIA ? -1 : a.localeCompare(b, "pt-BR"),
+    return ([...mapa.entries()] as [string | null, ItemDoEstoque[]][]).sort(([a], [b]) =>
+      a === SEM_CATEGORIA
+        ? 1
+        : b === SEM_CATEGORIA
+          ? -1
+          : String(a).localeCompare(String(b), "pt-BR"),
     );
-  }, [visiveis]);
+  }, [visiveis, ordem]);
   const comValidadeApertada = (painel?.itens ?? []).filter(
     (i) => i.validade != null && i.validade.situacao !== "ok",
   ).length;
@@ -397,6 +434,25 @@ function EstoquePage() {
                   </SelectContent>
                 </Select>
               )}
+              <Select
+                value={ordem ?? POR_CATEGORIA}
+                onValueChange={(v) =>
+                  mudar({ ordem: v === POR_CATEGORIA ? undefined : (v as Ordem) })
+                }
+              >
+                <SelectTrigger className="h-9 w-[230px] rounded-full text-xs" aria-label="Ordenar">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={POR_CATEGORIA}>Separar por categoria</SelectItem>
+                  <SelectItem value="nivel">Nível: mais urgente primeiro</SelectItem>
+                  <SelectItem value="validade">Validade: mais próxima</SelectItem>
+                  <SelectItem value="menos">Quantidade: menor primeiro</SelectItem>
+                  <SelectItem value="mais">Quantidade: maior primeiro</SelectItem>
+                  <SelectItem value="nome">Nome: A a Z</SelectItem>
+                  <SelectItem value="marca">Marca: A a Z</SelectItem>
+                </SelectContent>
+              </Select>
               <Button
                 variant="outline"
                 className="ml-auto h-9 gap-2 rounded-full"
@@ -436,14 +492,19 @@ function EstoquePage() {
                         <th className="px-3 py-3 font-medium">Validade</th>
                         <th className="px-3 py-3 font-medium">Último valor</th>
                         <th className="px-3 py-3 font-medium">Consumo</th>
-                        <th className="px-3 py-3 font-medium">Situação</th>
+                        <th className="px-3 py-3 font-medium">Nível</th>
                         <th className="w-10 px-3 py-3" />
                       </tr>
                     </thead>
                     <tbody>
                       {grupos.map(([nomeDoGrupo, itensDoGrupo]) => (
-                        <Fragment key={nomeDoGrupo}>
-                          <tr className="border-b border-border/50 bg-muted/50">
+                        <Fragment key={nomeDoGrupo ?? "lista"}>
+                          <tr
+                            className={cn(
+                              "border-b border-border/50 bg-muted/50",
+                              nomeDoGrupo == null && "hidden",
+                            )}
+                          >
                             <th
                               colSpan={8}
                               scope="colgroup"
@@ -480,9 +541,24 @@ function EstoquePage() {
                     </tbody>
                   </table>
                 </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border/70 px-4 py-3 text-xs text-muted-foreground">
+                  {(["ok", "medio", "baixo", "critico", "zerado", "sem_dados"] as const).map(
+                    (sit) => (
+                      <span key={sit} className="inline-flex items-center gap-1.5">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ background: FAIXA[sit].cor }}
+                        />
+                        {ROTULO_DA_SITUACAO[sit]}
+                      </span>
+                    ),
+                  )}
+                </div>
                 <p className="border-t border-border/70 px-4 py-3 text-xs text-muted-foreground">
-                  A previsão usa o consumo médio dos últimos 60 dias (saídas e perdas) e só aparece
-                  com pelo menos uma semana de histórico. A barra enche com 30 dias de folga.
+                  Sem histórico de uso, o nível compara o saldo com o mínimo: até o mínimo é
+                  “acabando”, até o dobro é “baixo”. A previsão usa o consumo médio dos últimos 60
+                  dias (saídas e perdas) e só aparece com pelo menos uma semana de histórico. A
+                  barra enche com 30 dias de folga.
                 </p>
               </div>
             )}
@@ -537,7 +613,14 @@ function LinhaDoItem({
 }) {
   return (
     <tr className="border-b border-border/50 last:border-0 hover:bg-muted/40">
-      <td className="px-4 py-3">
+      <td
+        className="px-4 py-3"
+        style={
+          i.situacao === "critico" || i.situacao === "zerado"
+            ? { boxShadow: `inset 4px 0 0 ${FAIXA[i.situacao].cor}` }
+            : undefined
+        }
+      >
         <p className="font-medium">{i.nome}</p>
         {i.observacoes && (
           <p className="max-w-[340px] truncate text-xs text-muted-foreground" title={i.observacoes}>
@@ -636,24 +719,34 @@ function LinhaDoItem({
         )}
       </td>
       <td className="px-3 py-3">
-        <div className="flex items-center gap-2.5">
-          <div
-            className="h-2.5 w-28 overflow-hidden rounded-full bg-muted"
-            role="meter"
-            aria-label={`Nível de ${i.nome}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(i.nivel * 100)}
-          >
-            <div
-              className="h-full rounded-full transition-[width]"
-              style={{ width: `${Math.max(4, Math.round(i.nivel * 100))}%`, background: i.cor }}
+        <div
+          role="meter"
+          aria-label={`Nível de ${i.nome}: ${ROTULO_DA_SITUACAO[i.situacao]}`}
+          aria-valuemin={0}
+          aria-valuemax={4}
+          aria-valuenow={FAIXA[i.situacao].gomos}
+          className="flex w-28 gap-1"
+        >
+          {[1, 2, 3, 4].map((g) => (
+            <span
+              key={g}
+              className="h-3 flex-1 rounded-sm bg-muted"
+              style={
+                g <= FAIXA[i.situacao].gomos ? { background: FAIXA[i.situacao].cor } : undefined
+              }
             />
-          </div>
-          <span className="whitespace-nowrap text-xs font-medium" style={{ color: i.cor }}>
-            {ROTULO_DA_SITUACAO[i.situacao]}
-          </span>
+          ))}
         </div>
+        <p className="mt-1 whitespace-nowrap text-xs">
+          <span className="font-medium">{ROTULO_DA_SITUACAO[i.situacao]}</span>
+          <span className="text-muted-foreground">
+            {i.minimoUnidades > 0
+              ? ` · mínimo ${i.minimoUnidades.toLocaleString("pt-BR")}`
+              : i.situacao === "sem_dados"
+                ? " · sem mínimo"
+                : ""}
+          </span>
+        </p>
       </td>
       <td className="px-3 py-3">
         <DropdownMenu>

@@ -242,7 +242,7 @@ export const ROTULO_DA_SITUACAO: Record<SituacaoDoEstoque, string> = {
   baixo: "Baixo",
   medio: "Atenção",
   ok: "Tranquilo",
-  sem_dados: "Sem histórico",
+  sem_dados: "Sem mínimo",
 };
 
 // ── Os cards do topo ────────────────────────────────────────────────────────
