@@ -94,7 +94,25 @@ export interface MensagemRecebida {
    * registro dela à mão.
    */
   ecoDaPropriaIa: boolean;
+  /**
+   * Quando a pessoa enviou, pela hora do WhatsApp. Opcional: sem ela (a
+   * simulação da tela) a regra do atraso não se aplica.
+   */
+  enviadaEm?: string | null;
 }
+
+/**
+ * Mensagem que chega ao sistema mais velha que isto não é respondida pela IA.
+ *
+ * Em 20 e 21/12 a conexão do WhatsApp passou a entregar em lotes, com até 7
+ * horas de atraso — inclusive o que a equipe respondeu pelo celular. A
+ * mensagem da Luana (11h13) chegou às 14h05; a equipe tinha respondido às
+ * 11h58, mas essa resposta só chegou às 14h55. A IA, sem ver ninguém na
+ * conversa, cumprimentou e se apresentou de novo por cima da Nágila de
+ * verdade. Com a mensagem atrasada, o sistema não tem como saber se alguém já
+ * respondeu pelo celular: quem decide é a equipe.
+ */
+export const ATRASO_MAXIMO_MS = 10 * 60_000;
 
 export type MotivoDeIgnorar =
   | "agente desligado"
@@ -108,7 +126,8 @@ export type MotivoDeIgnorar =
   | "eco da própria IA"
   | "mensagem da própria clínica"
   | "nota interna"
-  | "mensagem sem texto";
+  | "mensagem sem texto"
+  | "mensagem chegou atrasada";
 
 export type Decisao = { responde: true } | { responde: false; motivo: MotivoDeIgnorar };
 
@@ -185,6 +204,15 @@ export function decidirSeResponde(
   if (mensagem.daClinica) return { responde: false, motivo: "mensagem da própria clínica" };
 
   if (mensagem.privada) return { responde: false, motivo: "nota interna" };
+
+  // Depois de "quem falou": a resposta da equipe que chega atrasada continua
+  // marcando a conversa como assumida (bloco acima), que é o que se quer.
+  if (mensagem.enviadaEm) {
+    const enviada = Date.parse(mensagem.enviadaEm);
+    if (Number.isFinite(enviada) && agora.getTime() - enviada > ATRASO_MAXIMO_MS) {
+      return { responde: false, motivo: "mensagem chegou atrasada" };
+    }
+  }
 
   // ── Quem a IA pode atender ──────────────────────────────────────────
   //

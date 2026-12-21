@@ -504,6 +504,7 @@ export async function atender(
         entrada.veioDeAnuncio !== false || anuncio !== null || !!sessao.last_outbound_at,
       semHistorico,
       ecoDaPropriaIa,
+      enviadaEm: entrada.recebidaEm ?? null,
     },
     agora,
   );

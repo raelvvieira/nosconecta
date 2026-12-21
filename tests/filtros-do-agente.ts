@@ -432,6 +432,53 @@ conferir(
   "humano assumiu a conversa",
 );
 
+// ── Mensagem que chegou atrasada (20–21/12) ────────────────────────────────
+{
+  const base: MensagemRecebida = {
+    conteudo: "Quero agendar limpeza e clareamento",
+    daClinica: false,
+    privada: false,
+    ehGrupo: false,
+    ehPaciente: false,
+    conversaNova: true,
+    veioDeAnuncio: true,
+    semHistorico: true,
+    ecoDaPropriaIa: false,
+  };
+  const sessao: EstadoDaSessao = { humanoAssumiuEm: null };
+  const minutosAtras = (m: number) => new Date(AGORA.getTime() - m * 60_000).toISOString();
+  conferir(
+    "chegou na hora: responde",
+    decidirSeResponde(LIGADO, sessao, { ...base, enviadaEm: minutosAtras(1) }, AGORA),
+    { responde: true },
+  );
+  conferir(
+    "9 minutos ainda responde",
+    decidirSeResponde(LIGADO, sessao, { ...base, enviadaEm: minutosAtras(9) }, AGORA),
+    { responde: true },
+  );
+  conferir(
+    "3 horas de atraso: não responde",
+    decidirSeResponde(LIGADO, sessao, { ...base, enviadaEm: minutosAtras(180) }, AGORA),
+    { responde: false, motivo: "mensagem chegou atrasada" },
+  );
+  conferir(
+    "sem a hora (simulação): responde",
+    decidirSeResponde(LIGADO, sessao, { ...base, enviadaEm: null }, AGORA),
+    { responde: true },
+  );
+  conferir(
+    "resposta da equipe atrasada continua marcando que uma pessoa assumiu",
+    decidirSeResponde(
+      LIGADO,
+      sessao,
+      { ...base, daClinica: true, enviadaEm: minutosAtras(180) },
+      AGORA,
+    ),
+    { responde: false, motivo: "mensagem da própria clínica" },
+  );
+}
+
 if (falhas.length) {
   console.error(`${falhas.length} falha(s):`);
   for (const f of falhas) console.error("  - " + f);
