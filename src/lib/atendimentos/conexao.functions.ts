@@ -89,6 +89,18 @@ export const desconectarConexaoPropria = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Reiniciar a instância do WhatsApp sem desconectar o número. Só
+ * administrador: derrubar a conexão por alguns segundos afeta a clínica toda.
+ */
+export const reiniciarConexaoPropria = createServerFn({ method: "POST" })
+  .middleware([requireClinicMembership])
+  .handler(async ({ context }): Promise<{ ok: true; estado: ConexaoPropria["estado"] }> => {
+    if (!context.isAdmin) throw new Error("Apenas administradores podem reiniciar a conexão.");
+    const json = await chamar(context.ownerId, "reiniciar");
+    return { ok: true, estado: json.estado ?? "close" };
+  });
+
 export interface ResultadoDaAtualizacao {
   ok: boolean;
   motivo?: string;

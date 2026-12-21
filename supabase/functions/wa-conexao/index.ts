@@ -146,6 +146,32 @@ async function desconectar(ownerId: string) {
   return { ok: true, estado: "close" };
 }
 
+/**
+ * Reiniciar a conexão sem desconectar o número.
+ *
+ * Quando a Evolution fica "conectada" mas para de entregar mensagens na hora
+ * (chegam em lote, com horas de atraso), reiniciar a instância costuma
+ * destravar sem precisar ler o QR de novo. A sessão do WhatsApp continua: só
+ * o processo da instância recomeça.
+ *
+ * O método muda entre versões da Evolution (POST nas novas, PUT nas antigas):
+ * tenta um e, se a rota não existir, o outro.
+ */
+async function reiniciar(ownerId: string) {
+  const nome = await instanciaDoDono(ownerId);
+  const caminho = `/instance/restart/${encodeURIComponent(nome)}`;
+  try {
+    await evolution(caminho, { method: "POST" });
+  } catch (e) {
+    const status = (e as { status?: number })?.status;
+    if (status !== 404 && status !== 405) throw e;
+    await evolution(caminho, { method: "PUT" });
+  }
+  // Dá um respiro para a instância subir antes de perguntar o estado.
+  await new Promise((r) => setTimeout(r, 4_000));
+  return { ...(await situacao(ownerId)), reiniciada: true };
+}
+
 Deno.serve(async (req) => {
   const barrado = soOSistema(req);
   if (barrado) return barrado;
@@ -160,6 +186,7 @@ Deno.serve(async (req) => {
     if (action === "status") return Response.json(await situacao(ownerId));
     if (action === "qrcode") return Response.json(await qrcode(ownerId));
     if (action === "desconectar") return Response.json(await desconectar(ownerId));
+    if (action === "reiniciar") return Response.json(await reiniciar(ownerId));
     return Response.json({ error: `ação desconhecida: ${action}` }, { status: 400 });
   } catch (e) {
     console.error("[wa-conexao]", e);

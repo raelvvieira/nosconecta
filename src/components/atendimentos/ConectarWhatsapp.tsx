@@ -10,8 +10,10 @@ import {
   desconectarConexaoPropria,
   gerarQrDaConexao,
   getConexaoPropria,
+  reiniciarConexaoPropria,
 } from "@/lib/atendimentos/conexao.functions";
 import { formatWhatsappNumber } from "@/lib/atendimentos/phone";
+import { useUnitSelection } from "@/lib/settings/unit-context";
 
 /**
  * Conectar o WhatsApp da clínica, em uma janela.
@@ -42,6 +44,8 @@ export function ConectarWhatsapp({
   const buscarEstado = useServerFn(getConexaoPropria);
   const pedirQr = useServerFn(gerarQrDaConexao);
   const desconectarFn = useServerFn(desconectarConexaoPropria);
+  const reiniciarFn = useServerFn(reiniciarConexaoPropria);
+  const { isAdmin } = useUnitSelection();
 
   const [qr, setQr] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -78,6 +82,17 @@ export function ConectarWhatsapp({
     onSuccess: () => {
       toast.success("WhatsApp desconectado.");
       setQr(null);
+      queryClient.invalidateQueries({ queryKey: ["conexao-propria"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const reiniciar = useMutation({
+    mutationFn: () => reiniciarFn(),
+    onSuccess: (r) => {
+      if (r.estado === "open") toast.success("Conexão reiniciada. O WhatsApp segue conectado.");
+      else
+        toast.warning("Reiniciada, mas a conexão não voltou sozinha. Gere o código e leia o QR.");
       queryClient.invalidateQueries({ queryKey: ["conexao-propria"] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -208,6 +223,24 @@ export function ConectarWhatsapp({
                 )}
                 {gerar.isPending ? "Gerando…" : qr ? "Gerar outro código" : "Conectar WhatsApp"}
               </Button>
+            )}
+
+            {conectado && isAdmin && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 w-full rounded-full"
+                onClick={() => reiniciar.mutate()}
+                disabled={reiniciar.isPending || desconectar.isPending}
+              >
+                <RefreshCw className={cn("mr-2 h-4 w-4", reiniciar.isPending && "animate-spin")} />
+                {reiniciar.isPending ? "Reiniciando…" : "Reiniciar conexão"}
+              </Button>
+            )}
+            {conectado && isAdmin && (
+              <p className="text-2xs text-muted-foreground">
+                Mensagens chegando atrasadas ou em lote? Reiniciar não desconecta o número.
+              </p>
             )}
 
             {conectado && (
