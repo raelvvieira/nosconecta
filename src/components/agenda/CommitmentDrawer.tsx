@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { localDateStr, durationBetween, endTimeFrom } from "@/lib/date";
+import { DIA_INTEIRO, ehDiaInteiro } from "./appointment-utils";
 import type { BlockedTime, Professional, Room } from "./types";
 
 /**
@@ -27,13 +28,23 @@ interface Props {
   rooms: Room[];
   isSaving?: boolean;
   onClose: () => void;
-  onSave: (data: Partial<BlockedTime>) => void;
+  /** `ateData`: fechar vários dias seguidos (só ao criar um dia inteiro). */
+  onSave: (data: Partial<BlockedTime> & { ateData?: string | null }) => void;
   onDelete?: (id: string) => void;
   /** Trocar para o formulário de consulta, quando o seletor faz sentido. */
   onTrocarParaConsulta?: () => void;
 }
 
-const MOTIVOS = ["Almoço", "Treinamento", "Reunião", "Manutenção", "Particular"];
+const MOTIVOS = [
+  "Almoço",
+  "Treinamento",
+  "Reunião",
+  "Manutenção",
+  "Particular",
+  "Feriado",
+  "Recesso",
+  "Viagem",
+];
 const OUTRO = "Outro";
 const DURACOES = [15, 30, 45, 60, 90, 120, 180, 240];
 
@@ -62,6 +73,13 @@ export function CommitmentDrawer({
   });
 
   const [form, setForm] = useState<Partial<BlockedTime>>(inicial);
+  const [diaInteiro, setDiaInteiro] = useState(
+    ehDiaInteiro(commitment?.startTime, commitment?.endTime),
+  );
+  /** Último dia, quando fecha vários. Vazio = só o dia da data. */
+  const [ateData, setAteData] = useState("");
+  // O horário de antes, para voltar a ele se desmarcar "Dia inteiro".
+  const [horarioAntes, setHorarioAntes] = useState({ inicio: "12:00", fim: "13:00" });
   // Motivo fora da lista significa que alguém escreveu o próprio — o campo
   // livre precisa nascer aberto ao reabrir esse compromisso.
   const [motivoLivre, setMotivoLivre] = useState(
@@ -72,6 +90,8 @@ export function CommitmentDrawer({
     if (!open) return;
     setForm(inicial());
     setMotivoLivre(Boolean(commitment?.reason && !MOTIVOS.includes(commitment.reason)));
+    setDiaInteiro(ehDiaInteiro(commitment?.startTime, commitment?.endTime));
+    setAteData("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, commitment?.id]);
 
@@ -89,7 +109,22 @@ export function CommitmentDrawer({
       toast.error("Informe o motivo do compromisso");
       return;
     }
-    onSave(form);
+    if (diaInteiro && ateData && ateData < (form.date ?? "")) {
+      toast.error("O último dia não pode ser antes do primeiro");
+      return;
+    }
+    onSave({ ...form, ateData: diaInteiro && !isEdit && ateData ? ateData : null });
+  };
+
+  const marcarDiaInteiro = (ligar: boolean) => {
+    setDiaInteiro(ligar);
+    if (ligar) {
+      setHorarioAntes({ inicio: form.startTime ?? "12:00", fim: form.endTime ?? "13:00" });
+      setForm((f) => ({ ...f, startTime: DIA_INTEIRO.inicio, endTime: DIA_INTEIRO.fim }));
+    } else {
+      setAteData("");
+      setForm((f) => ({ ...f, startTime: horarioAntes.inicio, endTime: horarioAntes.fim }));
+    }
   };
 
   if (!open) return null;
@@ -198,56 +233,102 @@ export function CommitmentDrawer({
             </select>
           </div>
 
-          <div className="space-y-2">
-            <Label className="text-sm text-foreground-secondary">Data</Label>
-            <Input
-              type="date"
-              value={form.date}
-              onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-              className="rounded-xl border-border"
+          {/* Dia inteiro: fecha a agenda do dia (00:00 a 23:59). É o jeito de
+              bloquear feriado, recesso ou viagem, e é o que a IA lê para não
+              oferecer horário naquele dia. */}
+          <label className="flex items-start gap-3 rounded-xl border border-border px-3 py-3 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+              checked={diaInteiro}
+              onChange={(e) => marcarDiaInteiro(e.target.checked)}
             />
-          </div>
+            <span className="space-y-0.5">
+              <span className="block text-sm font-medium text-foreground">Dia inteiro</span>
+              <span className="block text-xs text-muted-foreground">
+                Fecha a agenda do dia todo. Ninguém agenda em cima, nem a IA.
+              </span>
+            </span>
+          </label>
 
-          {/* `min-w-0` pelo mesmo motivo da consulta: o Safari dá largura
-              mínima própria ao `input[type=time]` e, sem isto, ele transborda
-              por cima do campo ao lado em telas estreitas. */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="min-w-0 space-y-2">
-              <Label className="text-sm text-foreground-secondary">Início</Label>
+          {diaInteiro && !isEdit ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0 space-y-2">
+                <Label className="text-sm text-foreground-secondary">De</Label>
+                <Input
+                  type="date"
+                  value={form.date}
+                  onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+                  className="w-full min-w-0 rounded-xl border-border"
+                />
+              </div>
+              <div className="min-w-0 space-y-2">
+                <Label className="text-sm text-foreground-secondary">Até (opcional)</Label>
+                <Input
+                  type="date"
+                  value={ateData}
+                  min={form.date}
+                  onChange={(e) => setAteData(e.target.value)}
+                  className="w-full min-w-0 rounded-xl border-border"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label className="text-sm text-foreground-secondary">Data</Label>
               <Input
-                type="time"
-                value={form.startTime}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    startTime: e.target.value,
-                    endTime: endTimeFrom(e.target.value, duracao),
-                  }))
-                }
-                className="w-full min-w-0 rounded-xl border-border"
+                type="date"
+                value={form.date}
+                onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+                className="rounded-xl border-border"
               />
             </div>
-            {/* Mesma troca da consulta: duração no lugar do horário de fim. */}
-            <div className="min-w-0 space-y-2">
-              <Label className="text-sm text-foreground-secondary">Duração (min)</Label>
-              <select
-                className="w-full text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none"
-                value={duracao}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    endTime: endTimeFrom(f.startTime ?? "12:00", Number(e.target.value)),
-                  }))
-                }
-              >
-                {opcoesDuracao.map((min) => (
-                  <option key={min} value={min}>
-                    {min}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          )}
+
+          {!diaInteiro && (
+            <>
+              {/* `min-w-0` pelo mesmo motivo da consulta: o Safari dá largura
+                mínima própria ao `input[type=time]` e, sem isto, ele transborda
+                por cima do campo ao lado em telas estreitas. */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="min-w-0 space-y-2">
+                  <Label className="text-sm text-foreground-secondary">Início</Label>
+                  <Input
+                    type="time"
+                    value={form.startTime}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        startTime: e.target.value,
+                        endTime: endTimeFrom(e.target.value, duracao),
+                      }))
+                    }
+                    className="w-full min-w-0 rounded-xl border-border"
+                  />
+                </div>
+                {/* Mesma troca da consulta: duração no lugar do horário de fim. */}
+                <div className="min-w-0 space-y-2">
+                  <Label className="text-sm text-foreground-secondary">Duração (min)</Label>
+                  <select
+                    className="w-full text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none"
+                    value={duracao}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        endTime: endTimeFrom(f.startTime ?? "12:00", Number(e.target.value)),
+                      }))
+                    }
+                  >
+                    {opcoesDuracao.map((min) => (
+                      <option key={min} value={min}>
+                        {min}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="px-6 py-4 border-t border-border flex gap-3">

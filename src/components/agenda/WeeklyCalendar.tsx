@@ -9,6 +9,8 @@ import {
   HOURS,
   HOUR_HEIGHT,
   START_HOUR,
+  ehDiaInteiro,
+  faixaNaGrade,
   apptTop,
   apptHeight,
   statusStyle,
@@ -18,6 +20,9 @@ import {
 import { useCalendarDrag, type AlvoArraste, type ItemArrastavel } from "./useCalendarDrag";
 import { lugaresNaColuna, COLUNA_INTEIRA } from "@/lib/agenda/sobreposicao";
 import { BuscaNaAgenda } from "./BuscaNaAgenda";
+
+/** Onde a grade termina: a última linha de `HOURS` mais uma hora. */
+const FIM_DA_GRADE = HOURS[HOURS.length - 1] + 1;
 
 const DAYS_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MONTHS_PT = [
@@ -545,9 +550,18 @@ export function WeeklyCalendar({
                           className="text-left hover:brightness-95"
                           style={{
                             position: "absolute",
-                            top: apptTop(b.startTime),
+                            top: apptTop(
+                              faixaNaGrade(b.startTime, b.endTime, START_HOUR, FIM_DA_GRADE).inicio,
+                            ),
                             ...faixa(`blk:${b.id}`),
-                            height: Math.max(apptHeight(b.startTime, b.endTime), 28),
+                            height: Math.max(
+                              apptHeight(
+                                faixaNaGrade(b.startTime, b.endTime, START_HOUR, FIM_DA_GRADE)
+                                  .inicio,
+                                faixaNaGrade(b.startTime, b.endTime, START_HOUR, FIM_DA_GRADE).fim,
+                              ),
+                              28,
+                            ),
                             overflow: "hidden",
                             touchAction: onMove ? "none" : undefined,
                             cursor: onMove ? "grab" : undefined,
@@ -563,7 +577,9 @@ export function WeeklyCalendar({
                           }}
                         >
                           <span className="text-3xs tabular-nums text-muted-foreground truncate">
-                            {b.startTime} – {b.endTime}
+                            {ehDiaInteiro(b.startTime, b.endTime)
+                              ? "Dia inteiro"
+                              : `${b.startTime} – ${b.endTime}`}
                           </span>
                           <span className="text-2xs text-muted-foreground font-medium truncate max-w-full">
                             {b.reason}

@@ -30,7 +30,7 @@ import type {
   Professional,
   Room,
 } from "../types";
-import { statusStyle, STATUS_LABEL, TYPE_LABEL } from "../appointment-utils";
+import { ehDiaInteiro, statusStyle, STATUS_LABEL, TYPE_LABEL } from "../appointment-utils";
 import { type ExtrasDaConclusao, MobileAppointmentSheet } from "./MobileAppointmentSheet";
 export type { ExtrasDaConclusao };
 import { MobileFilterSheet } from "./MobileFilterSheet";
@@ -375,8 +375,16 @@ function BlockCard({ block }: { block: BlockedTime }) {
       }}
     >
       <div className="flex flex-col items-center shrink-0 w-12">
-        <span className="text-sm font-bold text-muted-foreground">{block.startTime}</span>
-        <span className="text-3xs text-foreground-subtle">{block.endTime}</span>
+        {ehDiaInteiro(block.startTime, block.endTime) ? (
+          <span className="text-center text-2xs font-bold leading-tight text-muted-foreground">
+            Dia inteiro
+          </span>
+        ) : (
+          <>
+            <span className="text-sm font-bold text-muted-foreground">{block.startTime}</span>
+            <span className="text-3xs text-foreground-subtle">{block.endTime}</span>
+          </>
+        )}
       </div>
       <div className="h-11 w-11 rounded-full grid place-items-center bg-divider shrink-0">
         <Lock className="h-4 w-4 text-muted-foreground" strokeWidth={2} />

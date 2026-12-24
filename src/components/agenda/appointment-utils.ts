@@ -96,6 +96,37 @@ export function apptTop(startTime: string): number {
   return (timeToMinutes(startTime) - START_HOUR * 60) * (HOUR_HEIGHT / 60);
 }
 
+/**
+ * Compromisso de dia inteiro: grava de 00:00 a 23:59.
+ *
+ * O dia todo, e não só o horário de atendimento: a agenda que a IA lê marca
+ * como ocupado o que estiver entre início e fim, e um bloqueio que cobre só a
+ * manhã deixa a tarde livre para ela oferecer. Foi o que aconteceu com
+ * feriados lançados em pedaços de 4 horas.
+ */
+export const DIA_INTEIRO = { inicio: "00:00", fim: "23:59" } as const;
+
+export function ehDiaInteiro(startTime?: string | null, endTime?: string | null): boolean {
+  return (
+    String(startTime ?? "").slice(0, 5) === DIA_INTEIRO.inicio &&
+    String(endTime ?? "").slice(0, 5) === DIA_INTEIRO.fim
+  );
+}
+
+/** Recorta uma faixa ao que a grade mostra (de `deHora` a `ateHora`). */
+export function faixaNaGrade(
+  startTime: string,
+  endTime: string,
+  deHora: number,
+  ateHora: number,
+): { inicio: string; fim: string } {
+  const min = deHora * 60;
+  const max = ateHora * 60;
+  const i = Math.min(Math.max(timeToMinutes(startTime), min), max);
+  const f = Math.min(Math.max(timeToMinutes(endTime), min), max);
+  return { inicio: minutesToTime(i), fim: minutesToTime(Math.max(f, i)) };
+}
+
 export function apptHeight(startTime: string, endTime: string): number {
   return (timeToMinutes(endTime) - timeToMinutes(startTime)) * (HOUR_HEIGHT / 60);
 }

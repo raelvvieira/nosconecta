@@ -1497,24 +1497,50 @@ const blockedTimeInput = (input: {
   };
 };
 
+/** Mais que isto num só lançamento é quase certamente engano na data. */
+const MAXIMO_DE_DIAS_POR_COMPROMISSO = 62;
+
+/** Os dias de `de` até `ate`, inclusive, em `YYYY-MM-DD`. */
+function diasEntre(de: string, ate: string): string[] {
+  const dias: string[] = [];
+  const d = new Date(`${de}T12:00:00Z`);
+  const fim = new Date(`${ate}T12:00:00Z`);
+  while (d <= fim && dias.length <= MAXIMO_DE_DIAS_POR_COMPROMISSO) {
+    dias.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return dias;
+}
+
 export const createBlockedTime = createServerFn({ method: "POST" })
-  .inputValidator((input: Parameters<typeof blockedTimeInput>[0] & { unitId?: string }) => ({
-    ...blockedTimeInput(input),
-    unitId: input.unitId,
-  }))
+  .inputValidator(
+    (
+      input: Parameters<typeof blockedTimeInput>[0] & {
+        unitId?: string;
+        /** Fechar vários dias seguidos: um compromisso por dia, até esta data. */
+        ateData?: string | null;
+      },
+    ) => ({
+      ...blockedTimeInput(input),
+      unitId: input.unitId,
+      ateData: input.ateData || null,
+    }),
+  )
   .middleware([requireClinicMembership])
   .handler(async ({ data, context }) => {
-    const { unitId: rawUnitId, ...row } = data;
+    const { unitId: rawUnitId, ateData, ...row } = data;
     const unitId = await resolveUnitId(context, rawUnitId);
+    const dias = ateData && ateData > row.date ? diasEntre(row.date, ateData) : [row.date];
+    if (dias.length > MAXIMO_DE_DIAS_POR_COMPROMISSO)
+      throw new Error(`Dá para fechar até ${MAXIMO_DE_DIAS_POR_COMPROMISSO} dias de uma vez.`);
     // types.ts ainda não conhece unit_id (Lovable regenera depois da migration).
     const supabase: any = context.supabase;
     const { data: inserted, error } = await supabase
       .from("blocked_times")
-      .insert({ ...row, owner_id: context.ownerId, unit_id: unitId })
-      .select("id")
-      .single();
+      .insert(dias.map((date) => ({ ...row, date, owner_id: context.ownerId, unit_id: unitId })))
+      .select("id");
     if (error) throw new Error(error.message);
-    return { id: inserted.id };
+    return { id: inserted?.[0]?.id as string, dias: dias.length };
   });
 
 // Editar e excluir não existiam: dava para criar um compromisso e nunca mais

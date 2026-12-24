@@ -781,6 +781,34 @@ const duasUnidades = {
   conferir("com a faixa afirmada", r.faixa, "nas próximas 3 horas");
 }
 
+// ── Compromisso de dia inteiro (24/12) ──────────────────────────────────
+// O feriado de 01/01 estava lançado só das 08:00 às 12:00, e a IA ofereceu
+// 12:00 e 17:00 desse dia: a agenda tinha a tarde livre. O compromisso de
+// "Dia inteiro" grava 00:00–23:59 e fecha tudo, em todas as salas da unidade.
+{
+  const meioDia = vagasLivres({
+    ...base,
+    ocupados: [
+      { date: "2026-09-28", inicio: "08:00", fim: "12:00", salaId: null, unidadeId: UNIDADE },
+    ],
+  });
+  conferir("bloqueio só de manhã deixa a tarde livre", meioDia.vagas[0]?.hora, "12:00");
+  const diaInteiro = vagasLivres({
+    ...base,
+    ocupados: [
+      { date: "2026-09-28", inicio: "00:00", fim: "23:59", salaId: null, unidadeId: UNIDADE },
+    ],
+  });
+  conferir("dia inteiro não deixa vaga nenhuma", diaInteiro.vagas.length, 0);
+  const outraUnidade = vagasLivres({
+    ...base,
+    ocupados: [
+      { date: "2026-09-28", inicio: "00:00", fim: "23:59", salaId: null, unidadeId: "u-poa" },
+    ],
+  });
+  conferir("dia inteiro de outra unidade não fecha esta", outraUnidade.vagas.length, 11);
+}
+
 if (falhas.length) {
   console.error(`${falhas.length} falha(s):`);
   for (const f of falhas) console.error("  - " + f);

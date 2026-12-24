@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAgendaOverview } from "@/lib/agenda/agenda.functions";
-import { statusStyle } from "@/components/agenda/appointment-utils";
+import { faixaNaGrade, statusStyle } from "@/components/agenda/appointment-utils";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import { localDateStr } from "@/lib/date";
 import { cn } from "@/lib/utils";
@@ -98,8 +98,10 @@ export function MiniAgenda({
       if (b.date !== dia) continue;
       doDia.push({
         id: `blk:${b.id}`,
-        inicio: b.startTime,
-        fim: b.endTime,
+        // Dia inteiro (00:00 a 23:59) vira a grade toda, e não um bloco que
+        // começa acima dela.
+        inicio: faixaNaGrade(b.startTime, b.endTime, INICIO, FIM).inicio,
+        fim: faixaNaGrade(b.startTime, b.endTime, INICIO, FIM).fim,
         titulo: b.reason || "Compromisso",
         sub: "",
         bg: "var(--surface-muted)",

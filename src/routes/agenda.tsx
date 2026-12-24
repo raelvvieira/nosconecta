@@ -153,7 +153,7 @@ function AgendaPage() {
   });
 
   const saveBlockMutation = useMutation({
-    mutationFn: (data: Partial<(typeof blocked)[number]>) => {
+    mutationFn: (data: Partial<(typeof blocked)[number]> & { ateData?: string | null }) => {
       const payload = {
         professionalId: data.professionalId ?? "",
         roomId: data.roomId || null,
@@ -172,7 +172,11 @@ function AgendaPage() {
         ? (rooms.find((r) => r.id === payload.roomId)?.unitId ?? null)
         : null;
       return createBlockFn({
-        data: { ...payload, unitId: unidadeDaSala ?? selectedUnitId ?? undefined },
+        data: {
+          ...payload,
+          unitId: unidadeDaSala ?? selectedUnitId ?? undefined,
+          ateData: data.ateData ?? null,
+        },
       }).then(() => undefined);
     },
     onSuccess: (_r, data) => {
@@ -293,7 +297,7 @@ function AgendaPage() {
       enviarRecibo: opcoes?.enviarRecibo,
       segundoPagamento: opcoes?.segundoPagamento,
     });
-  const handleSaveBlock = (data: Partial<(typeof blocked)[number]>) =>
+  const handleSaveBlock = (data: Partial<(typeof blocked)[number]> & { ateData?: string | null }) =>
     saveBlockMutation.mutate(data);
 
   /**
