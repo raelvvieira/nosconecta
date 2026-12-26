@@ -62,7 +62,9 @@ import {
 import { ESPECIALIDADES } from "@/lib/settings/especialidades";
 import { getSettings, saveSetting, type UnitSetting } from "@/lib/settings/settings.functions";
 import {
+  aprovarPessoa,
   criarConvite,
+  criarLinkGeral,
   definirSituacao,
   excluirPessoa,
   listarConvites,
@@ -126,6 +128,7 @@ function PessoalPage() {
   const unidades = settingsQuery.data?.units ?? [];
 
   const [convidando, setConvidando] = useState(false);
+  const [criandoLink, setCriandoLink] = useState(false);
   const [editando, setEditando] = useState<PessoaDaClinica | null>(null);
   const [ficha, setFicha] = useState<PessoaDaClinica | null>(null);
 
@@ -134,7 +137,8 @@ function PessoalPage() {
     queryClient.invalidateQueries({ queryKey: CHAVE_CONVITES });
   };
 
-  const comAcesso = pessoas.filter((p) => p.situacao !== "sem_acesso");
+  const pendentes = pessoas.filter((p) => p.situacao === "pendente");
+  const comAcesso = pessoas.filter((p) => p.situacao !== "sem_acesso" && p.situacao !== "pendente");
   const semAcesso = pessoas.filter((p) => p.situacao === "sem_acesso");
 
   return (
@@ -150,21 +154,38 @@ function PessoalPage() {
               nível e em quais unidades, e quem atende pacientes na agenda.
             </p>
           </div>
-          <Button
-            variant="premium"
-            className="hidden lg:inline-flex"
-            onClick={() => setConvidando(true)}
-          >
-            <UserPlus className="h-4 w-4" /> Convidar pessoa
-          </Button>
-          <button
-            type="button"
-            onClick={() => setConvidando(true)}
-            aria-label="Convidar pessoa"
-            className="press grid h-10 w-10 place-items-center rounded-full bg-gradient-primary text-white shadow-brand lg:hidden"
-          >
-            <UserPlus className="h-[18px] w-[18px]" strokeWidth={2} />
-          </button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              className="hidden lg:inline-flex"
+              onClick={() => setCriandoLink(true)}
+            >
+              <Link2 className="h-4 w-4" /> Criar link geral
+            </Button>
+            <Button
+              variant="premium"
+              className="hidden lg:inline-flex"
+              onClick={() => setConvidando(true)}
+            >
+              <UserPlus className="h-4 w-4" /> Convidar pessoa
+            </Button>
+            <button
+              type="button"
+              onClick={() => setCriandoLink(true)}
+              aria-label="Criar link geral"
+              className="press grid h-10 w-10 place-items-center rounded-full border border-border bg-white lg:hidden"
+            >
+              <Link2 className="h-[18px] w-[18px]" strokeWidth={2} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConvidando(true)}
+              aria-label="Convidar pessoa"
+              className="press grid h-10 w-10 place-items-center rounded-full bg-gradient-primary text-white shadow-brand lg:hidden"
+            >
+              <UserPlus className="h-[18px] w-[18px]" strokeWidth={2} />
+            </button>
+          </div>
         </header>
 
         {pessoasQuery.isError ? (
@@ -173,6 +194,30 @@ function PessoalPage() {
           <p className="mt-8 text-sm text-muted-foreground">Carregando…</p>
         ) : (
           <>
+            {pendentes.length > 0 ? (
+              <section className="mt-7">
+                <h2 className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">
+                  Aguardando sua aprovação
+                </h2>
+                <p className="mt-1 max-w-prose text-xs text-muted-foreground">
+                  Entraram por um link geral e ainda não veem nada. Confira se conhece a pessoa
+                  antes de aprovar.
+                </p>
+                <div className="mt-2 space-y-2">
+                  {pendentes.map((p) => (
+                    <CartaoDaPessoa
+                      key={p.chave}
+                      pessoa={p}
+                      unidades={unidades}
+                      invalidar={invalidar}
+                      onEditarAcesso={() => setEditando(p)}
+                      onEditarFicha={() => setFicha(p)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             {convites.length > 0 ? (
               <section className="mt-7">
                 <h2 className="text-2xs font-semibold uppercase tracking-[0.12em] text-muted-foreground/70">
@@ -239,6 +284,11 @@ function PessoalPage() {
         aoFechar={() => setConvidando(false)}
         aoCriar={invalidar}
       />
+      <SheetDeLinkGeral
+        aberto={criandoLink}
+        aoFechar={() => setCriandoLink(false)}
+        aoCriar={invalidar}
+      />
       <SheetDeAcesso
         pessoa={editando}
         unidades={unidades}
@@ -284,8 +334,19 @@ function CartaoDaPessoa({
   onEditarFicha: () => void;
 }) {
   const doSituacao = useServerFn(definirSituacao);
+  const doAprovar = useServerFn(aprovarPessoa);
   const doExcluir = useServerFn(excluirPessoa);
   const [confirmando, setConfirmando] = useState(false);
+  const pendente = pessoa.situacao === "pendente";
+
+  const aprovar = useMutation({
+    mutationFn: () => doAprovar({ data: { memberId: pessoa.memberId! } }),
+    onSuccess: () => {
+      toast.success("Pessoa aprovada. O acesso já está liberado.");
+      invalidar();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const situacao = useMutation({
     mutationFn: (desativado: boolean) =>
@@ -332,6 +393,7 @@ function CartaoDaPessoa({
               {rotuloDoNivel(pessoa.nivel)}
             </Etiqueta>
             {pessoa.situacao === "desativado" ? <Etiqueta tom="alerta">Desativado</Etiqueta> : null}
+            {pendente ? <Etiqueta tom="alerta">Aguardando aprovação</Etiqueta> : null}
             {pessoa.professionalId ? (
               <Etiqueta tom="neutro">
                 <Stethoscope className="mr-1 inline h-3 w-3" />
@@ -368,11 +430,19 @@ function CartaoDaPessoa({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
+            {pendente ? (
+              <DropdownMenuItem disabled={aprovar.isPending} onSelect={() => aprovar.mutate()}>
+                Aprovar
+              </DropdownMenuItem>
+            ) : null}
             {pessoa.memberId ? (
               <DropdownMenuItem onSelect={onEditarAcesso}>Acesso</DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onSelect={onEditarFicha}>Ficha clínica</DropdownMenuItem>
-            {pessoa.memberId && pessoa.temLogin ? (
+            {/* Salvar a ficha a ativa na agenda; antes da aprovação, não. */}
+            {!pendente ? (
+              <DropdownMenuItem onSelect={onEditarFicha}>Ficha clínica</DropdownMenuItem>
+            ) : null}
+            {pessoa.memberId && pessoa.temLogin && !pendente ? (
               <DropdownMenuItem onSelect={() => situacao.mutate(pessoa.situacao === "ativo")}>
                 {pessoa.situacao === "ativo" ? "Desativar" : "Reativar"}
               </DropdownMenuItem>
@@ -384,15 +454,27 @@ function CartaoDaPessoa({
         </DropdownMenu>
 
         <div className="hidden shrink-0 flex-wrap gap-1.5 lg:flex">
+          {pendente ? (
+            <Button
+              variant="premium"
+              size="sm"
+              disabled={aprovar.isPending}
+              onClick={() => aprovar.mutate()}
+            >
+              <Check className="h-3.5 w-3.5" /> Aprovar
+            </Button>
+          ) : null}
           {pessoa.memberId ? (
             <Button variant="outline" size="sm" onClick={onEditarAcesso}>
               Acesso
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" onClick={onEditarFicha}>
-            Ficha clínica
-          </Button>
-          {pessoa.memberId && pessoa.temLogin ? (
+          {!pendente ? (
+            <Button variant="outline" size="sm" onClick={onEditarFicha}>
+              Ficha clínica
+            </Button>
+          ) : null}
+          {pessoa.memberId && pessoa.temLogin && !pendente ? (
             <Button
               variant="outline"
               size="sm"
@@ -541,10 +623,16 @@ function LinhaDoConvite({ convite, invalidar }: { convite: ConviteAberto; invali
       <div className="min-w-0">
         <p className="text-sm">
           <Link2 className="mr-1.5 inline h-3.5 w-3.5 text-muted-foreground" />
-          {convite.convidadoNome || "Convite"} · {rotuloDoNivel(convite.nivel)}
+          {convite.convidadoNome || (convite.geral ? "Link geral" : "Convite")} ·{" "}
+          {rotuloDoNivel(convite.nivel)}
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Vale até {new Date(convite.expiraEm).toLocaleDateString("pt-BR")}
+          {convite.geral
+            ? ` · ${convite.usos}${convite.maxUsos ? ` de ${convite.maxUsos}` : ""} ${
+                (convite.maxUsos ?? convite.usos) === 1 ? "pessoa entrou" : "pessoas entraram"
+              }`
+            : ""}
         </p>
       </div>
       <div className="flex gap-1.5">
@@ -732,6 +820,156 @@ function SheetDeConvite({
             <p className="rounded-xl bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
               A pessoa escolhe as unidades em que atende na hora de se cadastrar. Você pode mudar
               isso depois, aqui mesmo.
+            </p>
+
+            <Button type="submit" variant="premium" className="w-full" disabled={criar.isPending}>
+              {criar.isPending ? "Gerando…" : "Gerar link"}
+            </Button>
+          </form>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+const NIVEIS_DO_LINK_GERAL = NIVEIS.filter((n) => n.valor !== "admin");
+
+function SheetDeLinkGeral({
+  aberto,
+  aoFechar,
+  aoCriar,
+}: {
+  aberto: boolean;
+  aoFechar: () => void;
+  aoCriar: () => void;
+}) {
+  const doCriar = useServerFn(criarLinkGeral);
+  const [nivel, setNivel] = useState<NivelDeAcesso>("dentist");
+  const [nome, setNome] = useState("");
+  const [maxUsos, setMaxUsos] = useState("10");
+  const [dias, setDias] = useState("30");
+  const [token, setToken] = useState<string | null>(null);
+
+  const criar = useMutation({
+    mutationFn: () =>
+      doCriar({ data: { nivel, nome, maxUsos: Number(maxUsos), dias: Number(dias) } }),
+    onSuccess: (r) => {
+      setToken(r.token);
+      aoCriar();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const fechar = () => {
+    setToken(null);
+    setNome("");
+    setNivel("dentist");
+    setMaxUsos("10");
+    setDias("30");
+    aoFechar();
+  };
+
+  const escolhido = NIVEIS_DO_LINK_GERAL.find((n) => n.valor === nivel);
+
+  return (
+    <Sheet open={aberto} onOpenChange={(o) => !o && fechar()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>Criar link geral</SheetTitle>
+          <SheetDescription>
+            Um link só para mandar a várias pessoas. Todas entram com a função que você marcar aqui
+            e ficam aguardando a sua aprovação.
+          </SheetDescription>
+        </SheetHeader>
+
+        {token ? (
+          <div className="mt-6 space-y-3">
+            <p className="text-sm">
+              Link pronto: {escolhido?.rotulo}, até {maxUsos}{" "}
+              {Number(maxUsos) === 1 ? "pessoa" : "pessoas"}, por {dias} dias.
+            </p>
+            <p className="break-all rounded-xl bg-muted px-3 py-2 text-xs">
+              {linkDoConvite(token)}
+            </p>
+            <Button variant="premium" className="w-full" onClick={() => copiarLink(token)}>
+              <Copy className="h-4 w-4" /> Copiar link
+            </Button>
+            <Button variant="outline" className="w-full" onClick={fechar}>
+              Fechar
+            </Button>
+          </div>
+        ) : (
+          <form
+            className="mt-6 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              criar.mutate();
+            }}
+          >
+            <div>
+              <Label>Função de quem entrar pelo link</Label>
+              <Select value={nivel} onValueChange={(v) => setNivel(v as NivelDeAcesso)}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {NIVEIS_DO_LINK_GERAL.map((n) => (
+                    <SelectItem key={n.valor} value={n.valor}>
+                      {n.rotulo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {escolhido ? (
+                <p className="mt-1.5 text-xs text-muted-foreground">{escolhido.resumo}</p>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="link-limite">Limite de pessoas</Label>
+                <Input
+                  id="link-limite"
+                  type="number"
+                  min={1}
+                  max={100}
+                  required
+                  value={maxUsos}
+                  onChange={(e) => setMaxUsos(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label>Validade</Label>
+                <Select value={dias} onValueChange={setDias}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {["7", "15", "30", "90"].map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {d} dias
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="link-nome">Nome do link (opcional)</Label>
+              <Input
+                id="link-nome"
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="Ex.: Dentistas Porto Alegre"
+                className="mt-1"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">Só você vê este nome.</p>
+            </div>
+
+            <p className="rounded-xl bg-muted px-3 py-2 text-xs leading-5 text-muted-foreground">
+              Administrador não entra por link geral: para esse nível, use “Convidar pessoa”.
             </p>
 
             <Button type="submit" variant="premium" className="w-full" disabled={criar.isPending}>
