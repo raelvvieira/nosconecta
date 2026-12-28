@@ -96,7 +96,11 @@ function ConvitePage() {
   // Mariane), então a chave existe para todos e começa desligada nos outros.
   // `marcouAtende` guarda se a pessoa já mexeu, para a resposta do convite
   // chegando depois não desfazer a escolha dela.
-  if (!marcouAtende && convite.data?.nivel === "dentist" && !atende) {
+  if (
+    !marcouAtende &&
+    (convite.data?.nivel === "dentist" || convite.data?.nivel === "socia") &&
+    !atende
+  ) {
     setMarcouAtende(true);
     setAtende(true);
   }

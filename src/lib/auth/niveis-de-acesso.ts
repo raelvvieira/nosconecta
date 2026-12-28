@@ -25,7 +25,7 @@
 // ver o COMMENT que a migration de 20/10 deixou nela.
 
 /** Os níveis, como a clínica os definiu em 20/10. */
-export type NivelDeAcesso = "admin" | "reception" | "dentist" | "finance" | "tenant";
+export type NivelDeAcesso = "admin" | "socia" | "reception" | "dentist" | "finance" | "tenant";
 
 /** Cada módulo do app. É por área que o nível decide, não por rota: o
  *  Financeiro tem quatro páginas e nenhuma delas faz sentido sozinha. */
@@ -64,6 +64,12 @@ export const NIVEIS: readonly NivelNaTela[] = [
     valor: "admin",
     rotulo: "Administrador",
     resumo: "Vê e faz tudo, inclusive convidar gente e mexer nas configurações.",
+  },
+  {
+    valor: "socia",
+    rotulo: "Sócia da unidade",
+    resumo:
+      "Dona de uma unidade: vê a agenda inteira e os pacientes da unidade dela, marca sem precisar de aprovação e aprova os pedidos das parceiras de lá. Não vê as outras unidades.",
   },
   {
     valor: "reception",
@@ -110,6 +116,12 @@ export const AREAS_DO_NIVEL: Record<NivelDeAcesso, readonly AreaDoApp[]> = {
     "configuracoes",
     "equipe",
   ],
+  // Sócia da unidade (28/12): as donas da NÓS Porto Alegre. A agenda e os
+  // pacientes são os da unidade dela inteira (a RLS por unidade recorta), sem
+  // a máscara nem a aprovação da parceira. Financeiro, conversas e assistente
+  // ficam de fora até existirem por unidade: hoje o WhatsApp e a IA são um só
+  // por clínica, e o financeiro de Porto Alegre vai ser por profissional.
+  socia: ["inicio", "agenda", "pacientes"],
   // A recepção entra no Club porque é ela que registra indicação e confere
   // saldo no balcão — o programa morre se depender de administrador.
   //

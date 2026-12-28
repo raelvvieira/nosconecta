@@ -2,7 +2,7 @@ import { extrasValidos } from "@/lib/auth/niveis-de-acesso";
 import { createMiddleware } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-export type MemberRole = "admin" | "reception" | "dentist" | "finance" | "tenant";
+export type MemberRole = "admin" | "socia" | "reception" | "dentist" | "finance" | "tenant";
 
 /**
  * Resolve, a partir de quem logou (`context.userId`, o `auth.uid()` puro),
