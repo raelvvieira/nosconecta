@@ -14,7 +14,11 @@
 //
 // Só o sistema chama (chave de serviço). Sempre do `ownerId` informado.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { conexaoParaEnviar, evolutionFetch } from "../_shared/evolution-api.ts";
+import {
+  conexaoParaEnviar,
+  evolutionFetch,
+  marcadorDaInstancia,
+} from "../_shared/evolution-api.ts";
 import { gravarMensagemEspelhada } from "../_shared/espelho-evolution.ts";
 import { mensagemDoEvento } from "../_shared/evolution-mapear.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
@@ -49,6 +53,9 @@ async function ressincronizar(ownerId: string, horas: number, simular: boolean) 
     return { ok: false, motivo: escolha.motivo ?? "nenhuma conexão aberta" };
   }
   const instancia = escolha.instancia;
+  // Hoje recopia o número principal. As conversas dele não têm marca, mas o
+  // marcador vem da instância, então a recópia de outro número já sairia certa.
+  const { marcar, unidade } = await marcadorDaInstancia(supabase, ownerId, instancia);
   const desde = Date.now() - horas * 3_600_000;
   const comeco = Date.now();
 
@@ -119,7 +126,7 @@ async function ressincronizar(ownerId: string, horas: number, simular: boolean) 
         continue;
       }
       try {
-        await gravarMensagemEspelhada(supabase, ownerId, m, r);
+        await gravarMensagemEspelhada(supabase, ownerId, m, r, marcar, unidade);
         gravadas++;
       } catch (e) {
         falhas++;

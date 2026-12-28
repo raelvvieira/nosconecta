@@ -5,7 +5,7 @@
 // client de módulo por closure, porque este arquivo é importado por mais de
 // uma função e cada uma tem o seu.
 import type { AlvoDeEnvio } from "./alvo-de-envio.ts";
-import { conexaoParaEnviar, evolutionFetch } from "./evolution-api.ts";
+import { conexaoDoAlvo, evolutionFetch, marcadorDaInstancia } from "./evolution-api.ts";
 import { explicarSemConexao } from "./evolution-rota.ts";
 import { gravarMensagemEspelhada, mensagemEnviada } from "./espelho-evolution.ts";
 import {
@@ -55,7 +55,10 @@ export async function enviarWhatsapp(
   // outra e continua não sendo trivial: mais de uma sessão aberta significa
   // que alguém pareou um chip de teste, e mandar por ele é falar com paciente
   // pelo número errado. A regra mora em `evolution-rota.ts`, com teste.
-  const { instancia, motivo } = await conexaoParaEnviar(supabase, ownerId);
+  //
+  // Desde 28/12 a pergunta tem mais uma parte: QUAL número. Cada unidade pode
+  // ter o seu, e a resposta sai pelo número que a conversa usou.
+  const { instancia, motivo } = await conexaoDoAlvo(supabase, ownerId, alvo);
   if (!instancia) throw new Error(explicarSemConexao(motivo));
   return await enviarPelaEvolution(supabase, ownerId, instancia, alvo, message, midia);
 }
@@ -121,7 +124,7 @@ export async function enviarPelaEvolution(
     });
     return {
       via: "evolution_midia",
-      messageId: await espelharEnviada(supabase, ownerId, resposta),
+      messageId: await espelharEnviada(supabase, ownerId, resposta, instancia),
     };
   }
 
@@ -129,7 +132,10 @@ export async function enviarPelaEvolution(
     method: "POST",
     body: JSON.stringify(corpoDeTexto(destino, message)),
   });
-  return { via: "evolution", messageId: await espelharEnviada(supabase, ownerId, resposta) };
+  return {
+    via: "evolution",
+    messageId: await espelharEnviada(supabase, ownerId, resposta, instancia),
+  };
 }
 
 /**
@@ -142,7 +148,7 @@ export async function enviarFigurinha(
   alvo: AlvoDeEnvio,
   bytes: Uint8Array,
 ): Promise<EnvioFeito> {
-  const { instancia, motivo } = await conexaoParaEnviar(supabase, ownerId);
+  const { instancia, motivo } = await conexaoDoAlvo(supabase, ownerId, alvo);
   if (!instancia) throw new Error(explicarSemConexao(motivo));
   const destino = await destinoDoAlvo(supabase, ownerId, alvo);
   if (!destino) throw new Error("Sem número de WhatsApp para este contato.");
@@ -152,7 +158,7 @@ export async function enviarFigurinha(
   });
   return {
     via: "evolution_figurinha",
-    messageId: await espelharEnviada(supabase, ownerId, resposta),
+    messageId: await espelharEnviada(supabase, ownerId, resposta, instancia),
   };
 }
 
@@ -174,6 +180,7 @@ async function espelharEnviada(
   supabase: any,
   ownerId: string,
   resposta: unknown,
+  instancia: string,
 ): Promise<string | null> {
   try {
     const m = mensagemEnviada(resposta);
@@ -181,7 +188,11 @@ async function espelharEnviada(
       console.warn("[whatsapp-send] resposta da Evolution sem id; nada a espelhar");
       return null;
     }
-    await gravarMensagemEspelhada(supabase, ownerId, m, resposta);
+    // A resposta da Evolution traz o jid puro: a marca da unidade vem da
+    // instância que mandou, senão a mensagem de Porto Alegre cairia na
+    // conversa de Florianópolis da mesma pessoa.
+    const { marcar, unidade } = await marcadorDaInstancia(supabase, ownerId, instancia);
+    await gravarMensagemEspelhada(supabase, ownerId, m, resposta, marcar, unidade);
     return m.crmMessageId;
   } catch (e) {
     console.error("[whatsapp-send] enviada mas não espelhada:", e);

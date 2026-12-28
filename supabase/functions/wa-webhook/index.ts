@@ -28,7 +28,11 @@ import {
   telefoneDoJid,
 } from "../_shared/evolution-mapear.ts";
 import { gravarMensagemEspelhada } from "../_shared/espelho-evolution.ts";
-import { conexaoParaEnviar, evolutionFetch } from "../_shared/evolution-api.ts";
+import {
+  conexaoDaConversa,
+  evolutionFetch,
+  marcadorDaInstancia,
+} from "../_shared/evolution-api.ts";
 import { pushToOwner } from "../_shared/push.ts";
 import { deixarOAgenteResponder } from "../_shared/agente-no-webhook.ts";
 import { deixarORoboRegistrar } from "../_shared/robo-do-financeiro.ts";
@@ -77,7 +81,7 @@ async function marcarSinalDeVida(nome: string, extra: Record<string, unknown> = 
  * (`findGroupInfos`) e o `subject` vira o nome. Com nome gravado, nada a
  * fazer: a pergunta acontece na primeira mensagem do grupo, não em todas.
  */
-async function garantirNomeDoGrupo(ownerId: string, jid: string) {
+async function garantirNomeDoGrupo(ownerId: string, jid: string, conversaId: string) {
   const { data: contato } = await supabase
     .from("wa_contacts")
     .select("name")
@@ -86,7 +90,7 @@ async function garantirNomeDoGrupo(ownerId: string, jid: string) {
     .eq("crm_contact_id", jid)
     .maybeSingle();
   if (String(contato?.name ?? "").trim()) return;
-  const { instancia } = await conexaoParaEnviar(supabase, ownerId);
+  const { instancia } = await conexaoDaConversa(supabase, ownerId, conversaId);
   if (!instancia) return;
   const info = await evolutionFetch(
     `/group/findGroupInfos/${encodeURIComponent(instancia)}?groupJid=${encodeURIComponent(jid)}`,
@@ -109,11 +113,17 @@ async function garantirNomeDoGrupo(ownerId: string, jid: string) {
  * A gravação em si mora em `_shared/espelho-evolution.ts`: o ENVIO também
  * grava, e duas cópias da mesma escrita divergem em silêncio.
  */
-async function gravarMensagem(ownerId: string, data: any) {
-  const m = mensagemDoEvento(data);
-  if (!m) return { ignorado: "evento sem id ou sem conversa" };
+async function gravarMensagem(ownerId: string, instancia: string, data: any) {
+  const lida = mensagemDoEvento(data);
+  if (!lida) return { ignorado: "evento sem id ou sem conversa" };
 
-  await gravarMensagemEspelhada(supabase, ownerId, m, data);
+  // O id da conversa no sistema (28/12): a de um número de outra unidade ganha
+  // a marca dela, e daqui para baixo TODO MUNDO — aviso, lembrete, Luna,
+  // robô do financeiro — já recebe o id marcado. Ver `conversa-por-numero.ts`.
+  const { marcar, unidade } = await marcadorDaInstancia(supabase, ownerId, instancia);
+  const m: MensagemEspelhada = { ...lida, crmConversationId: marcar(lida.crmConversationId) };
+
+  await gravarMensagemEspelhada(supabase, ownerId, m, data, marcar, unidade);
 
   await avisar(ownerId, m);
 
@@ -173,7 +183,7 @@ async function gravarMensagem(ownerId: string, data: any) {
   // O nome do grupo, quando ainda não se sabe. Também fora do caminho da
   // resposta, e sem poder derrubar nada.
   const doNome = m.ehGrupo
-    ? garantirNomeDoGrupo(ownerId, m.crmContactId).catch((e) =>
+    ? garantirNomeDoGrupo(ownerId, m.crmContactId, m.crmConversationId).catch((e) =>
         console.warn("[wa-webhook] nome do grupo:", e instanceof Error ? e.message : e),
       )
     : Promise.resolve();
@@ -332,8 +342,14 @@ async function anotarEvento(
  * bolinha de uma conversa que ninguém leu some com a mensagem de um paciente
  * que está esperando, e ninguém descobre.
  */
-async function lerNoCelular(ownerId: string, data: unknown) {
-  const leituras = leiturasDoEvento({ data });
+async function lerNoCelular(ownerId: string, instancia: string, data: unknown) {
+  // O evento traz o jid puro; a conversa no sistema pode ter a marca da
+  // unidade deste número.
+  const { marcar } = await marcadorDaInstancia(supabase, ownerId, instancia);
+  const leituras = leiturasDoEvento({ data }).map((l) => ({
+    ...l,
+    conversationId: marcar(l.conversationId),
+  }));
   const lidas = leituras.filter(
     (l) => foiLidaNoCelular(l) && ehConversaDoAparelho(l.conversationId),
   );
@@ -396,12 +412,12 @@ Deno.serve(async (req) => {
     let resultado: unknown = { ignorado: evento };
 
     if (EVENTOS_DE_CONVERSA.includes(evento as (typeof EVENTOS_DE_CONVERSA)[number])) {
-      resultado = { evento, ...(await lerNoCelular(ownerId, body?.data)) };
+      resultado = { evento, ...(await lerNoCelular(ownerId, instancia, body?.data)) };
     } else if (evento === "messages.upsert") {
       // A Evolution manda ora um objeto, ora uma lista.
       const itens = Array.isArray(body?.data) ? body.data : [body?.data];
       const gravados = [];
-      for (const item of itens) gravados.push(await gravarMensagem(ownerId, item));
+      for (const item of itens) gravados.push(await gravarMensagem(ownerId, instancia, item));
       resultado = { evento, gravados };
     } else if (evento === "contacts.upsert" || evento === "contacts.update") {
       const itens = Array.isArray(body?.data) ? body.data : [body?.data];

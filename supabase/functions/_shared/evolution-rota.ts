@@ -64,14 +64,41 @@ export function conexaoQueAtende(
    * de mandar pelo número errado.
    */
   unidade?: string | null,
+  /**
+   * A unidade principal da clínica. Quem não informa a unidade fala pelo
+   * número DELA — é o número que sempre atendeu, e o que a paciente conhece.
+   *
+   * Só vale quando esse número está marcado com a unidade. Clínica que nunca
+   * marcou unidade em número nenhum segue a regra antiga abaixo, inteira.
+   */
+  unidadePrincipal?: string | null,
 ): EscolhaDaConexao {
-  const validas = abertas
-    .filter((c) => c?.instancia?.trim())
-    .filter((c) => !unidade || c.unidade === unidade);
+  const todas = abertas.filter((c) => c?.instancia?.trim());
 
-  if (validas.length === 0 && unidade) {
-    return { instancia: null, motivo: "nenhuma conexão aberta nesta unidade" };
+  // Clínica sem nenhum número marcado com unidade: a unidade não tem como
+  // escolher nada, e exigir travaria o envio de todo mundo. Regra antiga.
+  if (unidade && todas.some((c) => c.unidade)) {
+    const daUnidade = todas.filter((c) => c.unidade === unidade);
+    if (daUnidade.length === 0) {
+      return { instancia: null, motivo: "nenhuma conexão aberta nesta unidade" };
+    }
+    if (daUnidade.length > 1) return { instancia: null, motivo: "mais de uma conexão aberta" };
+    return { instancia: daUnidade[0].instancia, motivo: null };
   }
+
+  if (unidadePrincipal) {
+    const daPrincipal = todas.filter((c) => c.unidade === unidadePrincipal);
+    if (daPrincipal.length === 1) return { instancia: daPrincipal[0].instancia, motivo: null };
+    if (daPrincipal.length > 1) return { instancia: null, motivo: "mais de uma conexão aberta" };
+    // A principal não está aberta, mas há número marcado com outra unidade:
+    // mandar por ele seria falar com a paciente de Florianópolis pelo número
+    // de Porto Alegre. Melhor não mandar.
+    if (todas.some((c) => c.unidade)) {
+      return { instancia: null, motivo: "nenhuma conexão aberta nesta unidade" };
+    }
+  }
+
+  const validas = todas;
 
   if (validas.length === 0) return { instancia: null, motivo: "nenhuma conexão aberta" };
 

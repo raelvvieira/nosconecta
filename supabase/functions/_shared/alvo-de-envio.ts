@@ -29,6 +29,10 @@
  *  cobre só `src/` — então aqui o nome único é a única defesa que existe. */
 export interface AlvoDeEnvio {
   conversation_id: string | null;
+  /** A unidade de quem recebe, quando NÃO há conversa para dizer (lembrete,
+   *  recibo). Com conversa, vale o número da conversa. Ver
+   *  `conversa-por-numero.ts`. */
+  unidade?: string | null;
   /** O contato do CRM, quando existe.
    *
    *  Deixou de ser obrigatório quando o número da clínica saiu do CRM: quem

@@ -27,8 +27,16 @@ export async function gravarMensagemEspelhada(
   ownerId: string,
   m: MensagemEspelhada,
   payload: unknown,
+  /**
+   * O id da conversa no sistema a partir do jid (28/12): a conversa de um
+   * número de outra unidade ganha a marca dela. Ver `conversa-por-numero.ts`.
+   * Sem marcador, o jid como veio — o comportamento de sempre.
+   */
+  marcar: (jid: string) => string = (jid) => jid,
+  unidade: string | null = null,
 ): Promise<void> {
   const agora = new Date().toISOString();
+  const conversaId = marcar(m.crmConversationId);
 
   // O contato. `name` só é atualizado quando veio um nome de verdade: a
   // Evolution manda `pushName` vazio em muitos eventos, e gravar vazio por
@@ -54,9 +62,10 @@ export async function gravarMensagemEspelhada(
     {
       owner_id: ownerId,
       origem: "evolution",
-      crm_conversation_id: m.crmConversationId,
+      crm_conversation_id: conversaId,
       crm_contact_id: m.crmContactId,
       status: "open",
+      ...(unidade ? { unit_id: unidade } : {}),
       // Copiada por definição: a mensagem está passando agora, não há
       // histórico atrasado para buscar.
       messages_synced_at: agora,
@@ -71,7 +80,7 @@ export async function gravarMensagemEspelhada(
       owner_id: ownerId,
       origem: "evolution",
       crm_message_id: m.crmMessageId,
-      crm_conversation_id: m.crmConversationId,
+      crm_conversation_id: conversaId,
       from_me: m.fromMe,
       body: m.body,
       is_private: false,

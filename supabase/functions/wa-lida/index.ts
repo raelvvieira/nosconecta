@@ -22,7 +22,8 @@
 // celular. Misturar as duas faria uma falha de marcação aparecer como falha de
 // envio na tela de quem está conversando com um paciente.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { conexaoParaEnviar, evolutionFetch } from "../_shared/evolution-api.ts";
+import { conexaoDaConversa, evolutionFetch } from "../_shared/evolution-api.ts";
+import { semMarca } from "../_shared/conversa-por-numero.ts";
 import { ehConversaDoAparelho } from "../_shared/leitura-no-celular.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 
@@ -50,7 +51,7 @@ async function marcar(ownerId: string, conversationId: string) {
     return { ignorado: "conversa não é da conexão própria" };
   }
 
-  const { instancia, motivo } = await conexaoParaEnviar(supabase, ownerId);
+  const { instancia, motivo } = await conexaoDaConversa(supabase, ownerId, conversationId);
   if (!instancia) return { ignorado: motivo };
 
   const { data, error } = await supabase
@@ -73,7 +74,8 @@ async function marcar(ownerId: string, conversationId: string) {
     // a deixa de fora — notas saem da clínica —, mas uma nota que um dia entre
     // como recebida mandaria um id inventado para a Evolution.
     .filter((id: string) => !id.startsWith("nota:"))
-    .map((id: string) => ({ remoteJid: conversationId, fromMe: false, id }));
+    // A Evolution só conhece o número: sem a marca da unidade.
+    .map((id: string) => ({ remoteJid: semMarca(conversationId), fromMe: false, id }));
 
   if (!chaves.length) return { ignorado: "nenhuma mensagem recebida para marcar" };
 

@@ -15,6 +15,8 @@
 // (`filtros-do-agente.ts`) moram em outros arquivos, de propósito. Aqui é a
 // orquestração; lá é a decisão. Misturar as três coisas foi o que produziu, na
 // referência, um arquivo em que ninguém achava mais o filtro que importava.
+import { marcaDaConversa, unidadeDaConversa } from "./conversa-por-numero.ts";
+import { unidadesDaClinica } from "./evolution-api.ts";
 import { memoriaDaPessoa } from "./memoria.ts";
 import { catalogoDaLuna } from "./catalogo-de-produtos.ts";
 import {
@@ -2005,6 +2007,17 @@ async function garantirSessao(
     .maybeSingle();
   if (data) return data;
 
+  // A conversa que chegou pelo número de uma unidade já começa com a cidade
+  // dela (28/12): quem escreveu para Porto Alegre não precisa ouvir "de qual
+  // cidade você é?". A do número principal segue como sempre — a Luna
+  // pergunta, porque por ele chegam as duas cidades.
+  let cidade: Record<string, string> = {};
+  if (marcaDaConversa(entrada.conversationId)) {
+    const { principal, todas } = await unidadesDaClinica(supabase, ownerId);
+    const unidade = unidadeDaConversa(entrada.conversationId, todas, principal);
+    if (unidade) cidade = { unidade_id: unidade, unidade_em: new Date().toISOString() };
+  }
+
   const { data: nova, error } = await supabase
     .from("ai_agent_sessions")
     .insert({
@@ -2013,6 +2026,7 @@ async function garantirSessao(
       conversation_id: entrada.conversationId,
       contact_id: entrada.contactId ?? null,
       contact_name: entrada.contactName ?? null,
+      ...cidade,
     })
     .select("*")
     .single();

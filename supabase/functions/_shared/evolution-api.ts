@@ -9,6 +9,7 @@
 // arquivo é importado por mais de uma Edge Function e cada uma tem o seu.
 
 import { type EscolhaDaConexao, conexaoQueAtende } from "./evolution-rota.ts";
+import { idDaConversa, marcaDaConversa, unidadeDaConversa } from "./conversa-por-numero.ts";
 
 const BASE = (Deno.env.get("EVOLUTION_API_URL") ?? "").replace(/\/+$/, "");
 const CHAVE = Deno.env.get("EVOLUTION_API_KEY") ?? "";
@@ -87,7 +88,91 @@ export async function conexaoParaEnviar(
       unidade: linha.unit_id ?? null,
     })),
     unidade,
+    unidade ? null : (await unidadesDaClinica(supabase, ownerId)).principal,
   );
+}
+
+/** As unidades da clínica e qual é a principal. Erro de leitura vira "não
+ *  sei": sem principal, a escolha volta à regra antiga, que nunca chuta. */
+export async function unidadesDaClinica(
+  supabase: any,
+  ownerId: string,
+): Promise<{ principal: string | null; todas: string[] }> {
+  const { data, error } = await supabase
+    .from("clinic_units")
+    .select("id, is_default")
+    .eq("owner_id", ownerId);
+  if (error || !data) return { principal: null, todas: [] };
+  const todas = data.map((u: any) => String(u.id));
+  const principal = data.find((u: any) => u.is_default)?.id ?? null;
+  return { principal: principal ? String(principal) : null, todas };
+}
+
+/**
+ * A conexão que responde ESTA conversa: o número que ela usou.
+ *
+ * Ver `conversa-por-numero.ts`. Conversa com marca de uma unidade que não
+ * existe mais não sai por número nenhum.
+ */
+export async function conexaoDaConversa(
+  supabase: any,
+  ownerId: string,
+  conversationId: string | null | undefined,
+): Promise<EscolhaDaConexao> {
+  // Sem marca: a conversa é do número principal — e a escolha "sem unidade"
+  // já resolve isso, inclusive para clínica que nunca marcou unidade em
+  // número nenhum (lá, exigir a unidade travaria tudo).
+  if (!marcaDaConversa(conversationId)) return conexaoParaEnviar(supabase, ownerId, null);
+  const { principal, todas } = await unidadesDaClinica(supabase, ownerId);
+  const unidade = unidadeDaConversa(conversationId, todas, principal);
+  if (!unidade) return { instancia: null, motivo: "nenhuma conexão aberta nesta unidade" };
+  return conexaoParaEnviar(supabase, ownerId, unidade);
+}
+
+/**
+ * Como esta instância marca as conversas dela.
+ *
+ * Quem RECEBE o evento (webhook) e quem acabou de ENVIAR (o espelho) sabem a
+ * instância, não a unidade: é a unidade da instância que diz se o id da
+ * conversa ganha marca. Instância sem unidade, ou da principal: sem marca.
+ */
+export async function marcadorDaInstancia(
+  supabase: any,
+  ownerId: string,
+  instancia: string,
+): Promise<{ marcar: (jid: string) => string; unidade: string | null }> {
+  const [{ data }, { principal }] = await Promise.all([
+    supabase
+      .from("wa_instances")
+      .select("unit_id")
+      .eq("owner_id", ownerId)
+      .eq("instance_name", instancia)
+      .maybeSingle(),
+    unidadesDaClinica(supabase, ownerId),
+  ]);
+  const unidade = data?.unit_id ? String(data.unit_id) : null;
+  return { marcar: (jid: string) => idDaConversa(jid, unidade, principal), unidade };
+}
+
+/** A escolha para um alvo de envio: o número da conversa, ou o da unidade
+ *  informada, ou o principal. */
+export async function conexaoDoAlvo(
+  supabase: any,
+  ownerId: string,
+  alvo: { conversation_id?: string | null; unidade?: string | null },
+): Promise<EscolhaDaConexao> {
+  if (alvo.conversation_id && marcaDaConversa(alvo.conversation_id)) {
+    return conexaoDaConversa(supabase, ownerId, alvo.conversation_id);
+  }
+  if (!alvo.unidade) return conexaoParaEnviar(supabase, ownerId, null);
+  // Lembrete, recibo: a unidade é de quem recebe, não de uma conversa. Unidade
+  // ainda sem número próprio fala pelo principal — é como sempre foi, e é
+  // melhor que o lembrete não sair.
+  const daUnidade = await conexaoParaEnviar(supabase, ownerId, alvo.unidade);
+  if (daUnidade.instancia || daUnidade.motivo !== "nenhuma conexão aberta nesta unidade") {
+    return daUnidade;
+  }
+  return conexaoParaEnviar(supabase, ownerId, null);
 }
 
 /** O nome da instância conectada, ou `null`. Para quem só precisa saber se há

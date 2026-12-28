@@ -26,7 +26,7 @@
 // um arquivo por chamada, então viram mensagens seguidas, o texto como legenda
 // da primeira. É diferente do que era; perder os arquivos seria pior.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { conexaoParaEnviar } from "../_shared/evolution-api.ts";
+import { conexaoDaConversa } from "../_shared/evolution-api.ts";
 import { explicarSemConexao } from "../_shared/evolution-rota.ts";
 import { enviarFigurinha, enviarPelaEvolution } from "../_shared/whatsapp-send.ts";
 import { figurinhasAprovadas } from "../_shared/recuperacao.ts";
@@ -166,7 +166,9 @@ async function enviarFigurinhaSalva(ownerId: string, conversationId: string, fig
   const { data: arquivo, error } = await supabase.storage.from("wa-midia").download(figurinha.path);
   if (error || !arquivo) throw new Error("Não consegui abrir o arquivo da figurinha.");
 
-  const { instancia, motivo } = await conexaoParaEnviar(supabase, ownerId);
+  // Só para recusar cedo, com a frase certa; quem escolhe o número de verdade
+  // é `enviarFigurinha`, pelo número da conversa.
+  const { instancia, motivo } = await conexaoDaConversa(supabase, ownerId, conversationId);
   if (!instancia) throw new Error(explicarSemConexao(motivo));
   const { via } = await enviarFigurinha(
     supabase,
@@ -197,7 +199,8 @@ async function handleSend(
 
   if (figurinhaId) return await enviarFigurinhaSalva(ownerId, conversationId, figurinhaId);
 
-  const { instancia, motivo } = await conexaoParaEnviar(supabase, ownerId);
+  // Pelo número que a conversa usou (28/12): cada unidade tem o seu.
+  const { instancia, motivo } = await conexaoDaConversa(supabase, ownerId, conversationId);
   if (!instancia) throw new Error(explicarSemConexao(motivo));
 
   const alvo = { conversation_id: conversationId };

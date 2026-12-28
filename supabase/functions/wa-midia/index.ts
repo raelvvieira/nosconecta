@@ -23,7 +23,7 @@
 // A chave da Evolution é segredo do Supabase, por isso uma Edge Function, como
 // `wa-enviar` e `wa-lida`.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { conexaoParaEnviar, evolutionFetch } from "../_shared/evolution-api.ts";
+import { conexaoDaConversa, evolutionFetch } from "../_shared/evolution-api.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 
 const supabase = createClient(
@@ -72,7 +72,7 @@ async function assinar(caminho: string): Promise<string> {
 async function abrir(ownerId: string, messageId: string) {
   const { data: linha, error } = await supabase
     .from("wa_messages")
-    .select("id, payload, attachments")
+    .select("id, payload, attachments, crm_conversation_id")
     .eq("owner_id", ownerId)
     .eq("crm_message_id", messageId)
     .limit(1)
@@ -91,7 +91,12 @@ async function abrir(ownerId: string, messageId: string) {
   const payload = (linha.payload ?? {}) as Record<string, unknown>;
   if (!payload.key || !payload.message) return { erro: "a mensagem não tem a mídia original" };
 
-  const { instancia, motivo } = await conexaoParaEnviar(supabase, ownerId);
+  // A mídia mora no número que a recebeu.
+  const { instancia, motivo } = await conexaoDaConversa(
+    supabase,
+    ownerId,
+    String(linha.crm_conversation_id ?? ""),
+  );
   if (!instancia) return { erro: motivo };
 
   const resposta = await evolutionFetch(

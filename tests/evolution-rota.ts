@@ -143,14 +143,52 @@ conferir(
     motivo: "nenhuma conexão aberta nesta unidade",
   });
   conferir(
-    "número sem unidade não serve para quem tem unidade",
+    "clínica sem número marcado: a unidade não trava o envio",
     conexaoQueAtende([{ instancia: "solto", telefone: null, unidade: null }], POA).instancia,
+    "solto",
+  );
+  conferir(
+    "número sem unidade não serve quando outro está marcado",
+    conexaoQueAtende([duas[0], { instancia: "solto", telefone: null, unidade: null }], POA)
+      .instancia,
     null,
   );
   conferir(
     "só Florianópolis conectado: quem não informa unidade segue igual",
     conexaoQueAtende([duas[0]]),
     { instancia: "nos-teste", motivo: null },
+  );
+}
+
+// ── Sem unidade informada: o número da principal (28/12) ────────────────
+{
+  const FLORIPA = "u-floripa";
+  const POA = "u-poa";
+  const duas = [
+    { instancia: "nos-teste", telefone: "554884195309", unidade: FLORIPA },
+    { instancia: "nos-poa", telefone: "555199990000", unidade: POA },
+  ];
+  conferir(
+    "sem unidade, com principal marcada, sai pela principal",
+    conexaoQueAtende(duas, null, FLORIPA),
+    { instancia: "nos-teste", motivo: null },
+  );
+  conferir(
+    "principal desconectada não cai na outra unidade",
+    conexaoQueAtende([duas[1]], null, FLORIPA).instancia,
+    null,
+  );
+  conferir(
+    "clínica sem unidade marcada: regra antiga",
+    conexaoQueAtende(
+      [
+        { instancia: "a", telefone: null, unidade: null },
+        { instancia: "b", telefone: null, unidade: null },
+      ],
+      null,
+      FLORIPA,
+    ).motivo,
+    "mais de uma conexão aberta",
   );
 }
 
