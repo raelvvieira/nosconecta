@@ -458,6 +458,11 @@ export async function atender(
     ecoDaPropriaIa = (figurinha ?? []).length > 0;
   }
 
+  // Só consulta as unidades quando a conversa tem marca: a do número
+  // principal (todas, hoje) não paga consulta nenhuma.
+  const unidadesDoDono = marcaDaConversa(entrada.conversationId)
+    ? await unidadesDaClinica(supabase, ownerId)
+    : null;
   const decisao = decidirSeResponde(
     {
       // Ver `ignorarInterruptor` em `Dependencias`: só a simulação da tela
@@ -476,6 +481,11 @@ export async function atender(
     { humanoAssumiuEm: sessao.human_took_over_at ?? null },
     {
       conteudo: entrada.conteudo,
+      // A simulação da tela não é de número nenhum. Na conversa de verdade, o
+      // número de uma unidade só tem Luna quando ela foi ligada lá.
+      numeroSemLuna:
+        deps.ignorarInterruptor !== true &&
+        lunaParadaNesteNumero(entrada.conversationId, agente.luna_nas_unidades, unidadesDoDono),
       daClinica: entrada.daClinica,
       privada: entrada.privada,
       ehGrupo: !!entrada.ehGrupo,
@@ -1991,6 +2001,19 @@ async function registrarReservaOuInteresse(
     );
     if (error) throw new Error(error.message);
   }
+}
+
+/** A conversa veio pelo número de uma unidade em que a Luna não está ligada.
+ *  Marca que não bate com unidade nenhuma também para: na dúvida, calada. */
+function lunaParadaNesteNumero(
+  conversationId: string,
+  ligadaEm: unknown,
+  unidades: { principal: string | null; todas: string[] } | null,
+): boolean {
+  if (!unidades) return false;
+  const unidade = unidadeDaConversa(conversationId, unidades.todas, unidades.principal);
+  if (!unidade) return true;
+  return !(Array.isArray(ligadaEm) ? ligadaEm.map(String) : []).includes(unidade);
 }
 
 async function garantirSessao(

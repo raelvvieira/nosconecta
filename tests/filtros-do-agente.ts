@@ -57,6 +57,7 @@ function msg(p: Partial<MensagemRecebida> = {}): MensagemRecebida {
     veioDeAnuncio: p.veioDeAnuncio ?? true,
     semHistorico: p.semHistorico ?? true,
     ecoDaPropriaIa: p.ecoDaPropriaIa ?? false,
+    numeroSemLuna: p.numeroSemLuna ?? false,
   };
 }
 const motivo = (
@@ -478,6 +479,18 @@ conferir(
     { responde: false, motivo: "mensagem da própria clínica" },
   );
 }
+
+// ── Número de unidade sem a Luna (28/12) ────────────────────────────────
+conferir(
+  "número de unidade sem Luna não responde",
+  decidirSeResponde(LIGADO, LIVRE, msg({ numeroSemLuna: true }), AGORA),
+  { responde: false, motivo: "número de unidade sem a Luna" },
+);
+conferir(
+  "equipe respondendo pelo número de unidade continua sendo a equipe",
+  decidirSeResponde(LIGADO, LIVRE, msg({ numeroSemLuna: true, daClinica: true }), AGORA),
+  { responde: false, motivo: "mensagem da própria clínica" },
+);
 
 if (falhas.length) {
   console.error(`${falhas.length} falha(s):`);

@@ -56,6 +56,12 @@ export interface EstadoDaSessao {
 
 export interface MensagemRecebida {
   conteudo: string | null;
+  /**
+   * Chegou pelo número de uma unidade em que a Luna ainda não foi ligada
+   * (28/12). Lá ela ainda não tem os preços, o manual e os horários certos, e
+   * responder com os da principal seria informar preço errado.
+   */
+  numeroSemLuna?: boolean;
   /** true quando a mensagem saiu da clínica (a própria IA, ou uma pessoa). */
   daClinica: boolean;
   /** Nota interna: fica registrada na conversa mas não vai ao paciente. */
@@ -127,7 +133,8 @@ export type MotivoDeIgnorar =
   | "mensagem da própria clínica"
   | "nota interna"
   | "mensagem sem texto"
-  | "mensagem chegou atrasada";
+  | "mensagem chegou atrasada"
+  | "número de unidade sem a Luna";
 
 export type Decisao = { responde: true } | { responde: false; motivo: MotivoDeIgnorar };
 
@@ -204,6 +211,10 @@ export function decidirSeResponde(
   if (mensagem.daClinica) return { responde: false, motivo: "mensagem da própria clínica" };
 
   if (mensagem.privada) return { responde: false, motivo: "nota interna" };
+
+  // Depois de "quem falou": a equipe que responde por este número continua
+  // assumindo a conversa, como em qualquer outro.
+  if (mensagem.numeroSemLuna) return { responde: false, motivo: "número de unidade sem a Luna" };
 
   // Depois de "quem falou": a resposta da equipe que chega atrasada continua
   // marcando a conversa como assumida (bloco acima), que é o que se quer.
