@@ -28,11 +28,19 @@
 export interface ConexaoAberta {
   instancia: string;
   telefone: string | null;
+  /** A unidade que este número atende (28/12). Nulo = ainda sem unidade. */
+  unidade?: string | null;
 }
 
 export type EscolhaDaConexao =
   | { instancia: string; motivo: null }
-  | { instancia: null; motivo: "nenhuma conexão aberta" | "mais de uma conexão aberta" };
+  | {
+      instancia: null;
+      motivo:
+        | "nenhuma conexão aberta"
+        | "mais de uma conexão aberta"
+        | "nenhuma conexão aberta nesta unidade";
+    };
 
 /**
  * A conexão que atende.
@@ -41,8 +49,29 @@ export type EscolhaDaConexao =
  * de erro de quem tentou enviar, porque "não enviou" sem motivo é o que faz
  * alguém abrir o banco às onze da noite.
  */
-export function conexaoQueAtende(abertas: ConexaoAberta[]): EscolhaDaConexao {
-  const validas = abertas.filter((c) => c?.instancia?.trim());
+export function conexaoQueAtende(
+  abertas: ConexaoAberta[],
+  /**
+   * A unidade de quem vai receber (28/12): cada unidade tem o próprio número.
+   *
+   * Com unidade, só o número DAQUELA unidade serve — um número sem unidade não
+   * entra, porque mandar a conversa de Porto Alegre pelo número de
+   * Florianópolis é o engano que esta função existe para impedir.
+   *
+   * Sem unidade (quem ainda não sabe a unidade), vale a regra de antes: uma
+   * conexão aberta atende, duas ou mais não. É de propósito: enquanto houver
+   * quem chame sem unidade, conectar um segundo número trava esse envio em vez
+   * de mandar pelo número errado.
+   */
+  unidade?: string | null,
+): EscolhaDaConexao {
+  const validas = abertas
+    .filter((c) => c?.instancia?.trim())
+    .filter((c) => !unidade || c.unidade === unidade);
+
+  if (validas.length === 0 && unidade) {
+    return { instancia: null, motivo: "nenhuma conexão aberta nesta unidade" };
+  }
 
   if (validas.length === 0) return { instancia: null, motivo: "nenhuma conexão aberta" };
 
@@ -64,6 +93,9 @@ export function explicarSemConexao(motivo: EscolhaDaConexao["motivo"]): string {
       "Há mais de um WhatsApp conectado nesta clínica, e não dá para saber por qual mandar. " +
       "Desconecte o que não for o número oficial em Atendimentos."
     );
+  }
+  if (motivo === "nenhuma conexão aberta nesta unidade") {
+    return "O WhatsApp desta unidade não está conectado. Conecte o número dela em Atendimentos para poder enviar.";
   }
   return "O WhatsApp da clínica não está conectado. Conecte o número em Atendimentos para poder enviar.";
 }

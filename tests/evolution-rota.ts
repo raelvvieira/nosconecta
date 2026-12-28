@@ -117,6 +117,43 @@ conferir(
   true,
 );
 
+// ── Um número por unidade (28/12) ───────────────────────────────────────
+{
+  const FLORIPA = "u-floripa";
+  const POA = "u-poa";
+  const duas = [
+    { instancia: "nos-teste", telefone: "554884195309", unidade: FLORIPA },
+    { instancia: "nos-poa", telefone: "555199990000", unidade: POA },
+  ];
+  conferir("Porto Alegre sai pelo número de Porto Alegre", conexaoQueAtende(duas, POA), {
+    instancia: "nos-poa",
+    motivo: null,
+  });
+  conferir("Florianópolis sai pelo número de Florianópolis", conexaoQueAtende(duas, FLORIPA), {
+    instancia: "nos-teste",
+    motivo: null,
+  });
+  conferir(
+    "sem unidade, dois números abertos continuam travando",
+    conexaoQueAtende(duas).motivo,
+    "mais de uma conexão aberta",
+  );
+  conferir("unidade sem número não pega o da outra", conexaoQueAtende([duas[0]], POA), {
+    instancia: null,
+    motivo: "nenhuma conexão aberta nesta unidade",
+  });
+  conferir(
+    "número sem unidade não serve para quem tem unidade",
+    conexaoQueAtende([{ instancia: "solto", telefone: null, unidade: null }], POA).instancia,
+    null,
+  );
+  conferir(
+    "só Florianópolis conectado: quem não informa unidade segue igual",
+    conexaoQueAtende([duas[0]]),
+    { instancia: "nos-teste", motivo: null },
+  );
+}
+
 if (falhas.length) {
   console.error(`${falhas.length} falha(s):`);
   for (const f of falhas) console.error("  - " + f);

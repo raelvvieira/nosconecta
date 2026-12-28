@@ -60,6 +60,8 @@ export async function evolutionFetch(
 export async function conexaoParaEnviar(
   supabase: any,
   ownerId: string,
+  /** A unidade de quem vai receber. Ver `conexaoQueAtende`. */
+  unidade?: string | null,
 ): Promise<EscolhaDaConexao> {
   if (!evolutionConfigurada()) {
     return { instancia: null, motivo: "nenhuma conexão aberta" };
@@ -67,7 +69,7 @@ export async function conexaoParaEnviar(
 
   const { data, error } = await supabase
     .from("wa_instances")
-    .select("instance_name, phone_e164")
+    .select("instance_name, phone_e164, unit_id")
     .eq("owner_id", ownerId)
     .eq("status", "open");
   if (error) {
@@ -82,15 +84,14 @@ export async function conexaoParaEnviar(
     (data ?? []).map((linha: any) => ({
       instancia: String(linha.instance_name ?? ""),
       telefone: linha.phone_e164 ?? null,
+      unidade: linha.unit_id ?? null,
     })),
+    unidade,
   );
 }
 
 /** O nome da instância conectada, ou `null`. Para quem só precisa saber se há
  *  uma — o estado da tela, por exemplo — e não vai enviar nada. */
-export async function instanciaConectada(
-  supabase: any,
-  ownerId: string,
-): Promise<string | null> {
+export async function instanciaConectada(supabase: any, ownerId: string): Promise<string | null> {
   return (await conexaoParaEnviar(supabase, ownerId)).instancia;
 }
