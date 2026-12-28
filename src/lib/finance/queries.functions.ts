@@ -1,4 +1,5 @@
 import { clienteAdmin } from "@/lib/auth/cliente-admin";
+import { profissionalDoFinanceiro } from "./do-profissional";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -249,6 +250,8 @@ export const getFinanceOverview = createServerFn({ method: "GET" })
     if (!podeVerArea(context.memberRole, "financeiro", null, context.acessosExtras)) {
       return semFinanceiro(range);
     }
+    // Sócia da unidade: os totais são só os dela (ver `do-profissional`).
+    const soDoProfissional = await profissionalDoFinanceiro(context);
     const prev = previousRange(range);
     const fromStr = toDateStr(range.from);
     const toStr = toDateStr(range.to);
@@ -311,12 +314,14 @@ export const getFinanceOverview = createServerFn({ method: "GET" })
           .order("name"),
       ),
       (await clienteAdmin()).rpc("finance_revenue_by_category", {
+        p_professional_id: soDoProfissional,
         p_owner_id: ownerId,
         p_unit_id: unitId,
         p_from: fromStr,
         p_to: toStr,
       }),
       (await clienteAdmin()).rpc("finance_revenue_by_professional", {
+        p_professional_id: soDoProfissional,
         p_owner_id: ownerId,
         p_unit_id: unitId,
         p_from: fromStr,
@@ -372,6 +377,7 @@ export const getFinanceOverview = createServerFn({ method: "GET" })
         ),
       ),
       (await clienteAdmin()).rpc("finance_cash_flow_series", {
+        p_professional_id: soDoProfissional,
         p_owner_id: ownerId,
         p_unit_id: unitId,
         p_from: fromStr,

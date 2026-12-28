@@ -69,7 +69,7 @@ export const NIVEIS: readonly NivelNaTela[] = [
     valor: "socia",
     rotulo: "Sócia da unidade",
     resumo:
-      "Dona de uma unidade: vê a agenda inteira e os pacientes da unidade dela, marca sem precisar de aprovação e aprova os pedidos das parceiras de lá. Não vê as outras unidades.",
+      "Dona de uma unidade: vê a agenda inteira e os pacientes da unidade dela, marca sem precisar de aprovação e aprova os pedidos das parceiras de lá. No financeiro, vê só o que é dela. Não vê as outras unidades.",
   },
   {
     valor: "reception",
@@ -118,10 +118,11 @@ export const AREAS_DO_NIVEL: Record<NivelDeAcesso, readonly AreaDoApp[]> = {
   ],
   // Sócia da unidade (28/12): as donas da NÓS Porto Alegre. A agenda e os
   // pacientes são os da unidade dela inteira (a RLS por unidade recorta), sem
-  // a máscara nem a aprovação da parceira. Financeiro, conversas e assistente
-  // ficam de fora até existirem por unidade: hoje o WhatsApp e a IA são um só
-  // por clínica, e o financeiro de Porto Alegre vai ser por profissional.
-  socia: ["inicio", "agenda", "pacientes"],
+  // a máscara nem a aprovação da parceira. O financeiro é só o DELA (28/12):
+  // o banco mostra os lançamentos com o profissional dela e esconde contas e
+  // cartões, que são da empresa. Conversas e assistente ficam de fora até
+  // existirem por unidade: hoje o WhatsApp e a IA são um só por clínica.
+  socia: ["inicio", "agenda", "pacientes", "financeiro"],
   // A recepção entra no Club porque é ela que registra indicação e confere
   // saldo no balcão — o programa morre se depender de administrador.
   //

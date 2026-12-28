@@ -61,8 +61,12 @@ conferir(
   [...AREAS_DO_NIVEL.dentist],
   ["inicio", "agenda", "pacientes", "locacao"],
 );
-conferir("sócia da unidade vê três", [...AREAS_DO_NIVEL.socia], ["inicio", "agenda", "pacientes"]);
-conferir("sócia não vê o financeiro", podeVerArea("socia", "financeiro"), false);
+conferir(
+  "sócia da unidade vê quatro",
+  [...AREAS_DO_NIVEL.socia],
+  ["inicio", "agenda", "pacientes", "financeiro"],
+);
+conferir("sócia vê o financeiro (o dela)", podeVerArea("socia", "financeiro"), true);
 conferir("sócia não vê as conversas", podeVerArea("socia", "atendimentos"), false);
 conferir("sócia não vê a equipe", podeVerArea("socia", "equipe"), false);
 conferir("sócia abre a agenda", podeAbrir("socia", "/agenda"), true);
