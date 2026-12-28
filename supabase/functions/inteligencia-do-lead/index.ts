@@ -19,6 +19,7 @@
 //
 // Usa `ai_agents.modelo_rotinas` (mais barato) quando configurado; sem ele, o
 // mesmo modelo da conversa com o paciente.
+import { marcaDaConversa } from "../_shared/conversa-por-numero.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { chamarModelo } from "../_shared/modelo-de-atendimento.ts";
 import { anotarConsumo } from "../_shared/consumo-da-ia.ts";
@@ -564,7 +565,13 @@ async function lerComFicha(
     // ── Produtos: a equipe explicou ou deu preço? ──────────────────────
     // Vira sugestão para o administrador (nada muda sozinho). Uma falha aqui
     // não derruba a leitura.
-    const trechos = trechosDaEquipe(novas);
+    //
+    // Pessoa com conversa no número de outra unidade fica de fora (28/12): o
+    // catálogo daqui é o da unidade principal, e o preço de Porto Alegre
+    // viraria sugestão de trocar o de Florianópolis. Os preços de cada
+    // unidade saem da leitura própria dela.
+    const deOutraUnidade = p.conversas.some((c) => marcaDaConversa(c));
+    const trechos = deOutraUnidade ? [] : trechosDaEquipe(novas);
     if (trechos.length) {
       try {
         catalogoDosProdutos ??= await catalogoDaLuna(supabase, ownerId);

@@ -83,7 +83,15 @@ async function instanciaDoDono(
   const nome = daUnidade ? `nos-${ownerId}-${daUnidade}` : `nos-${ownerId}`;
   await evolution("/instance/create", {
     method: "POST",
-    body: JSON.stringify({ instanceName: nome, integration: "WHATSAPP-BAILEYS", qrcode: true }),
+    body: JSON.stringify({
+      instanceName: nome,
+      integration: "WHATSAPP-BAILEYS",
+      qrcode: true,
+      // O número de uma unidade nasce pedindo o histórico do aparelho: as
+      // conversas antigas dele são de onde sai o que a unidade já pratica —
+      // preços, condições, horários. O webhook guarda sem responder ninguém.
+      ...(daUnidade ? { syncFullHistory: true } : {}),
+    }),
   }).catch((e) => {
     // "already in use" não é erro aqui: significa que a instância existe na
     // Evolution mas não estava registrada deste lado. Registrar resolve.

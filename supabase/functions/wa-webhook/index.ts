@@ -197,6 +197,28 @@ async function gravarMensagem(ownerId: string, instancia: string, data: any) {
   return { gravado: m.crmMessageId, telefone: m.phone, grupo: m.ehGrupo, resposta };
 }
 
+/** O histórico: só o espelho. Uma mensagem ruim não derruba as outras. */
+async function guardarHistorico(ownerId: string, instancia: string, itens: unknown[]) {
+  const { marcar, unidade } = await marcadorDaInstancia(supabase, ownerId, instancia);
+  let gravadas = 0;
+  let falhas = 0;
+  for (const item of itens) {
+    const lida = mensagemDoEvento(item);
+    if (!lida) continue;
+    try {
+      const m = { ...lida, crmConversationId: marcar(lida.crmConversationId) };
+      await gravarMensagemEspelhada(supabase, ownerId, m, item, marcar, unidade);
+      gravadas++;
+    } catch (e) {
+      falhas++;
+      if (falhas <= 3) {
+        console.warn("[wa-webhook] histórico:", e instanceof Error ? e.message : e);
+      }
+    }
+  }
+  console.log(`[wa-webhook] histórico de ${instancia}: ${gravadas} gravadas, ${falhas} falhas`);
+}
+
 /**
  * O aviso de "chegou mensagem" no celular de quem atende.
  *
@@ -413,6 +435,27 @@ Deno.serve(async (req) => {
 
     if (EVENTOS_DE_CONVERSA.includes(evento as (typeof EVENTOS_DE_CONVERSA)[number])) {
       resultado = { evento, ...(await lerNoCelular(ownerId, instancia, body?.data)) };
+    } else if (evento === "messages.set") {
+      // ── O histórico do celular (28/12) ──────────────────────────────
+      //
+      // Quando um número é conectado, o WhatsApp entrega o que o aparelho já
+      // tinha. Isto é passado: guarda no espelho e PARA aí — nada de aviso no
+      // celular, nada de Luna, nada de lembrete. Responder hoje a uma
+      // mensagem de três meses atrás seria pior que não responder.
+      //
+      // Fora do caminho da resposta: o histórico pode vir em milhares, e o
+      // webhook que demora é webhook reenviado.
+      const itens = Array.isArray(body?.data)
+        ? body.data
+        : Array.isArray(body?.data?.messages)
+          ? body.data.messages
+          : [body?.data];
+      const guardar = guardarHistorico(ownerId, instancia, itens);
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime?.waitUntil) runtime.waitUntil(guardar);
+      else await guardar;
+      resultado = { evento, recebidas: itens.length };
     } else if (evento === "messages.upsert") {
       // A Evolution manda ora um objeto, ora uma lista.
       const itens = Array.isArray(body?.data) ? body.data : [body?.data];
