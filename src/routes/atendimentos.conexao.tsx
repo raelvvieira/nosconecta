@@ -9,6 +9,8 @@ import { PageHeading } from "@/components/layout/PageHeading";
 import { ResponsiveRouteState } from "@/components/layout/ResponsiveRouteState";
 import { WhatsappConnectionCard } from "@/components/atendimentos/WhatsappConnectionCard";
 import { getDailySendUsage } from "@/lib/atendimentos/campaigns.functions";
+import { NumeroDaUnidade } from "@/components/atendimentos/NumeroDaUnidade";
+import { useUnitSelection } from "@/lib/settings/unit-context";
 
 // A conexão do WhatsApp, separada dos indicadores: aqui se conecta o número e
 // se acompanha o uso do dia.
@@ -25,6 +27,10 @@ export const Route = createFileRoute("/atendimentos/conexao")({
 });
 
 function ConexaoPage() {
+  // Os números das outras unidades: só o administrador conecta (o servidor
+  // também recusa para os outros níveis).
+  const { isAdmin, units } = useUnitSelection();
+  const outrasUnidades = isAdmin ? units.filter((u) => u.active && !u.isDefault) : [];
   const buscarUso = useServerFn(getDailySendUsage);
   const uso = useQuery({
     queryKey: ["campaigns-usage"],
@@ -60,6 +66,9 @@ function ConexaoPage() {
       />
       <div className="max-w-xl px-4 sm:px-6 lg:px-10">
         <WhatsappConnectionCard dailyUsage={uso.data} />
+        {outrasUnidades.map((u) => (
+          <NumeroDaUnidade key={u.id} unidade={{ id: u.id, nome: u.name }} />
+        ))}
         <section className="mt-4 rounded-3xl bg-card p-5 shadow-1">
           <h2 className="text-base font-semibold tracking-[-0.01em]">Atualizar conversas</h2>
           <p className="mt-1 text-sm text-muted-foreground">

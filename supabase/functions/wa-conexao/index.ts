@@ -16,7 +16,7 @@
 // não precisa: quem escaneia É o número, e ela descobre qual é na conexão.
 // Um campo a menos para errar.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { evolutionFetch } from "../_shared/evolution-api.ts";
+import { evolutionFetch, unidadesDaClinica } from "../_shared/evolution-api.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
 
 const supabase = createClient(
@@ -29,26 +29,58 @@ const supabase = createClient(
 const evolution = evolutionFetch;
 
 /**
- * A instância desta clínica — criando uma se ainda não houver.
+ * A instância desta clínica — ou desta UNIDADE —, criando uma se ainda não
+ * houver.
  *
- * O nome sai do id do dono, não de um campo na tela: nome de instância é
- * detalhe de infraestrutura, e pedir para alguém inventar um só criaria
- * chance de duas clínicas escolherem o mesmo.
+ * O nome sai do id do dono (e da unidade), não de um campo na tela: nome de
+ * instância é detalhe de infraestrutura, e pedir para alguém inventar um só
+ * criaria chance de duas clínicas escolherem o mesmo.
+ *
+ * ── Uma por unidade (28/12) ─────────────────────────────────────────────
+ *
+ * Sem unidade, ou com a principal: o número de sempre — a instância da
+ * principal ou a sem unidade mais antiga. Nenhuma clínica que já está
+ * conectada muda de instância.
+ *
+ * Outra unidade: a instância marcada com ela, criada na primeira vez com a
+ * marca já gravada. É a marca que faz as conversas dela não caírem nas da
+ * principal (ver `_shared/conversa-por-numero.ts`).
  */
-async function instanciaDoDono(ownerId: string): Promise<string> {
-  const { data } = await supabase
-    .from("wa_instances")
-    .select("instance_name")
-    .eq("owner_id", ownerId)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (data?.instance_name) return data.instance_name;
+async function instanciaDoDono(
+  ownerId: string,
+  unidade: string | null = null,
+  // Olhar o estado não cria nada: só abrir a tela de Conexão não pode deixar
+  // uma instância nova esperando QR na Evolution.
+  criar = true,
+): Promise<string | null> {
+  const [{ data: linhas }, { principal, todas }] = await Promise.all([
+    supabase
+      .from("wa_instances")
+      .select("instance_name, unit_id")
+      .eq("owner_id", ownerId)
+      .order("created_at", { ascending: true }),
+    unidadesDaClinica(supabase, ownerId),
+  ]);
+  const existentes = (linhas ?? []) as { instance_name: string; unit_id: string | null }[];
+  const daUnidade = unidade && unidade !== principal ? unidade : null;
+
+  if (daUnidade) {
+    if (!todas.includes(daUnidade)) throw new Error("Essa unidade não é desta clínica.");
+    const ja = existentes.find((l) => l.unit_id === daUnidade);
+    if (ja) return ja.instance_name;
+  } else {
+    const ja =
+      existentes.find((l) => principal && l.unit_id === principal) ??
+      existentes.find((l) => !l.unit_id);
+    if (ja) return ja.instance_name;
+  }
+
+  if (!criar) return null;
 
   // O id inteiro: com só os 8 primeiros caracteres, dois consultórios podiam
   // cair no mesmo nome, e o `upsert` abaixo entregaria a conexão de um para o
   // outro. Quem já tem instância (a NÓS) segue com o nome antigo, lido acima.
-  const nome = `nos-${ownerId}`;
+  const nome = daUnidade ? `nos-${ownerId}-${daUnidade}` : `nos-${ownerId}`;
   await evolution("/instance/create", {
     method: "POST",
     body: JSON.stringify({ instanceName: nome, integration: "WHATSAPP-BAILEYS", qrcode: true }),
@@ -58,12 +90,15 @@ async function instanciaDoDono(ownerId: string): Promise<string> {
     if (!/already|exists|in use/i.test(String(e?.message ?? ""))) throw e;
   });
 
-  await supabase
-    .from("wa_instances")
-    .upsert(
-      { owner_id: ownerId, instance_name: nome, status: "connecting" },
-      { onConflict: "instance_name" },
-    );
+  await supabase.from("wa_instances").upsert(
+    {
+      owner_id: ownerId,
+      instance_name: nome,
+      status: "connecting",
+      unit_id: daUnidade ?? principal ?? null,
+    },
+    { onConflict: "instance_name" },
+  );
   return nome;
 }
 
@@ -73,8 +108,18 @@ const ESTADOS: Record<string, "open" | "connecting" | "close"> = {
   close: "close",
 };
 
-async function situacao(ownerId: string) {
-  const nome = await instanciaDoDono(ownerId);
+async function situacao(ownerId: string, unidade: string | null) {
+  const nome = await instanciaDoDono(ownerId, unidade, !unidade);
+  if (!nome) {
+    return {
+      ok: true,
+      instancia: null,
+      estado: "close",
+      telefone: null,
+      conectadoEm: null,
+      ultimoEvento: null,
+    };
+  }
   const json = await evolution(`/instance/connectionState/${encodeURIComponent(nome)}`).catch(
     () => null,
   );
@@ -111,8 +156,9 @@ async function situacao(ownerId: string) {
  * chamada — por isso a tela repete esta chamada enquanto espera. Não há estado
  * a guardar deste lado.
  */
-async function qrcode(ownerId: string) {
-  const nome = await instanciaDoDono(ownerId);
+async function qrcode(ownerId: string, unidade: string | null) {
+  const nome = await instanciaDoDono(ownerId, unidade);
+  if (!nome) throw new Error("Sem instância para esta unidade.");
 
   const estadoAtual = await evolution(
     `/instance/connectionState/${encodeURIComponent(nome)}`,
@@ -130,14 +176,19 @@ async function qrcode(ownerId: string) {
     instancia: nome,
     // Já no formato que a tag <img> aceita, para a tela não ter que adivinhar
     // se veio com ou sem o prefixo.
-    qr: base64 ? (String(base64).startsWith("data:") ? base64 : `data:image/png;base64,${base64}`) : null,
+    qr: base64
+      ? String(base64).startsWith("data:")
+        ? base64
+        : `data:image/png;base64,${base64}`
+      : null,
     // O código de pareamento, para quem prefere digitar a escanear.
     codigo: json?.pairingCode ?? null,
   };
 }
 
-async function desconectar(ownerId: string) {
-  const nome = await instanciaDoDono(ownerId);
+async function desconectar(ownerId: string, unidade: string | null) {
+  const nome = await instanciaDoDono(ownerId, unidade);
+  if (!nome) throw new Error("Sem instância para esta unidade.");
   await evolution(`/instance/logout/${encodeURIComponent(nome)}`, { method: "DELETE" });
   await supabase
     .from("wa_instances")
@@ -157,8 +208,9 @@ async function desconectar(ownerId: string) {
  * O método muda entre versões da Evolution (POST nas novas, PUT nas antigas):
  * tenta um e, se a rota não existir, o outro.
  */
-async function reiniciar(ownerId: string) {
-  const nome = await instanciaDoDono(ownerId);
+async function reiniciar(ownerId: string, unidade: string | null) {
+  const nome = await instanciaDoDono(ownerId, unidade);
+  if (!nome) throw new Error("Sem instância para esta unidade.");
   const caminho = `/instance/restart/${encodeURIComponent(nome)}`;
   try {
     await evolution(caminho, { method: "POST" });
@@ -169,7 +221,7 @@ async function reiniciar(ownerId: string) {
   }
   // Dá um respiro para a instância subir antes de perguntar o estado.
   await new Promise((r) => setTimeout(r, 4_000));
-  return { ...(await situacao(ownerId)), reiniciada: true };
+  return { ...(await situacao(ownerId, unidade)), reiniciada: true };
 }
 
 Deno.serve(async (req) => {
@@ -179,14 +231,16 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const ownerId = String(body?.ownerId ?? "");
     const action = String(body?.action ?? "");
+    // Sem unidade: o número principal, como sempre. Ver `instanciaDoDono`.
+    const unidade = body?.unidade ? String(body.unidade) : null;
     if (!ownerId || !action) {
       return Response.json({ error: "ownerId e action são obrigatórios" }, { status: 400 });
     }
 
-    if (action === "status") return Response.json(await situacao(ownerId));
-    if (action === "qrcode") return Response.json(await qrcode(ownerId));
-    if (action === "desconectar") return Response.json(await desconectar(ownerId));
-    if (action === "reiniciar") return Response.json(await reiniciar(ownerId));
+    if (action === "status") return Response.json(await situacao(ownerId, unidade));
+    if (action === "qrcode") return Response.json(await qrcode(ownerId, unidade));
+    if (action === "desconectar") return Response.json(await desconectar(ownerId, unidade));
+    if (action === "reiniciar") return Response.json(await reiniciar(ownerId, unidade));
     return Response.json({ error: `ação desconhecida: ${action}` }, { status: 400 });
   } catch (e) {
     console.error("[wa-conexao]", e);

@@ -36,10 +36,14 @@ import { useUnitSelection } from "@/lib/settings/unit-context";
 export function ConectarWhatsapp({
   open,
   onOpenChange,
+  unidade,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** O número de OUTRA unidade (28/12). Sem ela, o número principal. */
+  unidade?: { id: string; nome: string } | null;
 }) {
+  const daUnidade = unidade ? { data: { unidade: unidade.id } } : undefined;
   const queryClient = useQueryClient();
   const buscarEstado = useServerFn(getConexaoPropria);
   const pedirQr = useServerFn(gerarQrDaConexao);
@@ -51,8 +55,8 @@ export function ConectarWhatsapp({
   const [erro, setErro] = useState<string | null>(null);
 
   const estadoQuery = useQuery({
-    queryKey: ["conexao-propria"],
-    queryFn: () => buscarEstado(),
+    queryKey: ["conexao-propria", unidade?.id ?? null],
+    queryFn: () => buscarEstado(daUnidade),
     enabled: open,
     // Esperando leitura, pergunta de 3 em 3 segundos: é o que faz a tela
     // virar "conectado" sozinha assim que o celular lê, sem ninguém clicar.
@@ -62,7 +66,7 @@ export function ConectarWhatsapp({
   const conectado = conexao?.estado === "open";
 
   const gerar = useMutation({
-    mutationFn: () => pedirQr(),
+    mutationFn: () => pedirQr(daUnidade),
     onSuccess: (r) => {
       setErro(null);
       setQr(r.qr);
@@ -78,7 +82,7 @@ export function ConectarWhatsapp({
   });
 
   const desconectar = useMutation({
-    mutationFn: () => desconectarFn(),
+    mutationFn: () => desconectarFn(daUnidade),
     onSuccess: () => {
       toast.success("WhatsApp desconectado.");
       setQr(null);
@@ -88,7 +92,7 @@ export function ConectarWhatsapp({
   });
 
   const reiniciar = useMutation({
-    mutationFn: () => reiniciarFn(),
+    mutationFn: () => reiniciarFn(daUnidade),
     onSuccess: (r) => {
       if (r.estado === "open") toast.success("Conexão reiniciada. O WhatsApp segue conectado.");
       else
@@ -132,6 +136,7 @@ export function ConectarWhatsapp({
         <DialogHeader>
           <DialogTitle className="text-base">
             {conectado ? "WhatsApp conectado" : qr ? "Escaneie com o celular" : "Conectar WhatsApp"}
+            {unidade ? ` · ${unidade.nome.trim()}` : ""}
           </DialogTitle>
         </DialogHeader>
 

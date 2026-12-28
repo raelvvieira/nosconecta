@@ -24,6 +24,25 @@ export interface ConexaoPropria {
   ultimoEvento: string | null;
 }
 
+/**
+ * A unidade do número (28/12): cada unidade pode ter o seu. Sem unidade, o
+ * número principal — o de sempre.
+ *
+ * Só administrador mexe no número de OUTRA unidade: conectar um número é
+ * decidir por onde a clínica fala com pacientes, e desconectar derruba o
+ * atendimento da unidade inteira.
+ */
+type ComUnidade = { unidade?: string | null } | undefined;
+const lerUnidade = (input: ComUnidade) => ({
+  unidade: typeof input?.unidade === "string" && input.unidade ? input.unidade : null,
+});
+function unidadePermitida(context: { isAdmin: boolean }, unidade: string | null): string | null {
+  if (unidade && !context.isAdmin) {
+    throw new Error("Só administradores mexem no número de uma unidade.");
+  }
+  return unidade;
+}
+
 export interface QrDaConexao {
   instancia: string;
   estado: string;
@@ -33,7 +52,11 @@ export interface QrDaConexao {
   codigo?: string | null;
 }
 
-async function chamar(ownerId: string, action: string): Promise<any> {
+async function chamar(
+  ownerId: string,
+  action: string,
+  unidade: string | null = null,
+): Promise<any> {
   const url = process.env.SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) throw new Error("SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY ausentes");
@@ -41,7 +64,7 @@ async function chamar(ownerId: string, action: string): Promise<any> {
   const res = await fetch(`${url}/functions/v1/wa-conexao`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${serviceKey}` },
-    body: JSON.stringify({ ownerId, action }),
+    body: JSON.stringify({ ownerId, action, unidade }),
     signal: AbortSignal.timeout(30_000),
   });
   const json = await res.json().catch(() => ({}));
@@ -51,12 +74,14 @@ async function chamar(ownerId: string, action: string): Promise<any> {
 
 export const getConexaoPropria = createServerFn({ method: "GET" })
   .middleware([requireClinicMembership])
-  .handler(async ({ context }): Promise<ConexaoPropria | null> => {
+  .inputValidator(lerUnidade)
+  .handler(async ({ data, context }): Promise<ConexaoPropria | null> => {
+    const unidade = unidadePermitida(context, data.unidade);
     // Consulta de estado é informativa: se a Evolution estiver fora do ar,
     // devolvemos nulo e a tela mostra "não foi possível verificar" em vez de
     // apagar a página inteira com um erro.
     try {
-      const json = await chamar(context.ownerId, "status");
+      const json = await chamar(context.ownerId, "status", unidade);
       return {
         instancia: json.instancia,
         estado: json.estado,
@@ -72,8 +97,9 @@ export const getConexaoPropria = createServerFn({ method: "GET" })
 
 export const gerarQrDaConexao = createServerFn({ method: "POST" })
   .middleware([requireClinicMembership])
-  .handler(async ({ context }): Promise<QrDaConexao> => {
-    const json = await chamar(context.ownerId, "qrcode");
+  .inputValidator(lerUnidade)
+  .handler(async ({ data, context }): Promise<QrDaConexao> => {
+    const json = await chamar(context.ownerId, "qrcode", unidadePermitida(context, data.unidade));
     return {
       instancia: json.instancia,
       estado: json.estado,
@@ -84,8 +110,9 @@ export const gerarQrDaConexao = createServerFn({ method: "POST" })
 
 export const desconectarConexaoPropria = createServerFn({ method: "POST" })
   .middleware([requireClinicMembership])
-  .handler(async ({ context }) => {
-    await chamar(context.ownerId, "desconectar");
+  .inputValidator(lerUnidade)
+  .handler(async ({ data, context }) => {
+    await chamar(context.ownerId, "desconectar", unidadePermitida(context, data.unidade));
     return { ok: true };
   });
 
@@ -95,9 +122,10 @@ export const desconectarConexaoPropria = createServerFn({ method: "POST" })
  */
 export const reiniciarConexaoPropria = createServerFn({ method: "POST" })
   .middleware([requireClinicMembership])
-  .handler(async ({ context }): Promise<{ ok: true; estado: ConexaoPropria["estado"] }> => {
+  .inputValidator(lerUnidade)
+  .handler(async ({ data, context }): Promise<{ ok: true; estado: ConexaoPropria["estado"] }> => {
     if (!context.isAdmin) throw new Error("Apenas administradores podem reiniciar a conexão.");
-    const json = await chamar(context.ownerId, "reiniciar");
+    const json = await chamar(context.ownerId, "reiniciar", data.unidade);
     return { ok: true, estado: json.estado ?? "close" };
   });
 
