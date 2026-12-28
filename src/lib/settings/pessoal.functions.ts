@@ -40,7 +40,8 @@ export interface PessoaDaClinica {
   nivel: NivelDeAcesso | null;
   /** Áreas que o administrador concedeu a esta pessoa além do nível dela. */
   acessosExtras: AreaDoApp[];
-  situacao: "ativo" | "desativado" | "sem_acesso";
+  /** `pendente` é quem entrou por um link geral e espera aprovação. */
+  situacao: "ativo" | "pendente" | "desativado" | "sem_acesso";
   /** `true` quando existe um login de verdade ligado a esta linha. Uma linha
    *  "ativa" sem login é um cadastro que nunca virou conta — e era o que
    *  escondia a Dra. Mariane sem acesso. */
@@ -61,6 +62,10 @@ export interface ConviteAberto {
   convidadoNome: string;
   criadoEm: string;
   expiraEm: string;
+  /** Link geral: um mesmo link para várias pessoas. */
+  geral: boolean;
+  usos: number;
+  maxUsos: number | null;
 }
 
 function assertAdmin(context: { isAdmin: boolean }) {
@@ -94,7 +99,7 @@ export const listarPessoal = createServerFn({ method: "GET" })
           "id, name, email, phone, role, status, unit_id, user_id, professional_id, acessos_extras",
         )
         .eq("owner_id", context.ownerId)
-        .in("status", ["active", "disabled"])
+        .in("status", ["active", "pending", "disabled"])
         .order("name"),
       supabase
         .from("clinic_member_units")
@@ -140,7 +145,8 @@ export const listarPessoal = createServerFn({ method: "GET" })
         telefone: m.phone ?? null,
         nivel: (m.role ?? null) as NivelDeAcesso | null,
         acessosExtras: extrasValidos(m.acessos_extras),
-        situacao: m.status === "active" ? "ativo" : "desativado",
+        situacao:
+          m.status === "active" ? "ativo" : m.status === "pending" ? "pendente" : "desativado",
         temLogin: !!m.user_id,
         unidadeIds: [...unidades],
         especialidade: ficha?.specialty ?? "",
@@ -259,6 +265,52 @@ export const definirSituacao = createServerFn({ method: "POST" })
       .update({ status: data.desativado ? "disabled" : "active" })
       .eq("id", data.memberId)
       .eq("owner_id", context.ownerId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/**
+ * Libera quem entrou por um link geral.
+ *
+ * A ficha clínica dessa pessoa nasce desativada no banco, para ela não aparecer
+ * na agenda antes da hora — então aprovar liga as duas coisas juntas. A ficha
+ * vai primeiro: se ela falhar, a pessoa continua pendente e dá para repetir.
+ */
+export const aprovarPessoa = createServerFn({ method: "POST" })
+  .middleware([exigeConfiguracoes])
+  .inputValidator((input: { memberId: string }) => input)
+  .handler(async ({ data, context }) => {
+    assertAdmin(context);
+    const supabase: any = context.supabase;
+    const { data: membro, error: erroLer } = await supabase
+      .from("clinic_members")
+      .select("id, professional_id")
+      .eq("id", data.memberId)
+      .eq("owner_id", context.ownerId)
+      .eq("status", "pending")
+      .maybeSingle();
+    if (erroLer) throw new Error(erroLer.message);
+    if (!membro) throw new Error("Esta pessoa não está mais aguardando aprovação.");
+
+    if (membro.professional_id) {
+      const { error } = await supabase
+        .from("professionals")
+        .update({ active: true, updated_at: new Date().toISOString() })
+        .eq("id", membro.professional_id)
+        .eq("owner_id", context.ownerId);
+      if (error) throw new Error(error.message);
+    }
+
+    const { error } = await supabase
+      .from("clinic_members")
+      .update({
+        status: "active",
+        approved_at: new Date().toISOString(),
+        approved_by: context.userId,
+      })
+      .eq("id", data.memberId)
+      .eq("owner_id", context.ownerId)
+      .eq("status", "pending");
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -426,6 +478,57 @@ export const criarConvite = createServerFn({ method: "POST" })
     return { token };
   });
 
+/**
+ * Um link só para várias pessoas, todas na mesma função.
+ *
+ * Como o link pode ser encaminhado para quem não devia, ele tem três freios:
+ * limite de pessoas, prazo, e quem entra fica aguardando aprovação. E nunca dá
+ * nível de administrador — o banco também recusa.
+ */
+export const criarLinkGeral = createServerFn({ method: "POST" })
+  .middleware([exigeConfiguracoes])
+  .inputValidator(
+    (input: { nivel: NivelDeAcesso; nome?: string | null; maxUsos: number; dias: number }) => {
+      const maxUsos = Math.trunc(Number(input.maxUsos));
+      const dias = Math.trunc(Number(input.dias));
+      if (!["reception", "dentist", "finance", "tenant"].includes(input.nivel)) {
+        throw new Error("Escolha uma função que não seja Administrador.");
+      }
+      if (!(maxUsos >= 1 && maxUsos <= 100)) {
+        throw new Error("O limite precisa ser de 1 a 100 pessoas.");
+      }
+      if (!(dias >= 1 && dias <= 90)) throw new Error("A validade precisa ser de 1 a 90 dias.");
+      return {
+        nivel: input.nivel,
+        nome: String(input.nome ?? "")
+          .trim()
+          .slice(0, 80),
+        maxUsos,
+        dias,
+      };
+    },
+  )
+  .handler(async ({ data, context }): Promise<{ token: string }> => {
+    assertAdmin(context);
+    const supabase: any = context.supabase;
+    const token = novoToken();
+    const { error } = await supabase.from("clinic_invites").insert({
+      owner_id: context.ownerId,
+      token,
+      role: data.nivel,
+      // Não vai em `convidado_nome`: a página do convite mostra aquele campo a
+      // quem abre o link, e este nome é só para quem administra.
+      rotulo: data.nome || null,
+      uso_geral: true,
+      max_usos: data.maxUsos,
+      status_ao_entrar: "pending",
+      expires_at: new Date(Date.now() + data.dias * 86_400_000).toISOString(),
+      created_by: context.userId,
+    });
+    if (error) throw new Error(error.message);
+    return { token };
+  });
+
 export const listarConvites = createServerFn({ method: "GET" })
   .middleware([exigeConfiguracoes])
   .handler(async ({ context }): Promise<ConviteAberto[]> => {
@@ -433,7 +536,9 @@ export const listarConvites = createServerFn({ method: "GET" })
     const supabase: any = context.supabase;
     const { data, error } = await supabase
       .from("clinic_invites")
-      .select("id, token, role, convidado_nome, created_at, expires_at")
+      .select(
+        "id, token, role, convidado_nome, rotulo, created_at, expires_at, uso_geral, usos, max_usos",
+      )
       .eq("owner_id", context.ownerId)
       .is("used_at", null)
       .is("revoked_at", null)
@@ -444,9 +549,12 @@ export const listarConvites = createServerFn({ method: "GET" })
       id: String(c.id),
       token: String(c.token),
       nivel: c.role as NivelDeAcesso,
-      convidadoNome: c.convidado_nome ?? "",
+      convidadoNome: c.rotulo ?? c.convidado_nome ?? "",
       criadoEm: c.created_at,
       expiraEm: c.expires_at,
+      geral: c.uso_geral === true,
+      usos: Number(c.usos ?? 0),
+      maxUsos: c.max_usos ?? null,
     }));
   });
 

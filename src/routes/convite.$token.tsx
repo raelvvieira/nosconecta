@@ -211,7 +211,7 @@ function ConvitePage() {
     });
     setSalvando(false);
 
-    const resposta = (r ?? {}) as { ok?: boolean; motivo?: string };
+    const resposta = (r ?? {}) as { ok?: boolean; motivo?: string; pendente?: boolean };
     if (error || !resposta.ok) {
       toast.error(
         resposta.motivo === "ja_tem_acesso"
@@ -222,7 +222,11 @@ function ConvitePage() {
       );
       return;
     }
-    toast.success("Pronto! Seu acesso já está liberado.");
+    toast.success(
+      resposta.pendente
+        ? "Cadastro enviado! A clínica vai aprovar o seu acesso."
+        : "Pronto! Seu acesso já está liberado.",
+    );
     if (convite.data?.nivel === "tenant") {
       // Atividade e registro são opcionais; se falhar, o acesso já está feito.
       const registroCompleto = montarRegistro(
