@@ -832,7 +832,9 @@ function SheetDeConvite({
   );
 }
 
-const NIVEIS_DO_LINK_GERAL = NIVEIS.filter((n) => n.valor !== "admin");
+// Sócia da unidade também fica de fora: é dona de unidade, entra só por
+// convite individual, como o administrador.
+const NIVEIS_DO_LINK_GERAL = NIVEIS.filter((n) => n.valor !== "admin" && n.valor !== "socia");
 
 function SheetDeLinkGeral({
   aberto,
