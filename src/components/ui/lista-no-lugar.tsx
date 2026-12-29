@@ -1,0 +1,107 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { ChevronsUpDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+/**
+ * Um seletor que abre NO LUGAR do campo, e não por cima dele.
+ *
+ * ── Por que não um popover ──────────────────────────────────────────────
+ *
+ * No celular o popover flutua sobre o formulário — que já é um modal —, cobre
+ * o rótulo e o próprio campo, e quando o teclado sobe ele pula para cima e
+ * esconde o que a pessoa está digitando. Foi a queixa no "Novo agendamento"
+ * (29/12): a lista de pacientes tampava a busca.
+ *
+ * Aqui o campo vira a caixa de busca e a lista desce logo abaixo, dentro do
+ * fluxo da página: o resto do formulário é empurrado para baixo, nada fica por
+ * cima de nada. Fecha ao escolher, com Esc, ou tocando fora.
+ */
+export function ListaNoLugar({
+  open,
+  onOpenChange,
+  disabled,
+  valor,
+  placeholder,
+  className,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  disabled?: boolean;
+  /** O que o campo mostra fechado. Vazio mostra o `placeholder`. */
+  valor: ReactNode;
+  placeholder: string;
+  className?: string;
+  /** O conteúdo aberto: a busca (`CommandInput`) e a lista, num `Command`. */
+  children: ReactNode;
+}) {
+  const caixa = useRef<HTMLDivElement>(null);
+
+  // Tocar fora fecha. `pointerdown` e não `click`: no celular o clique chega
+  // depois do toque que já rolou a tela, e a lista ficaria aberta sozinha.
+  useEffect(() => {
+    if (!open) return;
+    const fora = (e: PointerEvent) => {
+      if (caixa.current && !caixa.current.contains(e.target as Node)) onOpenChange(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onOpenChange(false);
+      }
+    };
+    document.addEventListener("pointerdown", fora, true);
+    document.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", fora, true);
+      document.removeEventListener("keydown", esc, true);
+    };
+  }, [open, onOpenChange]);
+
+  // Abriu perto do fim do modal: rola só o necessário para a lista caber.
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(
+      () => caixa.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+      60,
+    );
+    return () => clearTimeout(t);
+  }, [open]);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        role="combobox"
+        aria-expanded={false}
+        disabled={disabled}
+        onClick={() => onOpenChange(true)}
+        className={cn(
+          "flex h-11 w-full items-center justify-between rounded-xl border border-input bg-background px-3 py-2 text-sm",
+          "ring-offset-background transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+          className,
+        )}
+      >
+        <span className={cn("min-w-0 truncate text-left", !valor && "text-muted-foreground")}>
+          {valor || placeholder}
+        </span>
+        <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+      </button>
+    );
+  }
+
+  return (
+    <div
+      ref={caixa}
+      className={cn(
+        "w-full overflow-hidden rounded-xl border border-ring/40 bg-background shadow-sm ring-2 ring-ring/15",
+        "animate-in fade-in-0 slide-in-from-top-1 duration-150",
+        // A lista do cmdk tem altura própria; aqui ela fica mais baixa, para
+        // o teclado do celular não empurrar o resto para fora da tela.
+        "[&_[cmdk-list]]:max-h-56",
+      )}
+    >
+      {children}
+    </div>
+  );
+}

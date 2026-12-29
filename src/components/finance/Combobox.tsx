@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ListaNoLugar } from "@/components/ui/lista-no-lugar";
 import {
   Command,
   CommandGroup,
@@ -75,7 +75,7 @@ export function Combobox({
   };
 
   return (
-    <Popover
+    <ListaNoLugar
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
@@ -84,93 +84,74 @@ export function Combobox({
           onClose?.();
         }
       }}
+      disabled={disabled}
+      valor={selectedLabel}
+      placeholder={placeholder}
     >
-      <PopoverTrigger asChild disabled={disabled}>
-        <button
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          className={cn(
-            "flex h-11 w-full items-center justify-between rounded-md border border-input bg-white px-4 py-2 text-sm",
-            "ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
-          )}
-        >
-          <span
-            title={selectedLabel || undefined}
-            className={cn("truncate", !selectedLabel && "text-muted-foreground")}
-          >
-            {selectedLabel || placeholder}
-          </span>
-          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-        <Command shouldFilter={false}>
-          <CommandInput
-            placeholder={searchPlaceholder}
-            value={query}
-            onValueChange={setQuery}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && canCreate) {
-                e.preventDefault();
-                create();
-              }
-            }}
-          />
-          <CommandList>
-            <CommandGroup>
-              {filtered.map((o) => (
-                <CommandItem
-                  key={o.value}
-                  value={o.value}
-                  onSelect={() => pick(o.value)}
-                  className="flex items-center gap-2"
-                >
-                  <Check
-                    className={cn(
-                      "h-4 w-4 shrink-0",
-                      value === o.value ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                  <span className="flex-1 min-w-0 truncate">{o.label}</span>
-                  {onDelete && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDelete(o.value);
-                      }}
-                      className="shrink-0 text-muted-foreground hover:text-destructive"
-                      aria-label={`Remover ${o.label}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+      <Command shouldFilter={false}>
+        <CommandInput
+          autoFocus
+          placeholder={searchPlaceholder}
+          value={query}
+          onValueChange={setQuery}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && canCreate) {
+              e.preventDefault();
+              create();
+            }
+          }}
+        />
+        <CommandList>
+          <CommandGroup>
+            {filtered.map((o) => (
+              <CommandItem
+                key={o.value}
+                value={o.value}
+                onSelect={() => pick(o.value)}
+                className="flex items-center gap-2"
+              >
+                <Check
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    value === o.value ? "opacity-100" : "opacity-0",
                   )}
-                </CommandItem>
-              ))}
+                />
+                <span className="flex-1 min-w-0 truncate">{o.label}</span>
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete(o.value);
+                    }}
+                    className="shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label={`Remover ${o.label}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </CommandItem>
+            ))}
 
-              {canCreate && (
-                <CommandItem
-                  value={`__create__${query}`}
-                  onSelect={create}
-                  className="flex items-center gap-2 text-primary"
-                >
-                  <Plus className="h-4 w-4 shrink-0" />
-                  <span className="truncate">
-                    {createLabelPrefix} “{query.trim()}”
-                  </span>
-                </CommandItem>
-              )}
+            {canCreate && (
+              <CommandItem
+                value={`__create__${query}`}
+                onSelect={create}
+                className="flex items-center gap-2 text-primary"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {createLabelPrefix} “{query.trim()}”
+                </span>
+              </CommandItem>
+            )}
 
-              {filtered.length === 0 && !canCreate && (
-                <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                  {emptyText}
-                </div>
-              )}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+            {filtered.length === 0 && !canCreate && (
+              <div className="px-2 py-4 text-center text-sm text-muted-foreground">{emptyText}</div>
+            )}
+          </CommandGroup>
+        </CommandList>
+      </Command>
+    </ListaNoLugar>
   );
 }

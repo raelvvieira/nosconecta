@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, ChevronsUpDown, Loader2, UserPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ListaNoLugar } from "@/components/ui/lista-no-lugar";
 import {
   Command,
   CommandGroup,
@@ -69,95 +69,81 @@ export function PatientCombobox({
   };
 
   return (
-    <Popover
+    <ListaNoLugar
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
         if (!o) setQuery("");
       }}
+      disabled={disabled}
+      valor={value}
+      placeholder={placeholder}
+      className={className}
     >
-      <PopoverTrigger asChild disabled={disabled}>
-        <button
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          className={cn(
-            "flex h-11 w-full items-center justify-between rounded-xl border border-input bg-background px-3 py-2 text-sm",
-            "ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
-            className,
-          )}
-        >
-          <span className={cn("truncate text-left", !value && "text-muted-foreground")}>
-            {value || placeholder}
-          </span>
-          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-        <Command shouldFilter={false}>
-          <div className="relative">
-            <CommandInput
-              placeholder="Nome do paciente..."
-              value={query}
-              onValueChange={setQuery}
+      <Command shouldFilter={false}>
+        <div className="relative">
+          <CommandInput
+            autoFocus
+            placeholder="Nome do paciente..."
+            value={query}
+            onValueChange={setQuery}
+          />
+          {buscando && (
+            <Loader2
+              aria-label="Buscando"
+              className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground/70"
             />
-            {buscando && (
-              <Loader2
-                aria-label="Buscando"
-                className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground/70"
-              />
+          )}
+        </div>
+        <CommandList>
+          <CommandGroup>
+            {buscando && results.length === 0 && (
+              <div className="px-2 py-3 text-xs text-muted-foreground">Buscando…</div>
             )}
-          </div>
-          <CommandList>
-            <CommandGroup>
-              {buscando && results.length === 0 && (
-                <div className="px-2 py-3 text-xs text-muted-foreground">Buscando…</div>
-              )}
-              {naoAchou && (
-                <div className="px-2 py-3 text-xs text-muted-foreground">
-                  Nenhum paciente cadastrado com esse nome.
-                </div>
-              )}
-              {results.map((p) => (
-                <CommandItem
-                  key={p.id}
-                  value={p.id}
-                  onSelect={() => pick(p)}
-                  className="flex items-center gap-2"
-                >
-                  <Check
-                    className={cn(
-                      "h-4 w-4 shrink-0",
-                      patientId === p.id ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                  <span className="flex-1 min-w-0 truncate">{p.name}</span>
-                  {p.phone && (
-                    <span className="shrink-0 text-xs text-muted-foreground">{p.phone}</span>
+            {naoAchou && (
+              <div className="px-2 py-3 text-xs text-muted-foreground">
+                Nenhum paciente cadastrado com esse nome.
+              </div>
+            )}
+            {results.map((p) => (
+              <CommandItem
+                key={p.id}
+                value={p.id}
+                onSelect={() => pick(p)}
+                className="flex items-center gap-2"
+              >
+                <Check
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    patientId === p.id ? "opacity-100" : "opacity-0",
                   )}
-                </CommandItem>
-              ))}
+                />
+                <span className="flex-1 min-w-0 truncate">{p.name}</span>
+                {p.phone && (
+                  <span className="shrink-0 text-xs text-muted-foreground">{p.phone}</span>
+                )}
+              </CommandItem>
+            ))}
 
-              {query.trim().length > 0 && !buscando && (
-                <CommandItem
-                  value={`__free__${query}`}
-                  onSelect={useTyped}
-                  className="flex items-center gap-2 text-primary"
-                >
-                  <UserPlus className="h-4 w-4 shrink-0" />
-                  <span className="truncate">Usar “{query.trim()}” (paciente novo)</span>
-                </CommandItem>
-              )}
+            {query.trim().length > 0 && !buscando && (
+              <CommandItem
+                value={`__free__${query}`}
+                onSelect={useTyped}
+                className="flex items-center gap-2 text-primary"
+              >
+                <UserPlus className="h-4 w-4 shrink-0" />
+                <span className="truncate">Usar “{query.trim()}” (paciente novo)</span>
+              </CommandItem>
+            )}
 
-              {results.length === 0 && !query.trim() && (
-                <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                  Digite para buscar um paciente
-                </div>
-              )}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+            {results.length === 0 && !query.trim() && (
+              <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                Digite para buscar um paciente
+              </div>
+            )}
+          </CommandGroup>
+        </CommandList>
+      </Command>
+    </ListaNoLugar>
   );
 }
