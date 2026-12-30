@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useUnitSelection } from "@/lib/settings/unit-context";
+import type { BlockedTime } from "./types";
+import { reservaDeOutraPessoa, rotuloDoPeriodo } from "@/lib/agenda/reservas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Send, Trash2, X } from "lucide-react";
@@ -105,6 +107,9 @@ interface Props {
     endTime?: string | null;
   } | null;
   catalog?: { professionals: Professional[]; procedures: Procedure[]; rooms: Room[] };
+  /** Reservas de cadeira, para avisar antes de salvar. Sem elas (chat, funil),
+   *  quem barra é o servidor. */
+  blockedTimes?: BlockedTime[];
   isSaving?: boolean;
   /** Aviso de contexto quando aberto fora da Agenda (ex.: a partir do chat). */
   origin?: string;
@@ -198,6 +203,7 @@ export function AppointmentDrawer({
   onTrocarParaCompromisso,
   resumo,
   abrirEditando,
+  blockedTimes = [],
 }: Props) {
   const isEdit = !!appointment;
   const { recursos, units: unidades } = useUnitSelection();
@@ -513,6 +519,17 @@ export function AppointmentDrawer({
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   })();
   const dataNoPassado = Boolean(form.date && form.date < hojeLocal);
+
+  // Consulta que já estava ali quando a reserva foi feita segue editável.
+  const mesmoLugar =
+    !!appointment &&
+    appointment.date === form.date &&
+    appointment.startTime === form.startTime &&
+    appointment.endTime === form.endTime &&
+    appointment.roomId === form.roomId &&
+    appointment.professionalId === form.professionalId;
+  const reservaNoCaminho =
+    mesmoLugar || dataNoPassado ? null : reservaDeOutraPessoa(form, blockedTimes);
 
   /**
    * Confere o paciente e devolve o que sobe junto do agendamento.
@@ -1270,6 +1287,20 @@ export function AppointmentDrawer({
           Saindo da edição o botão da esquerda é "Voltar", não "Cancelar": ele
           devolve a leitura, não fecha o modal. Quem clicou em "Editar" sem
           querer perderia a tela inteira. */}
+        {!modoLeitura && reservaNoCaminho && (
+          <p
+            role="status"
+            className="shrink-0 border-t border-border bg-info-soft px-6 py-3 text-xs leading-5 text-foreground"
+          >
+            <span className="font-semibold">
+              Cadeira reservada para{" "}
+              {professionals.find((p) => p.id === reservaNoCaminho.professionalId)?.name ??
+                "outra pessoa"}
+            </span>{" "}
+            ({rotuloDoPeriodo(reservaNoCaminho.startTime, reservaNoCaminho.endTime)}). Escolha outro
+            horário ou outra sala.
+          </p>
+        )}
         <div className="flex shrink-0 gap-3 border-t border-border px-6 py-4">
           {modoLeitura ? (
             <>
@@ -1295,7 +1326,7 @@ export function AppointmentDrawer({
               </Button>
               <Button
                 onClick={handleSave}
-                disabled={isSaving}
+                disabled={isSaving || !!reservaNoCaminho}
                 className="flex-1 rounded-xl text-white font-semibold"
                 style={{ background: "var(--gradient-primary)" }}
               >

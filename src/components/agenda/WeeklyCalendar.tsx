@@ -20,6 +20,8 @@ import {
 import { useCalendarDrag, type AlvoArraste, type ItemArrastavel } from "./useCalendarDrag";
 import { lugaresNaColuna, COLUNA_INTEIRA } from "@/lib/agenda/sobreposicao";
 import { BuscaNaAgenda } from "./BuscaNaAgenda";
+import { EtiquetaDaReserva } from "./ReservaDeCadeira";
+import { ehReserva } from "@/lib/agenda/reservas";
 
 /** Onde a grade termina: a última linha de `HOURS` mais uma hora. */
 const FIM_DA_GRADE = HOURS[HOURS.length - 1] + 1;
@@ -220,6 +222,10 @@ export function WeeklyCalendar({
     return true;
   });
 
+  // Reserva não disputa espaço com as consultas: vira etiqueta no topo do dia e
+  // um fundo leve na coluna. Compromisso continua sendo bloco.
+  const reservas = filteredBlocked.filter(ehReserva);
+
   const now = new Date();
   const nowTop = (now.getHours() * 60 + now.getMinutes() - START_HOUR * 60) * (HOUR_HEIGHT / 60);
   const showNowLine = now.getHours() >= START_HOUR && now.getHours() <= 19;
@@ -359,6 +365,35 @@ export function WeeklyCalendar({
             })}
           </div>
 
+          {displayDays.some((d) => reservas.some((r) => r.date === toDateStr(d))) && (
+            <div className="flex border-b border-border">
+              <div className="flex w-16 shrink-0 items-center justify-end pr-2 text-3xs text-muted-foreground">
+                Reservas
+              </div>
+              {displayDays.map((day) => {
+                const ds = toDateStr(day);
+                return (
+                  <div key={ds} className="min-w-0 flex-1 space-y-1 p-1">
+                    {reservas
+                      .filter((r) => r.date === ds)
+                      .map((r) => (
+                        <EtiquetaDaReserva
+                          key={r.id}
+                          reserva={r}
+                          profissional={
+                            professionals.find((p) => p.id === r.professionalId)?.name ??
+                            "Profissional"
+                          }
+                          cadeira={rooms.find((s) => s.id === r.roomId)?.name ?? "Cadeira"}
+                          onClick={() => onBlockClick?.(r)}
+                        />
+                      ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* Scrollable grid */}
           <div
             ref={scrollRef}
@@ -386,7 +421,7 @@ export function WeeklyCalendar({
                   const ds = toDateStr(day);
                   const isToday = ds === todayStr;
                   const dayAppts = filtered.filter((a) => a.date === ds);
-                  const dayBlocked = filteredBlocked.filter((b) => b.date === ds);
+                  const dayBlocked = filteredBlocked.filter((b) => b.date === ds && !ehReserva(b));
                   const dayLocacoes = locacoes.filter(
                     (l) => l.date === ds && (!filters.roomId || l.roomId === filters.roomId),
                   );
@@ -452,6 +487,24 @@ export function WeeklyCalendar({
                           }}
                         />
                       ))}
+
+                      {reservas
+                        .filter((r) => r.date === ds)
+                        .map((r) => {
+                          const f = faixaNaGrade(r.startTime, r.endTime, START_HOUR, FIM_DA_GRADE);
+                          return (
+                            <div
+                              key={r.id}
+                              aria-hidden
+                              className="pointer-events-none absolute inset-x-0"
+                              style={{
+                                top: apptTop(f.inicio),
+                                height: apptHeight(f.inicio, f.fim),
+                                background: "color-mix(in oklab, var(--info) 5%, transparent)",
+                              }}
+                            />
+                          );
+                        })}
 
                       {/* Current time line */}
                       {isToday && showNowLine && (

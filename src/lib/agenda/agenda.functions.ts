@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { reservaDeOutraPessoa, rotuloDoPeriodo } from "@/lib/agenda/reservas";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
 import { resolveUnitId } from "@/lib/auth/resolve-unit";
 import { gravarTolerandoColunaAusente, semColuna } from "@/lib/schema-fallback";
@@ -117,6 +118,7 @@ function mapBlockedTime(row: any): BlockedTime {
     startTime: String(row.start_time).slice(0, 5),
     endTime: String(row.end_time).slice(0, 5),
     reason: row.reason ?? "",
+    tipo: row.tipo === "reserva" ? "reserva" : "compromisso",
   };
 }
 
@@ -780,6 +782,10 @@ export async function criarAgendamento(
   // do insert, como `__skipConfirmation` e `__retornoEm` já saíam.
   const { __procedures: procedimentos = null, ...colunas } = row as Record<string, any>;
 
+  // Registrar o que já aconteceu nunca é barrado: a cadeira foi usada de fato.
+  if (colunas.status !== "completed" && String(colunas.date) >= clinicTodayStr())
+    await exigirCadeiraLivreDeReserva(supabase, ownerId, colunas as any);
+
   const { data: inserted, error } = await gravarTolerandoColunaAusente({
     coluna: "actual_revenue",
     exigida: colunas.status === "completed",
@@ -1350,10 +1356,27 @@ export const updateAppointment = createServerFn({ method: "POST" })
     // não avisava a Meta de nada.
     const { data: antes } = await supabase
       .from("appointments")
-      .select("status")
+      .select("status, date, start_time, end_time, room_id, professional_id")
       .eq("id", id)
       .eq("owner_id", context.ownerId)
       .maybeSingle();
+
+    // Só quando o save muda lugar, hora ou quem atende: uma consulta marcada
+    // antes da reserva precisa continuar podendo ser confirmada e editada.
+    const mudouDeLugar =
+      !antes ||
+      antes.date !== row.date ||
+      String(antes.start_time).slice(0, 5) !== String(row.start_time).slice(0, 5) ||
+      String(antes.end_time).slice(0, 5) !== String(row.end_time).slice(0, 5) ||
+      (antes.room_id ?? null) !== (row.room_id ?? null) ||
+      (antes.professional_id ?? null) !== (row.professional_id ?? null);
+    if (
+      mudouDeLugar &&
+      row.status !== "cancelled" &&
+      row.status !== "completed" &&
+      row.date >= clinicTodayStr()
+    )
+      await exigirCadeiraLivreDeReserva(supabase, context.ownerId, row);
 
     const { data: updated, error } = await gravarTolerandoColunaAusente({
       coluna: "actual_revenue",
@@ -1488,8 +1511,12 @@ const blockedTimeInput = (input: {
   startTime: string;
   endTime: string;
   reason?: string | null;
+  tipo?: "compromisso" | "reserva";
 }) => {
   if (!input.professionalId) throw new Error("Selecione o profissional");
+  if (input.tipo === "reserva" && !input.roomId) throw new Error("Escolha a cadeira");
+  if (input.startTime && input.endTime && input.endTime <= input.startTime)
+    throw new Error("O fim precisa ser depois do início");
   if (!input.date) throw new Error("Informe a data");
   if (!input.startTime || !input.endTime) throw new Error("Informe o horário");
   return {
@@ -1499,8 +1526,57 @@ const blockedTimeInput = (input: {
     start_time: input.startTime,
     end_time: input.endTime,
     reason: input.reason?.trim() || null,
+    tipo: input.tipo === "reserva" ? "reserva" : "compromisso",
   };
 };
+
+/**
+ * A cadeira está reservada para outra pessoa neste horário?
+ *
+ * Mora no servidor porque quatro telas marcam consulta, e só a Agenda tem as
+ * reservas em memória para avisar antes. Erro de leitura não impede marcar.
+ */
+async function exigirCadeiraLivreDeReserva(
+  supabase: any,
+  ownerId: string,
+  alvo: {
+    date: string;
+    start_time: string;
+    end_time: string;
+    room_id?: string | null;
+    professional_id?: string | null;
+  },
+  /** A própria reserva, ao editá-la. */
+  ignorarId?: string,
+): Promise<void> {
+  if (!alvo.room_id) return;
+  const { data } = await supabase
+    .from("blocked_times")
+    .select("*")
+    .eq("owner_id", ownerId)
+    .eq("tipo", "reserva")
+    .eq("room_id", alvo.room_id)
+    .eq("date", alvo.date);
+  const reserva = reservaDeOutraPessoa(
+    {
+      date: alvo.date,
+      startTime: String(alvo.start_time).slice(0, 5),
+      endTime: String(alvo.end_time).slice(0, 5),
+      roomId: alvo.room_id,
+      professionalId: alvo.professional_id,
+    },
+    ((data ?? []) as any[]).filter((b) => b.id !== ignorarId).map(mapBlockedTime),
+  );
+  if (!reserva) return;
+  const { data: dona } = await supabase
+    .from("professionals")
+    .select("name")
+    .eq("id", reserva.professionalId)
+    .maybeSingle();
+  throw new Error(
+    `Esta cadeira está reservada para ${dona?.name ?? "outra pessoa"} (${rotuloDoPeriodo(reserva.startTime, reserva.endTime)}).`,
+  );
+}
 
 /** Mais que isto num só lançamento é quase certamente engano na data. */
 const MAXIMO_DE_DIAS_POR_COMPROMISSO = 62;
@@ -1540,6 +1616,10 @@ export const createBlockedTime = createServerFn({ method: "POST" })
       throw new Error(`Dá para fechar até ${MAXIMO_DE_DIAS_POR_COMPROMISSO} dias de uma vez.`);
     // types.ts ainda não conhece unit_id (Lovable regenera depois da migration).
     const supabase: any = context.supabase;
+    // Duas reservas da mesma cadeira para pessoas diferentes não seguram nada.
+    if (row.tipo === "reserva")
+      for (const date of dias)
+        await exigirCadeiraLivreDeReserva(supabase, context.ownerId, { ...row, date });
     const { data: inserted, error } = await supabase
       .from("blocked_times")
       .insert(dias.map((date) => ({ ...row, date, owner_id: context.ownerId, unit_id: unitId })))
@@ -1561,7 +1641,11 @@ export const updateBlockedTime = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { id, ...row } = data;
     if (!id) throw new Error("Compromisso inválido");
-    const { error } = await context.supabase
+    // types.ts ainda não conhece `tipo`.
+    const supabase: any = context.supabase;
+    if (row.tipo === "reserva")
+      await exigirCadeiraLivreDeReserva(supabase, context.ownerId, row, id);
+    const { error } = await supabase
       .from("blocked_times")
       .update(row)
       .eq("id", id)

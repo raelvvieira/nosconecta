@@ -129,6 +129,8 @@ export interface BlockedTime {
   startTime: string;
   endTime: string;
   reason: string;
+  /** Reserva segura a cadeira PARA a pessoa; compromisso tira a pessoa da agenda. */
+  tipo?: "compromisso" | "reserva";
 }
 
 export interface WaitingListItem {

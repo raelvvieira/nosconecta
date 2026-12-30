@@ -21,6 +21,8 @@ import {
 import { resumoDaAgenda } from "@/lib/agenda/resumo-da-agenda";
 import { GrupoDeKpis } from "@/components/finance/GrupoDeKpis";
 import { KpiCard } from "@/components/finance/KpiCard";
+import { EtiquetaDaReserva } from "../ReservaDeCadeira";
+import { ehReserva } from "@/lib/agenda/reservas";
 import { cn } from "@/lib/utils";
 import type {
   Appointment,
@@ -97,6 +99,7 @@ interface Props {
   onFiltersChange: (f: AgendaFilters) => void;
   onNewAppointment: () => void;
   onNewBlock: () => void;
+  onBlockClick: (b: BlockedTime) => void;
   onEditAppointment: (a: Appointment) => void;
   onStatusChange: (id: string, status: AppointmentStatus, extras?: ExtrasDaConclusao) => void;
 }
@@ -363,10 +366,12 @@ function AppointmentCard({
   );
 }
 
-function BlockCard({ block }: { block: BlockedTime }) {
+function BlockCard({ block, onClick }: { block: BlockedTime; onClick: () => void }) {
   return (
-    <div
-      className="w-full p-4 flex items-center gap-3"
+    <button
+      type="button"
+      onClick={onClick}
+      className="press w-full p-4 flex items-center gap-3 text-left"
       style={{
         borderRadius: "var(--radius-feature)",
         border: "1px solid var(--divider)",
@@ -393,7 +398,7 @@ function BlockCard({ block }: { block: BlockedTime }) {
         <p className="text-sm font-semibold text-foreground-secondary">Bloqueado</p>
         <p className="text-xs text-muted-foreground truncate">{block.reason}</p>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -528,6 +533,7 @@ export function MobileAgenda({
   onFiltersChange,
   onNewAppointment,
   onNewBlock,
+  onBlockClick,
   onEditAppointment,
   onStatusChange,
 }: Props) {
@@ -560,7 +566,14 @@ export function MobileAgenda({
   const dayAppts = appointments
     .filter((a) => a.date === selStr && matchesFilters(a))
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
-  const dayBlocks = blockedTimes.filter((b) => b.date === selStr);
+  const doDia = blockedTimes.filter((b) => b.date === selStr);
+  const dayBlocks = doDia.filter((b) => !ehReserva(b));
+  const reservasDoDia = doDia.filter(
+    (b) =>
+      ehReserva(b) &&
+      (!filters.professionalId || b.professionalId === filters.professionalId) &&
+      (!filters.roomId || b.roomId === filters.roomId),
+  );
 
   // Day timeline = appointments + blocks ordered by time
   const timelineItems: (
@@ -644,6 +657,22 @@ export function MobileAgenda({
         </div>
 
         {/* Content */}
+        {tab === "day" && reservasDoDia.length > 0 && (
+          <div className="space-y-2">
+            {reservasDoDia.map((r) => (
+              <EtiquetaDaReserva
+                key={r.id}
+                grande
+                reserva={r}
+                profissional={
+                  professionals.find((p) => p.id === r.professionalId)?.name ?? "Profissional"
+                }
+                cadeira={rooms.find((s) => s.id === r.roomId)?.name ?? "Cadeira"}
+                onClick={() => onBlockClick(r)}
+              />
+            ))}
+          </div>
+        )}
         {tab === "day" &&
           (timelineItems.length === 0 ? (
             <EmptyState onNew={onNewAppointment} />
@@ -665,7 +694,7 @@ export function MobileAgenda({
                         }}
                       />
                     ) : (
-                      <BlockCard block={item.data} />
+                      <BlockCard block={item.data} onClick={() => onBlockClick(item.data)} />
                     )}
                   </div>
                 ))}

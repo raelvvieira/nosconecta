@@ -109,7 +109,7 @@ export const ocupacaoDasSalas = createServerFn({ method: "GET" })
   })
   .handler(async ({ data, context }): Promise<BlocoOcupado[]> => {
     const adm = await clienteAdmin();
-    const [{ data: consultas }, { data: locs }] = await Promise.all([
+    const [{ data: consultas }, { data: locs }, { data: reservas }] = await Promise.all([
       adm
         .from("appointments")
         .select("room_id, date, start_time, end_time")
@@ -127,9 +127,18 @@ export const ocupacaoDasSalas = createServerFn({ method: "GET" })
         .in("status", ["pending", "approved"])
         .gte("inicio", `${data.de}T00:00:00`)
         .lt("inicio", `${data.ate}T23:59:59`),
+      // Cadeira reservada para alguém da equipe não está livre para locação.
+      adm
+        .from("blocked_times")
+        .select("room_id, date, start_time, end_time")
+        .eq("owner_id", context.ownerId)
+        .eq("unit_id", context.unitId)
+        .eq("tipo", "reserva")
+        .gte("date", data.de)
+        .lte("date", data.ate),
     ]);
     const blocos: BlocoOcupado[] = [];
-    for (const a of (consultas ?? []) as any[]) {
+    for (const a of [...(consultas ?? []), ...(reservas ?? [])] as any[]) {
       blocos.push({
         roomId: String(a.room_id),
         inicio: `${a.date}T${String(a.start_time).slice(0, 5)}`,
@@ -201,7 +210,14 @@ export const pedirLocacao = createServerFn({ method: "POST" })
       .eq("room_id", data.roomId)
       .eq("date", dia(data.inicio))
       .neq("status", "cancelled");
-    for (const a of (consultas ?? []) as any[]) {
+    const { data: reservas } = await adm
+      .from("blocked_times")
+      .select("start_time, end_time")
+      .eq("owner_id", context.ownerId)
+      .eq("room_id", data.roomId)
+      .eq("tipo", "reserva")
+      .eq("date", dia(data.inicio));
+    for (const a of [...(consultas ?? []), ...(reservas ?? [])] as any[]) {
       if (
         sobrepoe(
           { inicio: data.inicio, fim: data.fim },

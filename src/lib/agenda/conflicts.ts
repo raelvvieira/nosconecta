@@ -52,8 +52,16 @@ export function acharSobreposicoes(
 
   // Compromissos entram na conta porque são justamente o que se bloqueia para
   // não ser agendado por cima — almoço, reunião, cirurgia externa.
+  // Reserva fica de fora: ela não ocupa o horário, só diz quem pode usar a
+  // cadeira — e quem não pode é barrado por `reservaDeOutraPessoa`.
   const compromissos: Sobreposicao[] = blockedTimes
-    .filter((b) => b.id !== alvo.ignorarId && b.date === alvo.date && bate(b.startTime, b.endTime))
+    .filter(
+      (b) =>
+        b.tipo !== "reserva" &&
+        b.id !== alvo.ignorarId &&
+        b.date === alvo.date &&
+        bate(b.startTime, b.endTime),
+    )
     .map((b) => ({
       rotulo: b.reason,
       startTime: b.startTime,

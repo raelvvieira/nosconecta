@@ -7,6 +7,7 @@ import { getAgendaOverview } from "@/lib/agenda/agenda.functions";
 import { faixaNaGrade, statusStyle } from "@/components/agenda/appointment-utils";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import { localDateStr } from "@/lib/date";
+import { ehReserva, rotuloDoPeriodo } from "@/lib/agenda/reservas";
 import { cn } from "@/lib/utils";
 
 /**
@@ -95,7 +96,7 @@ export function MiniAgenda({
       });
     }
     for (const b of d.blockedTimes) {
-      if (b.date !== dia) continue;
+      if (b.date !== dia || ehReserva(b)) continue;
       doDia.push({
         id: `blk:${b.id}`,
         // Dia inteiro (00:00 a 23:59) vira a grade toda, e não um bloco que
@@ -111,6 +112,8 @@ export function MiniAgenda({
     }
     return doDia.sort((a, b) => a.inicio.localeCompare(b.inicio));
   }, [q.data, dia]);
+
+  const reservas = (q.data?.blockedTimes ?? []).filter((b) => b.date === dia && ehReserva(b));
 
   // Lado a lado quando coincidem, como na Agenda.
   const colunas = useMemo(() => {
@@ -176,6 +179,20 @@ export function MiniAgenda({
           <ChevronRight className="h-4 w-4" />
         </button>
       </div>
+
+      {reservas.map((r) => (
+        <p
+          key={r.id}
+          className="mx-3 mb-2 truncate rounded-lg bg-info-soft px-3 py-1.5 text-2xs text-info"
+        >
+          <span className="font-semibold">
+            Reservado para{" "}
+            {q.data?.appointments.find((a) => a.professionalId === r.professionalId)
+              ?.professionalName ?? "outra pessoa"}
+          </span>{" "}
+          · {rotuloDoPeriodo(r.startTime, r.endTime)}
+        </p>
+      ))}
 
       <div className="custom-scroll relative mx-3 h-[340px] overflow-y-auto rounded-xl border border-border/60">
         {q.isLoading ? (

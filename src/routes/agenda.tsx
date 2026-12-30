@@ -30,6 +30,7 @@ import type {
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import { appointmentPayload, useSaveAppointment } from "@/lib/agenda/useSaveAppointment";
 import { useAgendaCatalog } from "@/lib/agenda/useAppointmentForm";
+import { reservaDeOutraPessoa } from "@/lib/agenda/reservas";
 import { acharSobreposicoes, type Sobreposicao } from "@/lib/agenda/conflicts";
 import { OverlapDialog } from "@/components/agenda/OverlapDialog";
 import type { AlvoArraste, ItemArrastavel } from "@/components/agenda/useCalendarDrag";
@@ -161,6 +162,7 @@ function AgendaPage() {
         startTime: data.startTime ?? "12:00",
         endTime: data.endTime ?? "13:00",
         reason: data.reason ?? null,
+        tipo: data.tipo,
       };
       // Criar devolve { id }, editar devolve { ok } — o retorno não é usado.
       if (data.id)
@@ -180,23 +182,25 @@ function AgendaPage() {
       }).then(() => undefined);
     },
     onSuccess: (_r, data) => {
-      toast.success(data.id ? "Compromisso atualizado" : "Compromisso criado");
+      if (data.tipo === "reserva")
+        toast.success(data.id ? "Reserva atualizada" : "Cadeira reservada");
+      else toast.success(data.id ? "Compromisso atualizado" : "Compromisso criado");
       invalidate();
       setBlockDrawerOpen(false);
       setSelectedBlock(null);
     },
-    onError: (e: any) => toast.error(e?.message ?? "Erro ao salvar compromisso"),
+    onError: (e: any) => toast.error(e?.message ?? "Não deu para salvar"),
   });
 
   const deleteBlockMutation = useMutation({
     mutationFn: (id: string) => deleteBlockFn({ data: { id } }),
     onSuccess: () => {
-      toast.success("Compromisso excluído");
+      toast.success("Removido da agenda");
       invalidate();
       setBlockDrawerOpen(false);
       setSelectedBlock(null);
     },
-    onError: (e: any) => toast.error(e?.message ?? "Erro ao excluir compromisso"),
+    onError: (e: any) => toast.error(e?.message ?? "Não deu para excluir"),
   });
 
   /**
@@ -360,6 +364,7 @@ function AgendaPage() {
             startTime: alvo.startTime,
             endTime: alvo.endTime,
             reason: b.reason ?? null,
+            tipo: b.tipo,
           },
         });
         return;
@@ -395,6 +400,19 @@ function AgendaPage() {
     alvo: AlvoArraste,
     tipo: "consulta" | "compromisso",
   ) => {
+    if (tipo === "consulta") {
+      const a = appointments.find((x) => x.id === item.id);
+      const reserva = reservaDeOutraPessoa(
+        { ...alvo, roomId: a?.roomId, professionalId: a?.professionalId },
+        blocked,
+      );
+      if (reserva) {
+        toast.error(
+          `Cadeira reservada para ${professionals.find((p) => p.id === reserva.professionalId)?.name ?? "outra pessoa"} nesse dia.`,
+        );
+        return;
+      }
+    }
     const conflitos = acharSobreposicoes({ ...alvo, ignorarId: item.id }, appointments, blocked);
     if (conflitos.length) {
       setPendente({ item, alvo, tipo, conflitos });
@@ -425,6 +443,10 @@ function AgendaPage() {
         onFiltersChange={setFilters}
         onNewAppointment={openNewAppointment}
         onNewBlock={() => setBlockDrawerOpen(true)}
+        onBlockClick={(b) => {
+          setSelectedBlock(b);
+          setBlockDrawerOpen(true);
+        }}
         onEditAppointment={(appt) => handleApptClick(appt, true)}
         onStatusChange={handleStatusChange}
       />
@@ -555,6 +577,7 @@ function AgendaPage() {
             : null
         }
         catalog={{ professionals, rooms, procedures }}
+        blockedTimes={blocked}
         isSaving={saveApptMutation.isPending}
         abrirEditando={abrirEditando}
         /* Quem é a pessoa, na coluna ao lado.
@@ -591,6 +614,7 @@ function AgendaPage() {
         defaultDate={todayStr}
         professionals={professionals}
         rooms={rooms}
+        appointments={appointments}
         isSaving={saveBlockMutation.isPending || deleteBlockMutation.isPending}
         onClose={() => {
           setBlockDrawerOpen(false);
