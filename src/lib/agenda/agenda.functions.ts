@@ -11,6 +11,7 @@ import {
 } from "./procedimentos";
 import { clinicTodayStr, localDateStr } from "@/lib/date";
 import { clienteAdmin } from "@/lib/auth/cliente-admin";
+import { inicioDaJanela, lerEmPaginas } from "./janela";
 import { mesDe } from "./resumo-da-agenda";
 import { decidirRecebimento } from "@/lib/finance/recebimento-do-atendimento";
 import { recusaDoValor } from "./valor-ao-concluir";
@@ -145,12 +146,7 @@ function mapWaitingListItem(row: any): WaitingListItem {
  * procedimento, e salvar apagaria o que estava lá. O resumo é o que a tela
  * sempre mostrou; reconstruí-lo é o mesmo que a migration faz no backfill.
  */
-function procedimentosDaLinha(
-  row: any,
-  porAgendamento: Map<string, ProcedimentoDoAgendamento[]>,
-): ProcedimentoDoAgendamento[] {
-  const itens = porAgendamento.get(row.id);
-  if (itens?.length) return itens;
+function procedimentosDaLinha(row: any): ProcedimentoDoAgendamento[] {
   const nome = String(row.procedure_name ?? "").trim();
   if (!nome) return [];
   return [
@@ -171,6 +167,75 @@ function minutosEntre(inicio: unknown, fim: unknown): number {
   };
   return Math.max(0, emMinutos(fim) - emMinutos(inicio));
 }
+
+/** O agendamento com os avisos e os procedimentos dele, tudo na mesma leitura:
+ *  buscados à parte, eles batiam no teto de mil linhas do banco e os mais novos
+ *  ficavam de fora. */
+const SELECT_DA_AGENDA =
+  "*, appointment_notifications(kind, channel, status, sent_at, created_at), appointment_procedures(procedure_id, procedure_name, price, duration_minutes, position, quantity, unit)";
+
+async function lerAgendamentos(
+  supabase: any,
+  filtro: { ownerId: string; unitId: string | null; de: string; ate?: string },
+): Promise<Appointment[]> {
+  const linhas = await lerEmPaginas<any>((de, ate) => {
+    let q = supabase
+      .from("appointments")
+      .select(SELECT_DA_AGENDA)
+      .eq("owner_id", filtro.ownerId)
+      .gte("date", filtro.de);
+    if (filtro.ate) q = q.lte("date", filtro.ate);
+    if (filtro.unitId) q = q.eq("unit_id", filtro.unitId);
+    return q
+      .order("date", { ascending: true })
+      .order("start_time", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate);
+  });
+  return linhas.map((row) => {
+    // Só WhatsApp: é o único canal que a agenda mostra (ver `AvisosDeWhatsapp`).
+    // As linhas `channel = "automation"` são a trava contra lembrete duplicado.
+    const avisos = ((row.appointment_notifications ?? []) as any[])
+      .filter((n) => n.channel === "whatsapp")
+      .map((n) => ({
+        kind: n.kind,
+        channel: n.channel,
+        status: n.status,
+        sentAt: n.sent_at,
+        criadoEm: n.created_at ?? null,
+      }));
+    const itens = ((row.appointment_procedures ?? []) as any[])
+      .sort((a, b) => Number(a.position ?? 0) - Number(b.position ?? 0))
+      .map((p) => ({
+        procedureId: p.procedure_id ?? null,
+        name: p.procedure_name,
+        price: Number(p.price ?? 0),
+        duration: Number(p.duration_minutes ?? 0),
+        quantity: p.quantity == null ? null : Number(p.quantity),
+        unit: p.unit ?? null,
+      }));
+    return mapAppointment(row, avisos, itens.length ? itens : procedimentosDaLinha(row));
+  });
+}
+
+/** Os agendamentos de antes da janela que a agenda já traz ao abrir. Só
+ *  consulta: quem navega até um mês antigo vê o que aconteceu nele. */
+export const getAgendaAntiga = createServerFn({ method: "GET" })
+  .middleware([requireClinicMembership])
+  .inputValidator((input: { de: string; ate: string; unitId?: string }) => {
+    const dia = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dia.test(input.de) || !dia.test(input.ate)) throw new Error("Período inválido.");
+    return input;
+  })
+  .handler(
+    ({ data, context }): Promise<Appointment[]> =>
+      lerAgendamentos(context.supabase, {
+        ownerId: context.ownerId,
+        unitId: context.isAdmin ? (data.unitId ?? null) : context.unitId,
+        de: data.de,
+        ate: data.ate,
+      }),
+  );
 
 export const getAgendaOverview = createServerFn({ method: "GET" })
   .middleware([requireClinicMembership])
@@ -195,16 +260,12 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
         .limit(500),
     );
 
-    const [apptRes, blockRes, waitRes, notifRes, procRes] = await Promise.all([
-      comUnidade(
-        supabase
-          .from("appointments")
-          .select("*")
-          .eq("owner_id", context.ownerId)
-          .order("date", { ascending: true })
-          .order("start_time", { ascending: true })
-          .limit(2000),
-      ),
+    const [agendamentos, blockRes, waitRes] = await Promise.all([
+      lerAgendamentos(supabase, {
+        ownerId: context.ownerId,
+        unitId: unitFilter,
+        de: inicioDaJanela(clinicTodayStr()),
+      }),
       comUnidade(
         supabase
           .from("blocked_times")
@@ -221,38 +282,6 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
           .order("created_at", { ascending: true })
           .limit(200),
       ),
-      // Sem filtro de unidade aqui de propósito: a tabela não tem unit_id
-      // próprio (é escopada via join com appointments na RLS — ver migration).
-      // Notificação de agendamento fora do recorte simplesmente não casa com
-      // nenhum id do `apptRes` já filtrado, e o mapa abaixo a ignora.
-      // Só WhatsApp: é o único canal que a agenda mostra (ver
-      // `AvisosDeWhatsapp`). O e-mail e o SMS do caminho antigo continuam na
-      // tabela, mas nunca chegaram a ninguém, e as linhas de controle das
-      // automações (`channel = "automation"`) não são aviso — são a trava
-      // contra lembrete duplicado.
-      supabase
-        .from("appointment_notifications")
-        .select("appointment_id, kind, channel, status, sent_at, created_at")
-        .eq("owner_id", context.ownerId)
-        .eq("channel", "whatsapp")
-        .limit(5000),
-      // Mesmo raciocínio do bloco acima: sem filtro de unidade, e o mapa
-      // descarta o que não casa com nenhum agendamento do recorte.
-      //
-      // O erro NÃO é lançado: entre o deploy e a migration a tabela não
-      // existe, e a agenda inteira não pode parar de abrir por causa do
-      // detalhamento. Sem ela, cada agendamento cai na lista de um item
-      // reconstruída a partir do próprio resumo (ver `procedimentosDaLinha`).
-      // `as any` porque a tabela é nova e `types.ts` — gerado pelo Lovable, e
-      // que não editamos — ainda não a conhece. Mesmo caminho dos cartões.
-      (supabase as any)
-        .from("appointment_procedures")
-        .select(
-          "appointment_id, procedure_id, procedure_name, price, duration_minutes, position, quantity, unit",
-        )
-        .eq("owner_id", context.ownerId)
-        .order("position", { ascending: true })
-        .limit(8000),
     ]);
     // Remarcações do mês. Sem a tabela (migration pendente) vale zero: a agenda
     // não pode deixar de abrir por causa de um indicador.
@@ -264,74 +293,41 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
       .eq("kind", "remarcou")
       .gte("at", `${inicioDoMes}T00:00:00-03:00`)
       .limit(5000);
-    const idsDoRecorte = new Set(((apptRes.data ?? []) as any[]).map((r) => r.id));
+    const idsDoRecorte = new Set(agendamentos.map((a) => a.id));
     const remarcacoesNoMes = eventosRes.error
       ? 0
       : ((eventosRes.data ?? []) as any[]).filter((e) => idsDoRecorte.has(e.appointment_id)).length;
-    if (apptRes.error) throw new Error(apptRes.error.message);
     if (blockRes.error) throw new Error(blockRes.error.message);
     if (waitRes.error) throw new Error(waitRes.error.message);
-    if (notifRes.error) throw new Error(notifRes.error.message);
-
-    const notifByAppt = new Map<string, AppointmentNotification[]>();
-    for (const row of (notifRes.data ?? []) as any[]) {
-      const list = notifByAppt.get(row.appointment_id) ?? [];
-      list.push({
-        kind: row.kind,
-        channel: row.channel,
-        status: row.status,
-        sentAt: row.sent_at,
-        criadoEm: row.created_at ?? null,
-      });
-      notifByAppt.set(row.appointment_id, list);
-    }
-
-    const procByAppt = new Map<string, ProcedimentoDoAgendamento[]>();
-    for (const row of (procRes.data ?? []) as any[]) {
-      const list = procByAppt.get(row.appointment_id) ?? [];
-      list.push({
-        procedureId: row.procedure_id ?? null,
-        name: row.procedure_name,
-        price: Number(row.price ?? 0),
-        duration: Number(row.duration_minutes ?? 0),
-        quantity: row.quantity == null ? null : Number(row.quantity),
-        unit: row.unit ?? null,
-      });
-      procByAppt.set(row.appointment_id, list);
-    }
 
     // A profissional parceira: o banco já só devolveu os atendimentos dela.
     // Os dos outros entram como horário ocupado, lidos pelo servidor e
     // despidos de tudo que identifica o paciente.
     let ocupados: Appointment[] = [];
     if (context.memberRole === "dentist") {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- linhas cruas
-      const meus = new Set(((apptRes.data ?? []) as any[]).map((r) => r.id));
+      const meus = new Set(agendamentos.map((a) => a.id));
       const admin = await clienteAdmin();
-      let q = admin
-        .from("appointments")
-        .select(
-          "id, professional_id, professional_name, room_id, room_name, date, start_time, end_time, status, type",
-        )
-        .eq("owner_id", context.ownerId)
-        .neq("status", "cancelled")
-        .gte("date", somarDiasAgenda(clinicTodayStr(), -60))
-        .limit(3000);
-      if (unitFilter) q = q.eq("unit_id", unitFilter);
-      const { data: outros, error: erroOutros } = await q;
-      if (erroOutros) throw new Error(erroOutros.message);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- linhas cruas
-      ocupados = ((outros ?? []) as any[]).filter((r) => !meus.has(r.id)).map(horarioOcupado);
+      const outros = await lerEmPaginas<any>((de, ate) => {
+        let q = admin
+          .from("appointments")
+          .select(
+            "id, professional_id, professional_name, room_id, room_name, date, start_time, end_time, status, type",
+          )
+          .eq("owner_id", context.ownerId)
+          .neq("status", "cancelled")
+          .gte("date", somarDiasAgenda(clinicTodayStr(), -60));
+        if (unitFilter) q = q.eq("unit_id", unitFilter);
+        return q
+          .order("date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(de, ate) as any;
+      });
+      ocupados = outros.filter((r) => !meus.has(r.id)).map(horarioOcupado);
     }
 
     return {
       remarcacoesNoMes,
-      appointments: [
-        ...(apptRes.data ?? []).map((row: any) =>
-          mapAppointment(row, notifByAppt.get(row.id) ?? [], procedimentosDaLinha(row, procByAppt)),
-        ),
-        ...ocupados,
-      ],
+      appointments: [...agendamentos, ...ocupados],
       blockedTimes: (blockRes.data ?? []).map(mapBlockedTime),
       locacoes: ((locRes?.data ?? []) as any[]).map((l) => ({
         id: String(l.id),
@@ -348,8 +344,8 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
 
 /** O que a tela inicial precisa saber do dia — e nada além disso.
  *
- *  Não reaproveita `getAgendaOverview` de propósito: aquela carrega até 2000
- *  agendamentos porque o calendário navega mês a mês. A tela inicial só mostra
+ *  Não reaproveita `getAgendaOverview` de propósito: aquela carrega
+ *  meses de agendamentos porque o calendário navega mês a mês. A tela inicial só mostra
  *  hoje, e pagar aquele custo em toda abertura do app seria desperdício.
  *  As contagens são as MESMAS de `AgendaStatsCards` — se um dia divergirem, é
  *  bug em um dos dois. */

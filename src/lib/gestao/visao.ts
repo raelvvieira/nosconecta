@@ -200,6 +200,7 @@ export async function montarVisaoDeGestao(
         .eq("owner_id", ownerId)
         .gte("date", `${mesAnterior}-01`)
         .lte("date", fimDoMes(mes))
+        .order("id", { ascending: true })
         .range(de, ate);
       if (data.unitId) q = q.eq("unit_id", data.unitId);
       return q;
@@ -215,6 +216,7 @@ export async function montarVisaoDeGestao(
     // Como a conversão da Meta: o valor lançado, e o previsto na falta dele.
     receita:
       Number(a.actual_revenue) > 0 ? Number(a.actual_revenue) : Number(a.expected_revenue ?? 0),
+    semValor: a.actual_revenue == null && !(Number(a.expected_revenue) > 0),
   }));
   const doMes = (m: string) => atendimentos.filter((a) => a.date.slice(0, 7) === m);
 
@@ -230,6 +232,7 @@ export async function montarVisaoDeGestao(
           .eq("owner_id", ownerId)
           .eq("status", "completed")
           .not("patient_id", "is", null)
+          .order("id", { ascending: true })
           .range(de, ate),
       )
     ).map((a) => ({

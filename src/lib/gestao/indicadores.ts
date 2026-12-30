@@ -113,6 +113,9 @@ export interface AtendimentoDoPainel {
   endTime: string;
   status: string;
   receita: number;
+  /** Ninguém informou valor nenhum: não entra no ticket médio como se fosse
+   *  de graça. */
+  semValor?: boolean;
 }
 
 /** Os status que ocupam a cadeira. Cancelado e falta liberam o horário (ou
@@ -212,7 +215,7 @@ export function novosERecorrentes(
 
 /** Receita média por atendimento concluído. Nula sem atendimentos. */
 export function ticketMedio(concluidos: AtendimentoDoPainel[]): number | null {
-  const feitos = concluidos.filter((a) => a.status === "completed");
+  const feitos = concluidos.filter((a) => a.status === "completed" && !a.semValor);
   if (!feitos.length) return null;
   return feitos.reduce((soma, a) => soma + a.receita, 0) / feitos.length;
 }

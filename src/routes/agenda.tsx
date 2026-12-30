@@ -1,8 +1,16 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { PageHeading } from "@/components/layout/PageHeading";
-import { useSuspenseQuery, useMutation, useQueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  useQuery,
+  useSuspenseQuery,
+  useMutation,
+  useQueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { localDateStr } from "@/lib/date";
+import { trechoAntigo } from "@/lib/agenda/janela";
 import { z } from "zod";
 import { toast } from "sonner";
 import { CalendarDays, Plus, Lock, MoreHorizontal } from "lucide-react";
@@ -36,6 +44,7 @@ import { OverlapDialog } from "@/components/agenda/OverlapDialog";
 import type { AlvoArraste, ItemArrastavel } from "@/components/agenda/useCalendarDrag";
 import { formatBRL } from "@/lib/finance/format";
 import {
+  getAgendaAntiga,
   getAgendaOverview,
   updateAppointment,
   updateAppointmentStatus,
@@ -105,14 +114,28 @@ function AgendaPage() {
   const deleteBlockFn = useServerFn(deleteBlockedTime);
 
   const { data: agenda } = useSuspenseQuery(agendaOverviewOpts(fetchOverview as any));
-  const appointments = agenda.appointments;
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  // Mês antigo: só é lido quando alguém navega até ele. A chave começa igual à
+  // da agenda, então editar uma consulta antiga também a recarrega.
+  const fetchAntiga = useServerFn(getAgendaAntiga);
+  const trecho = trechoAntigo(localDateStr(selectedDate), localDateStr());
+  const antiga = useQuery({
+    queryKey: ["agenda-overview", "antiga", trecho?.de, trecho?.ate],
+    queryFn: () => fetchAntiga({ data: trecho! }),
+    enabled: !!trecho,
+    staleTime: 60_000,
+  });
+  const antigas = trecho ? antiga.data : undefined;
+  const appointments = useMemo(
+    () => (antigas ? [...antigas, ...agenda.appointments] : agenda.appointments),
+    [antigas, agenda.appointments],
+  );
   // Os números do topo são dela: horário de outra profissional não conta.
   const meusAgendamentos = parceira ? appointments.filter((a) => !a.oculto) : appointments;
   const blocked = agenda.blockedTimes;
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["agenda-overview"] });
 
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [filters, setFilters] = useState<AgendaFilters>({
     professionalId: "",
     roomId: "",

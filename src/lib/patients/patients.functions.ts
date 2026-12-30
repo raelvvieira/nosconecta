@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { metodoDeRecebimento } from "@/lib/finance/metodo-de-recebimento";
+import { lerEmPaginas } from "@/lib/agenda/janela";
 import { pessoaCasa } from "@/lib/pessoas/busca";
 import { createServerFn } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
@@ -1054,29 +1055,21 @@ export const getTelefonesNaAgenda = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<string[]> => {
     const supabase: any = context.supabase;
 
-    // Duas consultas em vez de um join: o PostgREST não faz `select` a partir
-    // da tabela filha com filtro na mãe sem embutir o relacionamento, e os
-    // volumes aqui são de centenas — 103 agendamentos hoje.
-    const { data: agendados, error: erroAgenda } = await supabase
-      .from("appointments")
-      .select("patient_id")
-      .eq("owner_id", context.ownerId)
-      .not("patient_id", "is", null);
-    if (erroAgenda) throw new Error(erroAgenda.message);
-
-    const ids = [...new Set(((agendados ?? []) as any[]).map((a) => String(a.patient_id)))];
-    if (!ids.length) return [];
-
-    const { data: fichas, error: erroFichas } = await supabase
-      .from("patients")
-      .select("phone")
-      .eq("owner_id", context.ownerId)
-      .in("id", ids)
-      .not("phone", "is", null);
-    if (erroFichas) throw new Error(erroFichas.message);
+    // O telefone vem embutido: uma lista de ids não cabe na URL quando são
+    // milhares, e sem página o banco para em mil linhas sem avisar.
+    const linhas = await lerEmPaginas<any>((de, ate) =>
+      supabase
+        .from("patients")
+        .select("phone, appointments!inner(id)")
+        .eq("owner_id", context.ownerId)
+        .not("phone", "is", null)
+        .limit(1, { referencedTable: "appointments" })
+        .order("id", { ascending: true })
+        .range(de, ate),
+    );
 
     const formas = new Set<string>();
-    for (const f of (fichas ?? []) as any[]) {
+    for (const f of linhas) {
       for (const v of variantesDoNumero(f.phone)) formas.add(v);
     }
     return [...formas];
