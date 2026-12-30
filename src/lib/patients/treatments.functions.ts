@@ -250,15 +250,16 @@ export const concluirItem = createServerFn({ method: "POST" })
     // clique repetido, e vale mesmo que a interface esconda o botão.
     if (data.gerarCobranca && !transactionId && money(item.amount) > 0) {
       const pacienteId = item.treatment_plans?.patient_id ?? null;
-      // A unidade vem do PACIENTE, não do usuário logado: um admin pode estar
-      // com "todas as unidades" selecionadas, e o lançamento tem que cair na
-      // unidade onde o paciente é atendido.
+      // Para a administração a unidade vem do PACIENTE: ela pode estar com
+      // "todas as unidades" selecionadas. Para os outros é a própria unidade,
+      // porque um paciente pode ser atendido em duas.
       const { data: paciente } = await supabase
         .from("patients")
         .select("unit_id")
         .eq("id", pacienteId)
         .maybeSingle();
-      if (!paciente?.unit_id) {
+      const unidade = context.isAdmin ? paciente?.unit_id : (context.unitId ?? paciente?.unit_id);
+      if (!unidade) {
         throw new Error("Paciente sem unidade — não é possível gerar o recebimento.");
       }
 
@@ -267,7 +268,7 @@ export const concluirItem = createServerFn({ method: "POST" })
       transactionId = await createAppointmentReceivable(
         await clienteAdmin(),
         context.ownerId,
-        paciente.unit_id,
+        unidade,
         {
           amount: money(item.amount),
           description: item.procedure_name,

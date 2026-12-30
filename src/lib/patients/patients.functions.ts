@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { metodoDeRecebimento } from "@/lib/finance/metodo-de-recebimento";
+import { fichasDaUnidade, valoresVisiveis } from "./unidades";
 import { lerEmPaginas } from "@/lib/agenda/janela";
 import { pessoaCasa } from "@/lib/pessoas/busca";
 import { createServerFn } from "@tanstack/react-start";
@@ -260,7 +261,7 @@ async function fetchBase(supabase: any, ownerId: string, unitId: string | null) 
       .eq("owner_id", ownerId)
       .order("name")
       .range(pagina * 1000, pagina * 1000 + 999);
-    if (unitId) patientsQuery = patientsQuery.eq("unit_id", unitId);
+    if (unitId) patientsQuery = patientsQuery.or(fichasDaUnidade(unitId));
     const { data, error } = await patientsQuery;
     if (error) throw new Error(error.message);
     rows.push(...(data ?? []));
@@ -270,7 +271,7 @@ async function fetchBase(supabase: any, ownerId: string, unitId: string | null) 
   const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
   const transactionsRes = await (await clienteAdmin())
     .from("financial_transactions")
-    .select("id,patient_id,description,amount,due_date,paid_date,status")
+    .select("id,patient_id,unit_id,description,amount,due_date,paid_date,status")
     .eq("owner_id", ownerId)
     .eq("type", "receivable");
   if (transactionsRes.error) throw new Error(transactionsRes.error.message);
@@ -289,7 +290,14 @@ export const getPatientsOverview = createServerFn({ method: "GET" })
     // coisa que viesse no payload.
     const unitFilter = context.isAdmin ? data.unitId : context.unitId;
     const base = await fetchBase(context.supabase, context.ownerId, unitFilter);
-    const all = base.rows.map((row: any) => buildSummary(row, base.transactions));
+    const all = base.rows.map((row: any) =>
+      buildSummary(
+        row,
+        row.unidades_extras?.length
+          ? valoresVisiveis(base.transactions as any[], context, row.unit_id)
+          : base.transactions,
+      ),
+    );
     const patients = all.filter((patient: PatientSummary) => {
       const matchesQuery = pessoaCasa(data.q, patient, [patient.email, patient.cpf]);
       const matchesStatus = data.status === "all" || patient.status === data.status;
@@ -332,7 +340,7 @@ export const getPatientDetail = createServerFn({ method: "GET" })
           adm
             .from("financial_transactions")
             .select(
-              "id,patient_id,description,amount,due_date,paid_date,status,payment_method,installment_total",
+              "id,patient_id,unit_id,description,amount,due_date,paid_date,status,payment_method,installment_total",
             )
             .eq("owner_id", context.ownerId)
             .eq("type", "receivable")
@@ -364,7 +372,11 @@ export const getPatientDetail = createServerFn({ method: "GET" })
         .limit(200),
     ]);
 
-    const base = { transactions: transactionsRes.data ?? [] };
+    const base = {
+      transactions: row.unidades_extras?.length
+        ? valoresVisiveis((transactionsRes.data ?? []) as any[], context, row.unit_id)
+        : (transactionsRes.data ?? []),
+    };
 
     // O MESMO cálculo que a agenda faz com o que já tem em memória. Duas
     // implementações divergiriam no que conta como "aconteceu", e a mesma
@@ -856,12 +868,16 @@ export const deletePatient = createServerFn({ method: "POST" })
   .inputValidator((input: { id: string }) => input)
   .handler(async ({ data, context }) => {
     const supabase: any = context.supabase;
-    const { error } = await supabase
+    const { data: apagados, error } = await supabase
       .from("patients")
       .delete()
       .eq("id", data.id)
-      .eq("owner_id", context.ownerId);
+      .eq("owner_id", context.ownerId)
+      .select("id");
     if (error) throw new Error(error.message);
+    // O banco não reclama quando a regra impede: só apaga zero linhas.
+    if (!apagados?.length)
+      throw new Error("Este paciente só pode ser excluído na unidade principal dele.");
     return { ok: true };
   });
 
