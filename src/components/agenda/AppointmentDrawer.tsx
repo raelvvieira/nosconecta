@@ -53,6 +53,7 @@ import {
 } from "@/lib/agenda/procedimentos";
 import { dividirNome, juntarNome } from "@/lib/patients/nome";
 import { cn } from "@/lib/utils";
+import { useTravarRolagem } from "@/lib/ui/travar-rolagem";
 import type { NomeDoPacienteNovo } from "@/lib/agenda/useSaveAppointment";
 
 /**
@@ -198,6 +199,9 @@ export function AppointmentDrawer({
   abrirEditando,
 }: Props) {
   const isEdit = !!appointment;
+  // A página de trás não rola com o pop-up aberto: no iPhone era isso que
+  // fazia ele pular durante o toque. Ver `travar-rolagem.ts`.
+  useTravarRolagem(open);
 
   // Quem clicou em "vincular a um paciente existente" quer o combobox de volta,
   // mesmo sem ter escolhido ninguém ainda.
@@ -607,7 +611,7 @@ export function AppointmentDrawer({
       {/* Modal */}
       <div
         className={cn(
-          "relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-3xl bg-white",
+          "relative flex max-h-[90svh] w-full flex-col overflow-hidden rounded-3xl bg-white",
           // A largura só cresce quando há resumo. Um modal de 880px com o lado
           // direito vazio é pior que o de 480px de sempre.
           resumo ? "max-w-[480px] lg:max-w-[880px]" : "max-w-[480px]",
@@ -690,7 +694,7 @@ export function AppointmentDrawer({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
           <div
             className={cn(
-              "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-clip px-6 py-5 space-y-6",
+              "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain overflow-x-clip px-6 py-5 space-y-6",
               resumo && "lg:w-[480px] lg:flex-none",
             )}
           >
@@ -1241,7 +1245,7 @@ export function AppointmentDrawer({
               gesto mais frequente do dia, continua a uma rolagem curta em vez
               de ser empurrado uma tela inteira para baixo. */}
           {resumo && (
-            <aside className="order-first min-h-0 max-h-[38dvh] shrink-0 overflow-y-auto overscroll-contain border-b border-border bg-surface/50 p-4 lg:order-last lg:max-h-none lg:w-[400px] lg:border-b-0 lg:border-l lg:p-5">
+            <aside className="order-first min-h-0 max-h-[38svh] shrink-0 overflow-y-auto overscroll-contain border-b border-border bg-surface/50 p-4 lg:order-last lg:max-h-none lg:w-[400px] lg:border-b-0 lg:border-l lg:p-5">
               {resumo}
             </aside>
           )}

@@ -478,7 +478,14 @@ export function Sidebar() {
           // entrar; agora ele vale de verdade. Em aparelho com barra de gestos
           // o inset já afasta o suficiente, então o respiro fixo cai de 14 para
           // 8 e a ilha não descola demais da borda.
+          // Presa pelo TOPO, numa altura que não muda (30/12). Presa pelo pé,
+          // ela acompanhava a barra do Safari: a página rolava, a barra
+          // encolhia, e a ilha subia e descia embaixo do dedo. `100svh` é a
+          // altura da tela com a barra aberta — a menor —, então a ilha fica
+          // parada no mesmo lugar o tempo todo. Onde `svh` não existe, vale o
+          // `bottom` de sempre (o `top` inválido é ignorado).
           bottom: 8,
+          top: "calc(100svh - 68px - 8px - env(safe-area-inset-bottom))",
           height: 68,
           borderRadius: "var(--radius-island)",
           // O fundo vem do utilitário `material-bar` (vidro fosco, com volta

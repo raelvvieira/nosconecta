@@ -18,9 +18,18 @@ const Drawer = ({
   // um `data-vaul-drawer-wrapper` na raiz da árvore, e os layouts `h-dvh flex`
   // do app não sobrevivem a um div a mais no meio.
   shouldScaleBackground = false,
+  // Só a alça de cima arrasta a gaveta (30/12). Com a gaveta inteira
+  // arrastável, rolar a lista ou tocar num botão puxava a gaveta junto — ela
+  // subia e descia embaixo do dedo e o toque caía no lugar errado. Fechar
+  // continua igual: puxando pela alça ou tocando fora.
+  handleOnly = true,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
-  <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
+  <DrawerPrimitive.Root
+    shouldScaleBackground={shouldScaleBackground}
+    handleOnly={handleOnly}
+    {...props}
+  />
 );
 Drawer.displayName = "Drawer";
 
@@ -44,8 +53,9 @@ const DrawerOverlay = React.forwardRef<
 ));
 DrawerOverlay.displayName = DrawerPrimitive.Overlay.displayName;
 
-interface DrawerContentProps
-  extends React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content> {
+interface DrawerContentProps extends React.ComponentPropsWithoutRef<
+  typeof DrawerPrimitive.Content
+> {
   /** Esconde a alça quando o conteúdo já desenha a sua. */
   hideHandle?: boolean;
 }
