@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { limiteAoEditar } from "@/lib/patients/anotacao";
+import { SeletorDeDentes } from "./SeletorDeDentes";
 import { useProfissionaisAtivos } from "./useProfissionaisAtivos";
 
 // Quem é o responsável por uma anotação, e como corrigir.
@@ -23,7 +25,6 @@ import { useProfissionaisAtivos } from "./useProfissionaisAtivos";
 // profissional cadastrado — não o nome de quem digitou —, porque quem escreve
 // no sistema muitas vezes é a recepção, anotando o que a dentista disse.
 
-const MAXIMO = 1000;
 /** O Select do Radix não aceita valor vazio, então "sem responsável" tem o seu. */
 const NENHUM = "__nenhum";
 
@@ -62,7 +63,7 @@ export function SeletorDeResponsavel({
   );
 }
 
-/** Corrige o texto e o responsável de uma anotação, no lugar dela. */
+/** Corrige o texto, os dentes e o responsável de uma anotação, no lugar dela. */
 export function EditarAnotacao({
   ev,
   patientId,
@@ -76,8 +77,11 @@ export function EditarAnotacao({
   const editar = useServerFn(editarEvolucao);
   const [texto, setTexto] = useState(ev.body);
   const [responsavel, setResponsavel] = useState<string | null>(ev.professionalId);
+  const [regioes, setRegioes] = useState(ev.regioes);
+  const mudouRegioes = regioes.join() !== ev.regioes.join();
+  const maximo = limiteAoEditar(ev.body);
   const mudouResponsavel = responsavel !== ev.professionalId;
-  const mudou = texto.trim() !== ev.body.trim() || mudouResponsavel;
+  const mudou = texto.trim() !== ev.body.trim() || mudouResponsavel || mudouRegioes;
 
   const salvar = useMutation({
     mutationFn: () =>
@@ -87,6 +91,7 @@ export function EditarAnotacao({
           body: texto,
           // Sem mudança, nem manda: o nome gravado na época fica como estava.
           professionalId: mudouResponsavel ? responsavel : undefined,
+          regioes: mudouRegioes ? regioes : undefined,
         },
       }),
     onSuccess: () => {
@@ -101,12 +106,13 @@ export function EditarAnotacao({
     <div className="mt-2 space-y-2">
       <Textarea
         value={texto}
-        onChange={(e) => setTexto(e.target.value.slice(0, MAXIMO))}
+        onChange={(e) => setTexto(e.target.value.slice(0, maximo))}
         rows={3}
         autoFocus
         className="rounded-2xl"
         aria-label="Editar anotação"
       />
+      <SeletorDeDentes valor={regioes} onChange={setRegioes} />
       <div className="flex flex-wrap items-center gap-2">
         <SeletorDeResponsavel
           valor={responsavel}
@@ -115,7 +121,7 @@ export function EditarAnotacao({
           className="w-44"
         />
         <span className="ml-auto text-2xs tabular-nums text-muted-foreground">
-          {texto.length} / {MAXIMO}
+          {texto.length} / {maximo}
         </span>
         <Button variant="outline" size="sm" onClick={onFechar} disabled={salvar.isPending}>
           Cancelar

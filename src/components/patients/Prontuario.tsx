@@ -12,7 +12,9 @@ import {
   type Anamnese,
   type RespostaDeAnamnese,
 } from "@/lib/patients/clinical-record.functions";
-import { rotuloDaRegiao } from "@/lib/patients/odontograma";
+import { rotuloDasRegioes } from "@/lib/patients/odontograma";
+import { SeletorDeDentes } from "./SeletorDeDentes";
+import { TextoDaAnotacao } from "./TextoDaAnotacao";
 import { EditarAnotacao, SeletorDeResponsavel } from "./ResponsavelDaAnotacao";
 import { foiEditada } from "@/lib/patients/anotacao";
 import { Button } from "@/components/ui/button";
@@ -186,6 +188,7 @@ export function Prontuario({ patientId }: { patientId: string }) {
   const [novaAnamnese, setNovaAnamnese] = useState(false);
   // `undefined` = ainda não escolheu: vale o profissional de quem está logado.
   const [escolhido, setEscolhido] = useState<string | null | undefined>(undefined);
+  const [regioes, setRegioes] = useState<string[]>([]);
   const [editando, setEditando] = useState<string | null>(null);
 
   const prontuario = useQuery({
@@ -198,9 +201,10 @@ export function Prontuario({ patientId }: { patientId: string }) {
 
   const criar = useMutation({
     mutationFn: () =>
-      gravarEvolucao({ data: { patientId, body: texto, professionalId: responsavel } }),
+      gravarEvolucao({ data: { patientId, body: texto, regioes, professionalId: responsavel } }),
     onSuccess: () => {
       setTexto("");
+      setRegioes([]);
       toast.success("Evolução registrada");
       invalidar();
     },
@@ -240,6 +244,9 @@ export function Prontuario({ patientId }: { patientId: string }) {
             className="rounded-xl"
             aria-label="Nova evolução"
           />
+          <div className="mt-2">
+            <SeletorDeDentes valor={regioes} onChange={setRegioes} />
+          </div>
           <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
             <SeletorDeResponsavel valor={responsavel} onChange={setEscolhido} className="w-48" />
             <Button
@@ -265,9 +272,9 @@ export function Prontuario({ patientId }: { patientId: string }) {
                 <div className="min-w-0 flex-1">
                   {/* A anotação feita pelo odontograma traz o endereço: é o
                       que a distingue de uma evolução geral na mesma lista. */}
-                  {ev.regiao && (
+                  {ev.regioes.length > 0 && (
                     <span className="mb-1 inline-block rounded-full bg-pink-soft px-2 py-0.5 text-2xs font-medium text-pink">
-                      {rotuloDaRegiao(ev.regiao)}
+                      {rotuloDasRegioes(ev.regioes)}
                     </span>
                   )}
                   {editando === ev.id ? (
@@ -278,7 +285,7 @@ export function Prontuario({ patientId }: { patientId: string }) {
                     />
                   ) : (
                     <>
-                      <p className="whitespace-pre-line text-sm text-foreground">{ev.body}</p>
+                      <TextoDaAnotacao texto={ev.body} className="text-foreground" />
                       <p className="mt-1 text-xs text-muted-foreground">
                         {quando(ev.createdAt)}
                         {ev.professionalName ? ` · ${ev.professionalName}` : " · Sem responsável"}

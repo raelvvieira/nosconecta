@@ -13,12 +13,16 @@ import { getTratamentos } from "@/lib/patients/treatments.functions";
 import {
   descricaoDoDente,
   ehDente,
+  normalizarRegioes,
   rotuloDaRegiao,
+  rotuloDasRegioes,
   type Denticao,
 } from "@/lib/patients/odontograma";
 import { LegendaDoOdontograma, Odontograma, type EstadoDoDente } from "./Odontograma";
 import { EditarAnotacao, SeletorDeResponsavel } from "./ResponsavelDaAnotacao";
-import { foiEditada } from "@/lib/patients/anotacao";
+import { SeletorDeDentes } from "./SeletorDeDentes";
+import { TextoDaAnotacao } from "./TextoDaAnotacao";
+import { foiEditada, MAXIMO_DA_ANOTACAO as MAXIMO } from "@/lib/patients/anotacao";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -29,13 +33,11 @@ import { cn } from "@/lib/utils";
 // Toca-se num dente (ou numa região: maxila, face…) e abre o painel daquela
 // região: o que está em tratamento ali, as anotações já feitas e o campo para
 // escrever a próxima. A anotação é gravada como evolução com endereço
-// (`patient_notes.regiao`), então ela aparece aqui E na linha do tempo do
+// (`patient_notes.regioes`, um ou vários dentes), então ela aparece aqui E na linha do tempo do
 // prontuário — um lugar só para ler o que aconteceu com a pessoa.
 //
 // As duas consultas são as mesmas do Prontuário e dos Tratamentos (mesma
 // chave de cache): abrir a aba não busca nada duas vezes.
-
-const MAXIMO = 1000;
 
 function quando(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", {
@@ -63,6 +65,7 @@ function PainelDaRegiao({
   // `undefined` = ainda não escolheu: vale o profissional de quem está logado.
   const [escolhido, setEscolhido] = useState<string | null | undefined>(undefined);
   const responsavel = escolhido === undefined ? meuProfissionalId : escolhido;
+  const [regioes, setRegioes] = useState([regiao]);
   const [editando, setEditando] = useState<string | null>(null);
   const gravar = useServerFn(salvarEvolucao);
   const apagar = useServerFn(excluirEvolucao);
@@ -71,9 +74,10 @@ function PainelDaRegiao({
 
   const criar = useMutation({
     mutationFn: () =>
-      gravar({ data: { patientId, body: texto, regiao, professionalId: responsavel } }),
+      gravar({ data: { patientId, body: texto, regioes, professionalId: responsavel } }),
     onSuccess: () => {
       setTexto("");
+      setRegioes([regiao]);
       toast.success("Anotação salva");
       invalidar();
     },
@@ -133,6 +137,14 @@ function PainelDaRegiao({
           className="rounded-2xl"
           aria-label={`Anotação em ${rotuloDaRegiao(regiao)}`}
         />
+        <div className="mt-2">
+          {/* O dente aberto fica sempre marcado: a anotação foi escrita aqui e
+              precisa aparecer aqui depois de salva. */}
+          <SeletorDeDentes
+            valor={regioes}
+            onChange={(novas) => setRegioes(normalizarRegioes([...novas, regiao]))}
+          />
+        </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <SeletorDeResponsavel valor={responsavel} onChange={setEscolhido} className="w-44" />
           <span className="ml-auto text-2xs tabular-nums text-muted-foreground">
@@ -183,7 +195,14 @@ function PainelDaRegiao({
               {editando === a.id ? (
                 <EditarAnotacao ev={a} patientId={patientId} onFechar={() => setEditando(null)} />
               ) : (
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{a.body}</p>
+                <>
+                  <TextoDaAnotacao texto={a.body} className="mt-1 leading-6" />
+                  {a.regioes.length > 1 && (
+                    <p className="mt-2 text-2xs font-medium text-pink">
+                      {rotuloDasRegioes(a.regioes)}
+                    </p>
+                  )}
+                </>
               )}
             </li>
           ))}
@@ -240,7 +259,7 @@ export function OdontogramaDoPaciente({ patientId }: { patientId: string }) {
   const anotacoes = useMemo(() => {
     const mapa: Record<string, number> = {};
     for (const e of dadosDoProntuario?.evolucoes ?? []) {
-      if (e.regiao) mapa[e.regiao] = (mapa[e.regiao] ?? 0) + 1;
+      for (const r of e.regioes) mapa[r] = (mapa[r] ?? 0) + 1;
     }
     return mapa;
   }, [dadosDoProntuario]);
@@ -304,7 +323,7 @@ export function OdontogramaDoPaciente({ patientId }: { patientId: string }) {
               patientId={patientId}
               regiao={regiao}
               meuProfissionalId={dadosDoProntuario?.meuProfissionalId ?? null}
-              anotacoes={evolucoes.filter((e) => e.regiao === regiao)}
+              anotacoes={evolucoes.filter((e) => e.regioes.includes(regiao))}
               itens={itensPorDente[regiao] ?? []}
             />
           )}

@@ -104,3 +104,58 @@ export function rotuloDaRegiao(regiao: string | null | undefined): string {
   if (ehDente(regiao)) return `Dente ${regiao}`;
   return REGIOES_GERAIS.find((r) => r.id === regiao)?.rotulo ?? regiao;
 }
+
+/** A ordem de leitura da boca: arcada de cima e de baixo, da direita do
+ *  paciente para a esquerda; depois os decíduos e as regiões gerais. */
+const ARCADAS_EM_LINHA: string[][] = (["permanente", "deciduo"] as Denticao[]).flatMap((d) => [
+  ARCADAS[d].superior.flat(),
+  ARCADAS[d].inferior.flat(),
+]);
+const ORDEM = [...ARCADAS_EM_LINHA.flat(), ...REGIOES_GERAIS.map((r) => r.id as string)];
+
+/** Tira repetidos e põe na ordem da boca. Uma região inválida derruba a lista
+ *  inteira: gravar só as que prestam esconderia o erro de quem mandou. */
+export function normalizarRegioes(regioes: readonly unknown[]): string[] {
+  if (!regioes.every(ehRegiaoValida)) throw new Error("Região inválida.");
+  return [...new Set(regioes as string[])].sort((a, b) => ORDEM.indexOf(a) - ORDEM.indexOf(b));
+}
+
+/** O que uma linha do banco aponta. Anotação antiga só tem `regiao`. */
+export function regioesDaLinha(linha: {
+  regiao?: string | null;
+  regioes?: string[] | null;
+}): string[] {
+  if (linha.regioes?.length) return linha.regioes;
+  return linha.regiao ? [linha.regiao] : [];
+}
+
+function juntar(partes: string[]): string {
+  if (partes.length < 2) return partes.join("");
+  return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}
+
+/** "Dente 24", "Dentes 14, 15 e 26", "Dentes 13 a 23", "Dente 11 · Maxila".
+ *  Três ou mais vizinhos viram intervalo: listar os seis de "13 a 23" não
+ *  informa mais, só ocupa a linha. */
+export function rotuloDasRegioes(regioes: readonly string[]): string {
+  const dentes = new Set(regioes.filter(ehDente));
+  const partes: string[] = [];
+  for (const arcada of ARCADAS_EM_LINHA) {
+    let seguidos: string[] = [];
+    const fechar = () => {
+      if (seguidos.length >= 3) partes.push(`${seguidos[0]} a ${seguidos[seguidos.length - 1]}`);
+      else partes.push(...seguidos);
+      seguidos = [];
+    };
+    for (const n of arcada) {
+      if (dentes.has(n)) seguidos.push(n);
+      else fechar();
+    }
+    fechar();
+  }
+  const gerais = regioes.filter((r) => !ehDente(r)).map(rotuloDaRegiao);
+  const rotuloDosDentes = partes.length
+    ? `${dentes.size === 1 ? "Dente" : "Dentes"} ${juntar(partes)}`
+    : "";
+  return [rotuloDosDentes, ...gerais].filter(Boolean).join(" · ");
+}

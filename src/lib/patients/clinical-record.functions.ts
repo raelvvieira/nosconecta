@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createServerFn } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
-import { ehRegiaoValida } from "@/lib/patients/odontograma";
+import { normalizarRegioes, regioesDaLinha } from "@/lib/patients/odontograma";
 
 // Prontuário clínico: anamnese e evoluções.
 //
@@ -66,9 +66,9 @@ export interface Evolucao {
   /** Quem é o responsável (profissional cadastrado). `professionalName` é o
    *  nome gravado junto, que continua legível se ele sair da clínica. */
   professionalId: string | null;
-  /** O dente (FDI) ou a região da boca que a anotação aponta. Nulo é a
+  /** Os dentes (FDI) e regiões da boca que a anotação aponta. Vazio é a
    *  evolução geral, sem endereço — ver `odontograma.ts`. */
-  regiao: string | null;
+  regioes: string[];
 }
 
 export interface ProntuarioDoPaciente {
@@ -121,7 +121,7 @@ const mapEvolucao = (r: any): Evolucao => ({
   body: r.body ?? "",
   createdAt: r.created_at,
   updatedAt: r.updated_at ?? r.created_at,
-  regiao: r.regiao ?? null,
+  regioes: regioesDaLinha(r),
 });
 
 export const getProntuario = createServerFn({ method: "GET" })
@@ -140,11 +140,11 @@ export const getProntuario = createServerFn({ method: "GET" })
       supabase
         .from("patient_notes")
         .select(
-          "id, appointment_id, professional_id, professional_name, body, created_at, updated_at, regiao",
+          "id, appointment_id, professional_id, professional_name, body, created_at, updated_at, regiao, regioes",
         )
         .eq("patient_id", data.patientId)
         .order("created_at", { ascending: false })
-        .limit(50),
+        .limit(200),
     ]);
 
     try {
@@ -249,17 +249,16 @@ export const salvarEvolucao = createServerFn({ method: "POST" })
       patientId: string;
       body: string;
       appointmentId?: string | null;
-      /** Um dente ou região do odontograma. Fora da lista, a anotação não
+      /** Dentes ou regiões do odontograma. Fora da lista, a anotação não
        *  teria onde aparecer — então é recusada aqui, não gravada às cegas. */
-      regiao?: string | null;
+      regioes?: string[];
       /** O responsável. `undefined` = o profissional de quem está logado;
        *  `null` = ninguém (a pessoa escolheu "sem responsável"). */
       professionalId?: string | null;
     }) => {
       if (!input.patientId) throw new Error("Paciente não informado.");
       if (!input.body?.trim()) throw new Error("Escreva a anotação antes de salvar.");
-      if (input.regiao && !ehRegiaoValida(input.regiao)) throw new Error("Região inválida.");
-      return input;
+      return { ...input, regioes: normalizarRegioes(input.regioes ?? []) };
     },
   )
   .handler(async ({ data, context }): Promise<{ id: string }> => {
@@ -276,7 +275,9 @@ export const salvarEvolucao = createServerFn({ method: "POST" })
         professional_id: autor.id,
         professional_name: autor.nome,
         body: data.body.trim(),
-        regiao: data.regiao ?? null,
+        // `regiao` é o primeiro da lista — ver a migration de `regioes`.
+        regiao: data.regioes[0] ?? null,
+        regioes: data.regioes.length ? data.regioes : null,
       })
       .select("id")
       .single();
@@ -285,11 +286,10 @@ export const salvarEvolucao = createServerFn({ method: "POST" })
   });
 
 /**
- * Corrige uma anotação: o texto e/ou o responsável.
+ * Corrige uma anotação: o texto, o responsável e/ou os dentes.
  *
- * Mexe só nisso: o dente (`regiao`), a consulta e a data de criação ficam como
- * foram escritos — a anotação continua apontando para o mesmo lugar e na mesma
- * posição da linha do tempo. `updated_at` marca que foi editada, e a tela
+ * Mexe só nisso: a consulta e a data de criação ficam como foram escritas — a
+ * anotação continua na mesma posição da linha do tempo. `updated_at` marca que foi editada, e a tela
  * mostra "editada".
  */
 export const editarEvolucao = createServerFn({ method: "POST" })
@@ -300,10 +300,12 @@ export const editarEvolucao = createServerFn({ method: "POST" })
       body: string;
       /** `undefined` mantém o responsável; `null` tira; um id troca. */
       professionalId?: string | null;
+      /** `undefined` mantém os dentes; lista vazia tira todos. */
+      regioes?: string[];
     }) => {
       if (!input.id) throw new Error("Anotação não informada.");
       if (!input.body?.trim()) throw new Error("A anotação não pode ficar vazia.");
-      return input;
+      return { ...input, regioes: input.regioes && normalizarRegioes(input.regioes) };
     },
   )
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
@@ -316,6 +318,10 @@ export const editarEvolucao = createServerFn({ method: "POST" })
       const r = await responsavel(supabase, context.ownerId, data.professionalId);
       patch.professional_id = r.id;
       patch.professional_name = r.nome;
+    }
+    if (data.regioes) {
+      patch.regiao = data.regioes[0] ?? null;
+      patch.regioes = data.regioes.length ? data.regioes : null;
     }
     // A RLS só deixa alterar anotação de paciente que a pessoa pode acessar.
     const { data: linhas, error } = await supabase
