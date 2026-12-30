@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useUnitSelection } from "@/lib/settings/unit-context";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Send, Trash2, X } from "lucide-react";
@@ -199,6 +200,7 @@ export function AppointmentDrawer({
   abrirEditando,
 }: Props) {
   const isEdit = !!appointment;
+  const { recursos, units: unidades } = useUnitSelection();
   // A página de trás não rola com o pop-up aberto: no iPhone era isso que
   // fazia ele pular durante o toque. Ver `travar-rolagem.ts`.
   useTravarRolagem(open);
@@ -487,6 +489,10 @@ export function AppointmentDrawer({
    * `form.roomName` de reserva: é o que está gravado no agendamento, e é o
    * que sobra quando a cadeira saiu do catálogo depois.
    */
+  const unidadeDaSala = unidades.find((u) => u.id === salaEscolhida?.unitId);
+  /** O Club não vale em toda unidade; sem sala escolhida, decide o acesso da pessoa. */
+  const temClub = recursos?.club !== false && unidadeDaSala?.clubAtivo !== false;
+
   const salaRotulo = salaEscolhida
     ? rotuloDeSala([
         salaEscolhida.chairName ?? salaEscolhida.name,
@@ -551,7 +557,7 @@ export function AppointmentDrawer({
   const handleSave = () => {
     const nome = conferirPaciente();
     if (nome === false) return;
-    onSave(form, { nome, indicadoPor: indicadoPor?.id ?? null });
+    onSave(form, { nome, indicadoPor: temClub ? (indicadoPor?.id ?? null) : null });
   };
 
   /**
@@ -903,7 +909,7 @@ export function AppointmentDrawer({
 
                   {/* NÓS Club: a pergunta que a clínica faz no balcão.
                       Só ao criar — ver o comentário em `indicadoPor`. */}
-                  {!isEdit && (
+                  {!isEdit && temClub && (
                     <div className="space-y-2 rounded-xl border border-border p-3">
                       <label className="flex items-center justify-between gap-3">
                         <span className="text-sm font-medium">Veio por indicação do NÓS Club?</span>

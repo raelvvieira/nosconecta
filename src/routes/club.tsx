@@ -446,6 +446,8 @@ const MOTIVOS: Record<string, string> = {
   ja_tem_conta:
     "Você já está no NÓS Club! Entre com o e-mail e a senha que usou antes. Se não lembrar, a recepção da NÓS foi avisada e vai te ajudar.",
   email_em_uso: "Este e-mail já tem conta. Use a opção de entrar.",
+  unidade_sem_club:
+    "O NÓS Club não está disponível para este cadastro. Fale com a recepção da NÓS.",
   falhou: "Não deu para criar sua conta agora. Tente de novo em instantes.",
 };
 

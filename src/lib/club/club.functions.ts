@@ -3,6 +3,7 @@ import { podeVerArea } from "@/lib/auth/niveis-de-acesso";
 import { createServerFn } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
 import { exigeArea } from "@/lib/auth/area.middleware";
+import { exigirPacienteComClub, unidadesSemClub } from "@/lib/club/unidades-do-club";
 import { faltaTabela, gravarTolerandoColunaAusente, semColuna } from "@/lib/schema-fallback";
 import {
   niveisAPagar,
@@ -380,6 +381,7 @@ export const entrarNoClub = createServerFn({ method: "POST" })
   .inputValidator((input: { patientId: string; participa: boolean }) => input)
   .handler(async ({ data, context }) => {
     const supabase: any = context.supabase;
+    if (data.participa) await exigirPacienteComClub(supabase, context.ownerId, data.patientId);
     const { error } = await supabase
       .from("patients")
       // Sair do Club apaga a data de entrada, e não o histórico: as indicações
@@ -412,6 +414,7 @@ export const adicionarIndicacao = createServerFn({ method: "POST" })
     if (data.indicadoId && data.indicadoId === data.indicadorId) {
       throw new Error("Ninguém indica a si mesmo.");
     }
+    await exigirPacienteComClub(supabase, context.ownerId, data.indicadorId);
     const { error } = await supabase.from("club_indicacoes").insert({
       owner_id: context.ownerId,
       indicador_id: data.indicadorId,
@@ -960,7 +963,7 @@ async function registrarAviso(
 
 export interface ResultadoDaContaDoClub {
   ok: boolean;
-  motivo?: "sem_cadastro" | "ja_tem_conta" | "email_em_uso" | "falhou";
+  motivo?: "sem_cadastro" | "ja_tem_conta" | "email_em_uso" | "unidade_sem_club" | "falhou";
 }
 
 /**
@@ -1059,7 +1062,7 @@ export const criarContaDoClub = createServerFn({ method: "POST" })
     if (!formas.length) return recusar("telefone_invalido", { ok: false, motivo: "sem_cadastro" });
     const { data: achados, error } = await admin
       .from("patients")
-      .select("id, name, email, club_user_id, club_desde, owner_id, created_at")
+      .select("id, name, email, club_user_id, club_desde, owner_id, unit_id, created_at")
       .in("owner_id", donos)
       .in("phone", formas)
       .limit(30);
@@ -1086,6 +1089,25 @@ export const criarContaDoClub = createServerFn({ method: "POST" })
         motivo: "ja_tinha_conta",
       });
       return { ok: false, motivo: "ja_tem_conta" };
+    }
+
+    // A ficha da pessoa é de uma unidade que não participa do Club: não abre
+    // conta, e a recepção fica sabendo que ela tentou.
+    const daPessoa = lista.filter((p) => pontuacaoDoNome(data.nome, String(p.name ?? "")) > 0);
+    if (daPessoa.length) {
+      const foraDoClub = (
+        await Promise.all(donos.map((dono) => unidadesSemClub(admin, dono)))
+      ).flatMap((s) => [...s]);
+      if (daPessoa.every((p) => foraDoClub.includes(String(p.unit_id)))) {
+        return recusar(
+          "erro",
+          { ok: false, motivo: "unidade_sem_club" },
+          {
+            patient_id: String(daPessoa[0].id),
+            detalhe: "paciente de uma unidade sem o NÓS Club",
+          },
+        );
+      }
     }
 
     // A conta nasce confirmada: o telefone, que o cartão exige, é a chave — não

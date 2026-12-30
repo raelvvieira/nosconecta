@@ -7,6 +7,7 @@ import {
   type RecursosDoConsultorio,
 } from "@/lib/auth/niveis-de-acesso";
 import { consultorioParado, lerFichaDoSite, recursosDaFicha } from "@/lib/plataforma/recursos";
+import { recursosDoMembro } from "@/lib/club/unidades-do-club";
 
 export interface MembershipStatus {
   status: "pending" | "active" | "rejected" | "disabled";
@@ -87,7 +88,19 @@ export const getMembershipStatus = createServerFn({ method: "GET" })
       acessosExtras: extrasValidos(data.acessos_extras),
       unitId: data.unit_id ?? null,
       name: data.name ?? null,
-      recursos: data.status === "active" ? recursosDaFicha(ficha, agora) : null,
+      recursos:
+        data.status === "active"
+          ? await recursosDoMembro(
+              supabase,
+              {
+                ownerId: String(data.owner_id),
+                userId: context.userId,
+                isAdmin: data.role === "admin",
+                unitId: data.unit_id ?? null,
+              },
+              recursosDaFicha(ficha, agora),
+            )
+          : null,
       parado: consultorioParado(ficha) ? "suspenso" : null,
     };
   });

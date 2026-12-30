@@ -1,3 +1,4 @@
+import { useUnitSelection } from "@/lib/settings/unit-context";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -87,7 +88,7 @@ const EMPTY = {
     unitId: null as string | null,
   },
   procedures: { name: "", category: "", durationMinutes: 60, price: 0, cost: 0, active: true },
-  units: { name: "", address: "", mapsUrl: "", comoChegar: "", active: true },
+  units: { name: "", address: "", mapsUrl: "", comoChegar: "", active: true, clubAtivo: true },
 };
 
 export function SettingsFormSheet({
@@ -116,6 +117,7 @@ export function SettingsFormSheet({
     setForm(item ? { ...item } : base);
   }, [item, open, section, units]);
 
+  const { recursos } = useUnitSelection();
   const mutation = useMutation({
     mutationFn: async () => {
       if (!String(form.name ?? "").trim()) throw new Error("Informe um nome.");
@@ -342,6 +344,21 @@ export function SettingsFormSheet({
                 placeholder="Ex.: prédio azul, sala 612, estacionamento na rua de trás"
               />
             </Field>
+          )}
+
+          {section === "units" && recursos?.club && (
+            <label className="flex items-center justify-between rounded-2xl border border-border bg-muted/30 px-4 py-3">
+              <span>
+                <span className="block text-sm font-semibold">NÓS Club</span>
+                <span className="block text-xs text-muted-foreground">
+                  Os pacientes desta unidade participam do Club
+                </span>
+              </span>
+              <Switch
+                checked={form.clubAtivo !== false}
+                onCheckedChange={(value) => set("clubAtivo", value)}
+              />
+            </label>
           )}
 
           <label className="flex items-center justify-between rounded-2xl border border-border bg-muted/30 px-4 py-3">

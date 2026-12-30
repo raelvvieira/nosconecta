@@ -2,6 +2,7 @@ import { createMiddleware } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
 import { podeVerArea, type AreaDoApp } from "@/lib/auth/niveis-de-acesso";
 import { lerFichaDoSite, recursosDaFicha } from "@/lib/plataforma/recursos";
+import { recursosDoMembro } from "@/lib/club/unidades-do-club";
 
 /**
  * O nível de acesso valendo no SERVIDOR.
@@ -29,13 +30,15 @@ export function exigeArea(area: AreaDoApp) {
     .server(async ({ next, context }) => {
       // O plano do consultório só pesa nas áreas que ele liga e desliga. Nas
       // outras, nada a ler.
-      const recursos =
+      let recursos =
         area === "agente_ia" || area === "club" || area === "financeiro" || area === "estoque"
           ? recursosDaFicha(await lerFichaDoSite(context.supabase, context.ownerId), new Date())
           : null;
       // Menu escondido pela plataforma vale para a equipe do consultório, não
       // para a própria plataforma em visita.
       if (recursos && context.emVisita) recursos.ocultos = [];
+      if (recursos && area === "club")
+        recursos = await recursosDoMembro(context.supabase, context, recursos);
       if (!podeVerArea(context.memberRole, area, recursos, context.acessosExtras)) {
         // Mensagem curta e sem detalhe: quem chegou aqui ou errou o caminho,
         // ou está tentando. Nenhum dos dois ganha nada sabendo mais.

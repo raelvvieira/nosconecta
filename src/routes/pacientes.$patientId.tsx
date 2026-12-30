@@ -97,13 +97,15 @@ function PatientDetailPage() {
   const { patientId } = Route.useParams();
   const navigate = useNavigate();
   // A aba do Club só existe onde o Club está ligado (hoje, só na NÓS).
-  const { recursos } = useUnitSelection();
-  const temClub = recursos?.club !== false;
+  const { recursos, units } = useUnitSelection();
   const queryClient = useQueryClient();
   const fetchDetail = useServerFn(getPatientDetail);
   const { data: patient, isLoading } = useQuery(
     detailQuery(fetchDetail as unknown as DetailFetcher, patientId),
   );
+  // …e nas unidades que participam: Porto Alegre, por exemplo, não tem.
+  const temClub =
+    recursos?.club !== false && units.find((u) => u.id === patient?.unitId)?.clubAtivo !== false;
   const { aba } = Route.useSearch();
   const irParaAba = (nova: typeof aba) =>
     navigate({ to: ".", params: { patientId }, search: { aba: nova }, replace: true });

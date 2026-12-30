@@ -38,6 +38,8 @@ export type PatientGender = "M" | "F";
 
 export interface PatientSummary {
   id: string;
+  /** Unidade da ficha: é ela que diz se o NÓS Club aparece. */
+  unitId: string | null;
   name: string;
   /** Nome e sobrenome como o cadastro os separou — é o que a Meta recebe em
    *  `fn` e `ln`. Em ficha antiga vem da divisão automática do nome inteiro. */
@@ -178,6 +180,7 @@ function buildSummary(
     .reduce((sum, item) => sum + money(item.amount), 0);
   return {
     id: row.id,
+    unitId: row.unit_id ?? null,
     name: row.name,
     firstName: nome.primeiro,
     lastName: nome.sobrenome,

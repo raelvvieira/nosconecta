@@ -882,7 +882,12 @@ export async function criarAgendamento(
   // Antes da conclusão de propósito: um agendamento que nasce `completed`
   // (registro retroativo, Ganho do funil) precisa da indicação já existindo
   // para a confirmação logo abaixo encontrá-la.
-  if (opcoes.indicadoPor) {
+  // Unidade que não participa do Club não gera indicação.
+  const { unidadesSemClub } = await import("@/lib/club/unidades-do-club");
+  if (
+    opcoes.indicadoPor &&
+    !(await unidadesSemClub(supabase, ownerId)).has(String(row.unit_id ?? ""))
+  ) {
     const { registrarIndicacaoDoAgendamento } = await import("@/lib/club/club.functions");
     await registrarIndicacaoDoAgendamento(supabase, ownerId, {
       indicadorId: opcoes.indicadoPor,

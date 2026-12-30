@@ -6,6 +6,7 @@ import { exigeConfiguracoes } from "@/lib/auth/area.middleware";
 import { resolveUnitId } from "@/lib/auth/resolve-unit";
 import type { RecursosDoConsultorio } from "@/lib/auth/niveis-de-acesso";
 import { lerFichaDoSite, recursosDaFicha } from "@/lib/plataforma/recursos";
+import { recursosDoMembro } from "@/lib/club/unidades-do-club";
 import { especialidadesEmTexto, especialidadesValidas } from "@/lib/settings/especialidades";
 
 // "members" e "professionals" saíram da navegação em 20/10: viraram a tela
@@ -67,6 +68,8 @@ export interface UnitSetting {
   comoChegar: string;
   active: boolean;
   isDefault: boolean;
+  /** A unidade participa do NÓS Club? */
+  clubAtivo: boolean;
 }
 
 export interface SettingsData {
@@ -155,11 +158,12 @@ export const getSettings = createServerFn({ method: "GET" })
         comoChegar: row.como_chegar ?? "",
         active: row.active ?? true,
         isDefault: row.is_default ?? false,
+        clubAtivo: row.club_ativo ?? true,
       })),
       isAdmin: context.isAdmin,
       nivel: context.memberRole,
       acessosExtras: context.acessosExtras,
-      recursos: recursosDaFicha(ficha, new Date()),
+      recursos: await recursosDoMembro(supabase, context, recursosDaFicha(ficha, new Date())),
     };
   });
 
@@ -194,6 +198,7 @@ export const saveSetting = createServerFn({ method: "POST" })
         ...(item.comoChegar !== undefined
           ? { como_chegar: String(item.comoChegar || "").trim() || null }
           : {}),
+        ...(item.clubAtivo !== undefined ? { club_ativo: item.clubAtivo !== false } : {}),
       };
     } else if (data.section === "professionals") {
       table = "professionals";
