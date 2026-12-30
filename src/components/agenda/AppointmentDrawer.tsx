@@ -611,7 +611,11 @@ export function AppointmentDrawer({
       {/* Modal */}
       <div
         className={cn(
-          "relative flex max-h-[90svh] w-full flex-col overflow-hidden rounded-3xl bg-white",
+          // Altura FIXA no celular, não só máxima (30/12): com só o teto, o
+          // Safari do iPhone deixava o meio crescer com o conteúdo e não havia
+          // o que rolar — a Lays não alcançava a data. Com a altura fechada,
+          // o título e os botões ficam parados e só o meio rola.
+          "relative flex h-[88svh] w-full flex-col overflow-hidden rounded-3xl bg-white lg:h-auto lg:max-h-[90svh]",
           // A largura só cresce quando há resumo. Um modal de 880px com o lado
           // direito vazio é pior que o de 480px de sempre.
           resumo ? "max-w-[480px] lg:max-w-[880px]" : "max-w-[480px]",
@@ -620,7 +624,7 @@ export function AppointmentDrawer({
       >
         {/* Header */}
         <div
-          className="flex items-center justify-between px-6 py-5 border-b border-border"
+          className="flex shrink-0 items-center justify-between px-6 py-5 border-b border-border"
           style={{
             background:
               "linear-gradient(135deg,color-mix(in oklab, var(--pink) 6%, transparent) 0%,color-mix(in oklab, var(--coral) 4%, transparent) 100%)",
@@ -694,7 +698,7 @@ export function AppointmentDrawer({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
           <div
             className={cn(
-              "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain overflow-x-clip px-6 py-5 space-y-6",
+              "min-h-0 min-w-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain overflow-x-clip px-6 py-5 space-y-6",
               resumo && "lg:w-[480px] lg:flex-none",
             )}
           >
@@ -1260,7 +1264,7 @@ export function AppointmentDrawer({
           Saindo da edição o botão da esquerda é "Voltar", não "Cancelar": ele
           devolve a leitura, não fecha o modal. Quem clicou em "Editar" sem
           querer perderia a tela inteira. */}
-        <div className="px-6 py-4 border-t border-border flex gap-3">
+        <div className="flex shrink-0 gap-3 border-t border-border px-6 py-4">
           {modoLeitura ? (
             <>
               <Button variant="outline" onClick={onClose} className="flex-1 rounded-xl">
