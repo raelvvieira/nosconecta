@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getConexaoPropria } from "@/lib/atendimentos/conexao.functions";
+import { useUnitSelection } from "@/lib/settings/unit-context";
 import { ConectarWhatsapp } from "./ConectarWhatsapp";
 
 // Era uma cápsula verde com borda, ícone e o número inteiro —
@@ -31,16 +32,25 @@ const ESTADOS: Record<string, Forma> = {
   error: { cor: "bg-danger", texto: "Desconectado", xis: true },
 };
 
-export function WhatsappStatusBadge({ className }: { className?: string }) {
+export function WhatsappStatusBadge({
+  className,
+  unidade = null,
+}: {
+  className?: string;
+  /** O número de outra unidade. Sem ela, o principal. */
+  unidade?: string | null;
+}) {
   const buscarPropria = useServerFn(getConexaoPropria);
   const [conectarAberto, setConectarAberto] = useState(false);
+  const { units } = useUnitSelection();
+  const daUnidade = unidade ? units.find((u) => u.id === unidade) : null;
 
   // Uma conexão só agora. Durante a migração eram duas, e o selo olhava as
   // duas porque a pergunta que ele responde é uma: dá para mandar mensagem
   // agora? A do CRM deixou de existir.
   const propriaQuery = useQuery({
-    queryKey: ["conexao-propria"],
-    queryFn: () => buscarPropria(),
+    queryKey: unidade ? ["conexao-propria", unidade] : ["conexao-propria"],
+    queryFn: () => buscarPropria(unidade ? { data: { unidade } } : undefined),
     staleTime: 8_000,
     refetchInterval: (query) => (query.state.data?.estado === "connecting" ? 4_000 : 20_000),
   });
@@ -92,7 +102,11 @@ export function WhatsappStatusBadge({ className }: { className?: string }) {
       >
         {conteudo}
       </button>
-      <ConectarWhatsapp open={conectarAberto} onOpenChange={setConectarAberto} />
+      <ConectarWhatsapp
+        open={conectarAberto}
+        onOpenChange={setConectarAberto}
+        unidade={daUnidade ? { id: daUnidade.id, nome: daUnidade.name } : null}
+      />
     </>
   );
 }

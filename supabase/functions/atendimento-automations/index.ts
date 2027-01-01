@@ -562,11 +562,15 @@ async function resolverContatoParaEnvio(
 ): Promise<AlvoDeEnvio | null> {
   // Sem paciente, só o que o evento trouxe — é o caso da automação disparada
   // por uma conversa de quem ainda não virou ficha.
-  if (!ctx.patientId) return montarAlvo({ contatoDoEvento: ctx.crmContactId });
+  // A unidade do agendamento escolhe o número; sem agendamento, a da ficha.
+  const doAgendamento = ctx.appointment?.unitId ?? null;
+  if (!ctx.patientId) {
+    return montarAlvo({ contatoDoEvento: ctx.crmContactId, unidade: doAgendamento });
+  }
 
   const { data: paciente } = await supabase
     .from("patients")
-    .select("phone, crm_contact_id")
+    .select("phone, crm_contact_id, unit_id")
     .eq("id", ctx.patientId)
     .eq("owner_id", ownerId)
     .maybeSingle();
@@ -576,6 +580,7 @@ async function resolverContatoParaEnvio(
     telefone: paciente.phone,
     contatoDoEvento: ctx.crmContactId,
     contatoDaFicha: paciente.crm_contact_id,
+    unidade: doAgendamento ?? paciente.unit_id ?? null,
   });
 }
 

@@ -156,6 +156,7 @@ export const savePushSubscription = createServerFn({ method: "POST" })
     const { error } = await supabase.from("push_subscriptions").upsert(
       {
         owner_id: context.ownerId,
+        user_id: context.userId,
         endpoint: data.endpoint,
         p256dh: data.p256dh,
         auth: data.auth,

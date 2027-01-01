@@ -9,6 +9,7 @@
 // só, e dois contadores separados deixariam o número exposto ao dobro do que a
 // clínica escolheu como limite.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { variantesDoNumero } from "../_shared/phone-match.ts";
 import { enviarWhatsapp, type MidiaDeEnvio } from "../_shared/whatsapp-send.ts";
 import {
   debitDailyUsage,
@@ -283,6 +284,43 @@ async function baixarMidia(path: string | null): Promise<MidiaDeEnvio | null> {
   };
 }
 
+/** A unidade da ficha desta pessoa, pelo contato ou pelo telefone. `null`
+ *  quando não há ficha ou quando fichas diferentes discordam: aí vale o número
+ *  principal, como sempre foi. */
+async function unidadeDaFicha(
+  ownerId: string,
+  contato: string | null,
+  telefone: string | null,
+): Promise<string | null> {
+  const unidades = new Set<string>();
+  const consultas = [];
+  if (contato) {
+    consultas.push(
+      supabase
+        .from("patients")
+        .select("unit_id")
+        .eq("owner_id", ownerId)
+        .eq("crm_contact_id", contato)
+        .limit(5),
+    );
+  }
+  const variantes = variantesDoNumero(telefone);
+  if (variantes.length) {
+    consultas.push(
+      supabase
+        .from("patients")
+        .select("unit_id")
+        .eq("owner_id", ownerId)
+        .in("phone", variantes)
+        .limit(5),
+    );
+  }
+  for (const r of await Promise.all(consultas)) {
+    for (const p of r.data ?? []) if (p.unit_id) unidades.add(String(p.unit_id));
+  }
+  return unidades.size === 1 ? [...unidades][0] : null;
+}
+
 async function handleTick() {
   const agora = new Date().toISOString();
   const { data: alvos } = await supabase
@@ -349,6 +387,10 @@ async function handleTick() {
       // inteira 200 vezes no banco, e impediria corrigir o texto de um lote em
       // andamento.
       const texto = aplicarVariaveis(lote.message, { nome: alvo.contact_name });
+      // Sem conversa aberta, quem diz o número é a unidade da ficha.
+      if (!alvo.conversation_id) {
+        alvo.unidade = await unidadeDaFicha(alvo.owner_id, alvo.contact_id, alvo.phone);
+      }
       const { via, midiaIgnorada } = await enviarWhatsapp(
         supabase,
         alvo.owner_id,

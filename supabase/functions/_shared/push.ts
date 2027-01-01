@@ -66,6 +66,10 @@ export interface PushNotification {
   title: string;
   body: string;
   url?: string;
+  /** A conversa de que o aviso fala. Com ela, só vibra o aparelho de quem pode
+   *  ver essa conversa (nível e unidade) — o texto do paciente aparece na tela
+   *  bloqueada. */
+  soDaConversa?: string;
 }
 
 /** Pedido para o aviso também virar linha na caixa da clínica (o sino).
@@ -129,10 +133,20 @@ export async function pushToOwner(
     return { ok: true, skipped: "tipo desativado pela clínica", sent: 0 };
   }
 
-  const { data: subscriptions, error } = await supabase
+  let consulta = supabase
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth")
     .eq("owner_id", ownerId);
+  if (notification.soDaConversa) {
+    const { data: quem, error: erroQuem } = await supabase.rpc("quem_ve_conversa", {
+      _owner: ownerId,
+      _conversa: notification.soDaConversa,
+    });
+    // Sem saber quem pode ver, ninguém recebe: o aviso leva texto de paciente.
+    if (erroQuem) throw new Error(erroQuem.message);
+    consulta = consulta.in("user_id", (quem ?? []).map(String));
+  }
+  const { data: subscriptions, error } = await consulta;
   if (error) throw new Error(error.message);
   if (!subscriptions?.length) return { ok: true, skipped: "nenhum aparelho inscrito", sent: 0 };
 

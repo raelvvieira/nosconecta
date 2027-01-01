@@ -274,6 +274,7 @@ export async function deixarOAgenteResponder(
               // saúde. Quem abre a conversa vê a dúvida lá.
               body: "Ela encaminhou uma dúvida desta conversa. Abra para ver e responder.",
               url: "/atendimentos/chat",
+              soDaConversa: m.crmConversationId,
             },
             // Sem agendamento e sem paciente: é uma dúvida de conversa. O
             // objeto vazio é o que LIGA a caixa — ausente, só haveria push.

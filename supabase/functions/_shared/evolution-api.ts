@@ -168,9 +168,26 @@ export async function conexaoDoAlvo(
   // Lembrete, recibo: a unidade é de quem recebe, não de uma conversa. Unidade
   // ainda sem número próprio fala pelo principal — é como sempre foi, e é
   // melhor que o lembrete não sair.
-  const daUnidade = await conexaoParaEnviar(supabase, ownerId, alvo.unidade);
-  if (daUnidade.instancia || daUnidade.motivo !== "nenhuma conexão aberta nesta unidade") {
-    return daUnidade;
+  //
+  // Unidade que TEM número não cai no principal (01/01): a clínica pediu que
+  // tudo de Porto Alegre saia pelo número de lá. A conexão oscila por segundos
+  // e volta sozinha, então espera-se um pouco antes de desistir; se não voltar,
+  // o envio falha com o motivo em vez de sair pelo número da outra cidade.
+  for (let tentativa = 0; ; tentativa++) {
+    const daUnidade = await conexaoParaEnviar(supabase, ownerId, alvo.unidade);
+    if (daUnidade.instancia || daUnidade.motivo !== "nenhuma conexão aberta nesta unidade") {
+      return daUnidade;
+    }
+    const { data: propria, error } = await supabase
+      .from("wa_instances")
+      .select("phone_e164")
+      .eq("owner_id", ownerId)
+      .eq("unit_id", alvo.unidade)
+      .not("phone_e164", "is", null)
+      .limit(1);
+    if (!error && !propria?.length) break;
+    if (error || tentativa >= 3) return daUnidade;
+    await new Promise((r) => setTimeout(r, 4_000));
   }
   return conexaoParaEnviar(supabase, ownerId, null);
 }

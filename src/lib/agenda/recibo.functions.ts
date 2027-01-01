@@ -173,6 +173,8 @@ export const enviarReciboDoAtendimento = createServerFn({ method: "POST" })
     await callEdgeFunction("wa-enviar", {
       ownerId: context.ownerId,
       conversationId: `${fone}@s.whatsapp.net`,
+      // Sai pelo número da unidade do atendimento.
+      unidade: a.unit_id ?? null,
       content: ehSinal
         ? `Olá, ${String(a.patient_name).split(" ")[0]}! Segue o recibo do sinal que você pagou. Qualquer dúvida, é só chamar.`
         : `Olá, ${String(a.patient_name).split(" ")[0]}! Segue o recibo do seu atendimento. Qualquer dúvida, é só chamar.`,

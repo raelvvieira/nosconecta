@@ -26,7 +26,7 @@
 // um arquivo por chamada, então viram mensagens seguidas, o texto como legenda
 // da primeira. É diferente do que era; perder os arquivos seria pior.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { conexaoDaConversa } from "../_shared/evolution-api.ts";
+import { conexaoDaConversa, conexaoDoAlvo } from "../_shared/evolution-api.ts";
 import { explicarSemConexao } from "../_shared/evolution-rota.ts";
 import { enviarFigurinha, enviarPelaEvolution } from "../_shared/whatsapp-send.ts";
 import { figurinhasAprovadas } from "../_shared/recuperacao.ts";
@@ -187,6 +187,9 @@ async function handleSend(
   anexos: AnexoDeSaida[] = [],
   assumir = false,
   figurinhaId?: string,
+  /** A unidade de quem recebe, para mensagem do sistema sem conversa aberta
+   *  (recibo, locação). Conversa com marca continua mandando pela marca. */
+  unidade: string | null = null,
 ) {
   if (isPrivate) {
     if (!content.trim()) throw new Error("A nota interna está vazia.");
@@ -200,7 +203,10 @@ async function handleSend(
   if (figurinhaId) return await enviarFigurinhaSalva(ownerId, conversationId, figurinhaId);
 
   // Pelo número que a conversa usou (28/12): cada unidade tem o seu.
-  const { instancia, motivo } = await conexaoDaConversa(supabase, ownerId, conversationId);
+  const { instancia, motivo } = await conexaoDoAlvo(supabase, ownerId, {
+    conversation_id: conversationId,
+    unidade,
+  });
   if (!instancia) throw new Error(explicarSemConexao(motivo));
 
   const alvo = { conversation_id: conversationId };
@@ -234,16 +240,25 @@ Deno.serve(async (req) => {
   if (barrado) return barrado;
   try {
     const body = await req.json();
-    const { ownerId, conversationId, content, isPrivate, attachments, assumir, figurinhaId } =
-      body as {
-        figurinhaId?: string;
-        assumir?: boolean;
-        ownerId?: string;
-        conversationId?: string;
-        content?: string;
-        isPrivate?: boolean;
-        attachments?: AnexoDeSaida[];
-      };
+    const {
+      ownerId,
+      conversationId,
+      content,
+      isPrivate,
+      attachments,
+      assumir,
+      figurinhaId,
+      unidade,
+    } = body as {
+      unidade?: string | null;
+      figurinhaId?: string;
+      assumir?: boolean;
+      ownerId?: string;
+      conversationId?: string;
+      content?: string;
+      isPrivate?: boolean;
+      attachments?: AnexoDeSaida[];
+    };
     if (!ownerId || !conversationId) {
       return new Response(JSON.stringify({ error: "ownerId e conversationId são obrigatórios" }), {
         status: 400,
@@ -258,6 +273,7 @@ Deno.serve(async (req) => {
       attachments ?? [],
       assumir === true,
       typeof figurinhaId === "string" && figurinhaId ? figurinhaId : undefined,
+      typeof unidade === "string" && unidade ? unidade : null,
     );
     return new Response(JSON.stringify(resultado), {
       headers: { "content-type": "application/json" },

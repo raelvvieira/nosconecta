@@ -483,6 +483,8 @@ async function avisarPaciente(adm: any, ownerId: string, l: any) {
   await callEdgeFunction("wa-enviar", {
     ownerId,
     conversationId: `${fone}@s.whatsapp.net`,
+    // Sai pelo número da unidade da sala.
+    unidade: l.unit_id ?? null,
     content: texto,
     // Mensagem automática do sistema: não tira a conversa da assistente.
     assumir: false,

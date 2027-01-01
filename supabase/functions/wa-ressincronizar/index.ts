@@ -14,11 +14,7 @@
 //
 // Só o sistema chama (chave de serviço). Sempre do `ownerId` informado.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import {
-  conexaoParaEnviar,
-  evolutionFetch,
-  marcadorDaInstancia,
-} from "../_shared/evolution-api.ts";
+import { evolutionFetch, marcadorDaInstancia } from "../_shared/evolution-api.ts";
 import { gravarMensagemEspelhada } from "../_shared/espelho-evolution.ts";
 import { mensagemDoEvento } from "../_shared/evolution-mapear.ts";
 import { soOSistema } from "../_shared/so-o-sistema.ts";
@@ -47,14 +43,36 @@ function instante(m: any): number {
   return n < 10_000_000_000 ? n * 1000 : n;
 }
 
-async function ressincronizar(ownerId: string, horas: number, simular: boolean) {
-  const escolha = await conexaoParaEnviar(supabase, ownerId);
-  if (!escolha.instancia) {
-    return { ok: false, motivo: escolha.motivo ?? "nenhuma conexão aberta" };
-  }
-  const instancia = escolha.instancia;
-  // Hoje recopia o número principal. As conversas dele não têm marca, mas o
-  // marcador vem da instância, então a recópia de outro número já sairia certa.
+/** Todos os números abertos da clínica: cada unidade pode ter o seu (01/01). */
+async function ressincronizarTodos(ownerId: string, horas: number, simular: boolean) {
+  const { data, error } = await supabase
+    .from("wa_instances")
+    .select("instance_name")
+    .eq("owner_id", ownerId)
+    .eq("status", "open");
+  if (error) throw new Error(error.message);
+  const nomes = (data ?? []).map((l: any) => String(l.instance_name));
+  if (!nomes.length) return { ok: false, motivo: "nenhuma conexão aberta" };
+  const partes = await Promise.all(
+    nomes.map((nome: string) => ressincronizar(ownerId, nome, horas, simular)),
+  );
+  const soma = (campo: "encontradas" | "jaTinha" | "gravadas" | "recebidas" | "falhas") =>
+    partes.reduce((total, p) => total + p[campo], 0);
+  return {
+    ok: true,
+    horas,
+    simular,
+    encontradas: soma("encontradas"),
+    jaTinha: soma("jaTinha"),
+    gravadas: soma("gravadas"),
+    recebidas: soma("recebidas"),
+    falhas: soma("falhas"),
+    incompleto: partes.some((p) => p.incompleto),
+    numeros: partes,
+  };
+}
+
+async function ressincronizar(ownerId: string, instancia: string, horas: number, simular: boolean) {
   const { marcar, unidade } = await marcadorDaInstancia(supabase, ownerId, instancia);
   const desde = Date.now() - horas * 3_600_000;
   const comeco = Date.now();
@@ -166,7 +184,9 @@ Deno.serve(async (req) => {
       return Response.json({ error: "ownerId é obrigatório" }, { status: 400 });
     }
     const horas = Math.min(168, Math.max(1, Number(body.horas) || 48));
-    return Response.json(await ressincronizar(String(body.ownerId), horas, body.simular === true));
+    return Response.json(
+      await ressincronizarTodos(String(body.ownerId), horas, body.simular === true),
+    );
   } catch (e) {
     console.error("[wa-ressincronizar]", e instanceof Error ? e.message : e);
     return Response.json(

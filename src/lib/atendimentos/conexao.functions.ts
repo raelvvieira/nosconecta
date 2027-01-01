@@ -76,7 +76,8 @@ export const getConexaoPropria = createServerFn({ method: "GET" })
   .middleware([requireClinicMembership])
   .inputValidator(lerUnidade)
   .handler(async ({ data, context }): Promise<ConexaoPropria | null> => {
-    const unidade = unidadePermitida(context, data.unidade);
+    // Ver se está conectado não é mexer no número: quem atende precisa saber.
+    const { unidade } = data;
     // Consulta de estado é informativa: se a Evolution estiver fora do ar,
     // devolvemos nulo e a tela mostra "não foi possível verificar" em vez de
     // apagar a página inteira com um erro.
@@ -202,9 +203,10 @@ export const getAvisoDaConexao = createServerFn({ method: "GET" })
     const aberta = (i: (typeof usadas)[number]) =>
       i.status === "open" || (!!i.updated_at && agora - Date.parse(i.updated_at) < TOLERANCIA_MS);
     const status = usadas.length
-      ? usadas.some(aberta)
+      ? // Basta UM número parado para avisar: os pacientes dele estão sem resposta.
+        usadas.every(aberta)
         ? "open"
-        : (usadas[0].status ?? "close")
+        : (usadas.find((i) => !aberta(i))?.status ?? "close")
       : null;
     const { hora, dia } = horaEDia(agora);
     return avaliarConexao({

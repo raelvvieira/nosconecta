@@ -1,3 +1,7 @@
+import {
+  idDaConversa,
+  marcaDaConversa,
+} from "../../../supabase/functions/_shared/conversa-por-numero.ts";
 import { createServerFn } from "@tanstack/react-start";
 import { requireClinicMembership } from "@/lib/auth/clinic-context.middleware";
 import { anexosDoEspelho, mapAttachments, type MessageAttachment } from "./anexos";
@@ -588,7 +592,7 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
     const supabase: any = context.supabase;
     const { data: paciente, error } = await supabase
       .from("patients")
-      .select("name, phone, crm_contact_id")
+      .select("name, phone, crm_contact_id, unit_id")
       .eq("id", data.patientId)
       .eq("owner_id", context.ownerId)
       .maybeSingle();
@@ -620,12 +624,12 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
       .from("wa_conversations")
       .select("crm_conversation_id, last_message_at")
       .eq("owner_id", context.ownerId)
-      .like("crm_conversation_id", `%${fone.slice(-8)}@%`)
+      .like("crm_conversation_id", `%${fone.slice(-8)}%@%`)
       .order("last_message_at", { ascending: false, nullsFirst: false })
       .limit(20);
     const igual = (candidatas ?? []).find(
       (c: { crm_conversation_id: string }) =>
-        foneCanonico(String(c.crm_conversation_id).split("@")[0]) === fone,
+        foneCanonico(String(c.crm_conversation_id).split(/[:@]/)[0]) === fone,
     );
     if (igual) return { conversationId: String(igual.crm_conversation_id), nova: false };
 
@@ -637,6 +641,18 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
     const agora = new Date().toISOString();
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin: any = supabaseAdmin;
+    // A conversa nasce no número da unidade do paciente, quando ela tem um.
+    const [{ data: unidades }, { data: numeros }] = await Promise.all([
+      admin.from("clinic_units").select("id, is_default").eq("owner_id", context.ownerId),
+      admin
+        .from("wa_instances")
+        .select("unit_id")
+        .eq("owner_id", context.ownerId)
+        .not("phone_e164", "is", null),
+    ]);
+    const principal = (unidades ?? []).find((u: any) => u.is_default)?.id ?? null;
+    const comNumero = (numeros ?? []).some((n: any) => n.unit_id === paciente.unit_id);
+    const conversa = idDaConversa(jid, comNumero ? paciente.unit_id : null, principal);
     const { error: erroContato } = await admin.from("wa_contacts").upsert(
       {
         owner_id: context.ownerId,
@@ -653,8 +669,9 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
       {
         owner_id: context.ownerId,
         origem: "evolution",
-        crm_conversation_id: jid,
+        crm_conversation_id: conversa,
         crm_contact_id: jid,
+        ...(conversa !== jid ? { unit_id: paciente.unit_id } : {}),
         status: "open",
         messages_synced_at: agora,
         synced_at: agora,
@@ -662,7 +679,7 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
       { onConflict: "owner_id,origem,crm_conversation_id" },
     );
     if (erroConversa) throw new Error(erroConversa.message);
-    return { conversationId: jid, nova: true };
+    return { conversationId: conversa, nova: true };
   });
 
 export const getMessages = createServerFn({ method: "GET" })
@@ -740,10 +757,16 @@ async function conversasDoMesmoNumero(
     if (error) throw new Error(error.message);
     if (!data?.length) return sozinha;
 
-    return (data as { crm_conversation_id: string; origem: string }[]).map((r) => ({
-      id: String(r.crm_conversation_id),
-      origem: r.origem,
-    }));
+    // Só as do MESMO número da clínica: quem escreve para Florianópolis e para
+    // Porto Alegre tem duas conversas, e a resposta sai pelo número da que está
+    // aberta. Juntar as duas esconderia por qual número se está falando.
+    const marca = marcaDaConversa(conversationId);
+
+    const doNumero = (data as { crm_conversation_id: string; origem: string }[]).filter(
+      (r) => marcaDaConversa(r.crm_conversation_id) === marca,
+    );
+    if (!doNumero.length) return sozinha;
+    return doNumero.map((r) => ({ id: String(r.crm_conversation_id), origem: r.origem }));
   } catch (e) {
     console.error("[getMessages] não deu para achar as conversas do número:", e);
     return sozinha;
@@ -847,6 +870,15 @@ export const abrirMidiaDoWhatsapp = createServerFn({ method: "POST" })
   .middleware([requireClinicMembership])
   .inputValidator((input: { messageId: string }) => input)
   .handler(async ({ data, context }) => {
+    // Pela sessão da pessoa: a RLS só devolve a mensagem de conversa que ela vê.
+    const supabase: any = context.supabase;
+    const { data: visivel } = await supabase
+      .from("wa_messages")
+      .select("id")
+      .eq("owner_id", context.ownerId)
+      .eq("crm_message_id", data.messageId)
+      .limit(1);
+    if (!visivel?.length) return { url: null, erro: "Você não tem acesso a esta conversa." };
     const json = await callEdgeFunction("wa-midia", {
       ownerId: context.ownerId,
       messageId: data.messageId,
@@ -856,6 +888,17 @@ export const abrirMidiaDoWhatsapp = createServerFn({ method: "POST" })
       erro: typeof json?.erro === "string" ? json.erro : null,
     };
   });
+
+/**
+ * Esta pessoa pode falar nesta conversa? O envio sai com a chave do sistema,
+ * que passa por cima das travas do banco: sem esta pergunta, quem é só de uma
+ * unidade mandaria mensagem pelo número da outra.
+ */
+async function exigirConversa(supabase: any, conversationId: string): Promise<void> {
+  const { data, error } = await supabase.rpc("posso_ver_conversa", { _conversa: conversationId });
+  if (error) throw new Error(error.message);
+  if (data !== true) throw new Error("Você não tem acesso às conversas desta unidade.");
+}
 
 export const sendWhatsappMessage = createServerFn({ method: "POST" })
   .middleware([requireClinicMembership])
@@ -874,6 +917,7 @@ export const sendWhatsappMessage = createServerFn({ method: "POST" })
     }) => input,
   )
   .handler(async ({ data, context }) => {
+    await exigirConversa(context.supabase, data.conversationId);
     const json = await callEdgeFunction("wa-enviar", {
       ownerId: context.ownerId,
       conversationId: data.conversationId,
@@ -927,6 +971,7 @@ export const sendWhatsappSticker = createServerFn({ method: "POST" })
     return input;
   })
   .handler(async ({ data, context }) => {
+    await exigirConversa(context.supabase, data.conversationId);
     const json = await callEdgeFunction("wa-enviar", {
       ownerId: context.ownerId,
       conversationId: data.conversationId,
@@ -991,6 +1036,7 @@ export const scheduleWhatsappMessage = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data, context }) => {
+    await exigirConversa(context.supabase, data.conversationId);
     const { callBroadcast } = await import("./broadcast.server");
     await callBroadcast({
       ownerId: context.ownerId,

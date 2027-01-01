@@ -200,7 +200,13 @@ async function desconectar(ownerId: string, unidade: string | null) {
   await evolution(`/instance/logout/${encodeURIComponent(nome)}`, { method: "DELETE" });
   await supabase
     .from("wa_instances")
-    .update({ status: "close", updated_at: new Date().toISOString() })
+    .update({
+      status: "close",
+      // Desconectar de propósito uma unidade devolve os envios dela ao número
+      // principal: sem telefone, ela volta a ser "sem número próprio".
+      ...(unidade ? { phone_e164: null } : {}),
+      updated_at: new Date().toISOString(),
+    })
     .eq("instance_name", nome);
   return { ok: true, estado: "close" };
 }

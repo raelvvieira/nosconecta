@@ -263,7 +263,8 @@ async function avisar(ownerId: string, m: MensagemEspelhada) {
     await pushToOwner(supabase, ownerId, "whatsapp_message", {
       title: contato?.name?.trim() || m.phone || "Contato",
       body: resumo(m),
-      url: "/atendimentos/chat",
+      url: `/atendimentos/chat?conversationId=${encodeURIComponent(m.crmConversationId)}`,
+      soDaConversa: m.crmConversationId,
     });
   } catch (e) {
     console.warn("[wa-webhook] aviso não saiu:", e instanceof Error ? e.message : e);
@@ -473,7 +474,9 @@ Deno.serve(async (req) => {
       if (estado) extra.status = estado;
       if (estado === "open") extra.connected_at = new Date().toISOString();
       const numero = telefoneDoJid(body?.data?.wuid ?? body?.sender);
-      if (numero) extra.phone_e164 = numero;
+      // Só ao abrir: o "fechou" que chega depois de desconectar traria o número
+      // de volta, e a unidade continuaria parecendo ter número próprio.
+      if (numero && estado === "open") extra.phone_e164 = numero;
       await marcarSinalDeVida(instancia, extra);
       return ok({ evento, estado: estado ?? "desconhecido" });
     }

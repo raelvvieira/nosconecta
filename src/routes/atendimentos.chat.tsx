@@ -88,6 +88,11 @@ import { FotoDoContato } from "@/components/atendimentos/chat/FotoDoContato";
 import { SeletorDeOrigem, SeloDeOrigem } from "@/components/atendimentos/chat/OrigemDoLead";
 import { AnexoDaMensagem } from "@/components/atendimentos/chat/AnexoDaMensagem";
 import { UsarFigurinha } from "@/components/atendimentos/chat/UsarFigurinha";
+import {
+  ehDoNumero,
+  numeroDaConversa,
+  numerosDaCaixa,
+} from "@/lib/atendimentos/numero-da-conversa";
 import { getConexaoPropria } from "@/lib/atendimentos/conexao.functions";
 import { useMensagensAoVivo } from "@/lib/atendimentos/useMensagensAoVivo";
 
@@ -99,6 +104,9 @@ const CHAVE_DO_PAINEL = "nos:painel-do-contato";
  *  recentes", e a chave antiga guardava o padrão velho em quem nunca escolheu
  *  nada — a troca não chegaria a ninguém. */
 const CHAVE_DA_ORDEM = "nos:ordem-das-conversas-v2";
+
+/** De qual WhatsApp da clínica a lista mostra as conversas. */
+const CHAVE_DO_NUMERO = "nos:numero-das-conversas";
 
 const searchSchema = z.object({
   conversationId: z.string().optional(),
@@ -151,6 +159,19 @@ function ChatPage() {
   // olhar só a do CRM fazia a tela dizer "Conecte em Conexão" no dia em que
   // o WhatsApp estava conectado. Pior que o aviso errado: desligava o refetch
   // da lista, e a conversa nova só aparecia recarregando a página.
+  //
+  // `numero` é de qual WhatsApp da clínica se está vendo a lista: cada unidade
+  // tem o seu (01/01). `null` = o principal; `undefined` = ninguém escolheu.
+  const [numeroEscolhido, setNumeroEscolhido] = useState<string | null | undefined>(() => {
+    try {
+      const guardado = localStorage.getItem(CHAVE_DO_NUMERO);
+      return guardado === null ? undefined : guardado || null;
+    } catch {
+      return undefined;
+    }
+  });
+  const { selectedUnitId, units, isAdmin } = useUnitSelection();
+
   const propriaQuery = useQuery({
     queryKey: ["conexao-propria"],
     queryFn: () => fetchConexaoPropria(),
@@ -173,7 +194,37 @@ function ChatPage() {
     staleTime: 5_000,
     refetchInterval: connected ? (aoVivo ? 60_000 : 15_000) : false,
   });
-  const conversations = conversationsQuery.data ?? [];
+  const todasAsConversas = useMemo(() => conversationsQuery.data ?? [], [conversationsQuery.data]);
+
+  // ── De qual número ─────────────────────────────────────────────────────
+  //
+  // As conversas de cada WhatsApp ficam separadas. Um link que abre uma
+  // conversa (aviso, ficha do paciente) leva a lista para o número dela.
+  const numeros = useMemo(() => numerosDaCaixa(todasAsConversas, units), [todasAsConversas, units]);
+  const conhecido = (u: string | null | undefined) => numeros.some((n) => n.unidade === u);
+  const daUnidadeEscolhida = units.find((u) => u.id === selectedUnitId);
+  const preferido = daUnidadeEscolhida?.isDefault ? null : daUnidadeEscolhida?.id;
+  const numero = conversationId
+    ? numeroDaConversa(conversationId, units)
+    : conhecido(numeroEscolhido)
+      ? (numeroEscolhido ?? null)
+      : conhecido(preferido)
+        ? (preferido ?? null)
+        : (numeros[0]?.unidade ?? null);
+  const trocarNumero = (valor: string | null) => {
+    setNumeroEscolhido(valor);
+    try {
+      localStorage.setItem(CHAVE_DO_NUMERO, valor ?? "");
+    } catch {
+      /* sem persistir; a sessão atual continua funcionando */
+    }
+    // A conversa aberta é do outro número: fecha, senão a lista voltaria a ele.
+    if (conversationId) navigate({ search: {} });
+  };
+  const conversations = useMemo(
+    () => todasAsConversas.filter((c) => ehDoNumero(c.id, numero)),
+    [todasAsConversas, numero],
+  );
 
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
@@ -251,7 +302,6 @@ function ChatPage() {
   const doMovePipelineItem = useServerFn(movePipelineItem);
   const fetchDeals = useServerFn(getDeals);
   const doConfirmarGanho = useServerFn(confirmarGanho);
-  const { selectedUnitId, units, isAdmin } = useUnitSelection();
   const doSaveStatus = useServerFn(saveDealStatus);
 
   const pipelineStagesQuery = useQuery({
@@ -646,8 +696,38 @@ function ChatPage() {
         <header className="px-4 pb-3 pt-6 sm:px-6 lg:px-5 lg:pt-7">
           <h1 className="flex items-center gap-2.5 text-2xl font-semibold">Conversas</h1>
           <div className="mt-0.5">
-            <WhatsappStatusBadge />
+            <WhatsappStatusBadge unidade={numero} />
           </div>
+          {numeros.length > 1 && (
+            <div
+              role="tablist"
+              aria-label="Número do WhatsApp"
+              className="mt-4 flex gap-1 rounded-xl bg-muted p-1"
+            >
+              {numeros.map((n) => (
+                <button
+                  key={n.unidade ?? "principal"}
+                  type="button"
+                  role="tab"
+                  aria-selected={n.unidade === numero}
+                  onClick={() => n.unidade !== numero && trocarNumero(n.unidade)}
+                  className={cn(
+                    "press flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-medium lg:h-9",
+                    n.unidade === numero
+                      ? "bg-white text-foreground shadow-soft"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <span className="truncate">{n.nome}</span>
+                  {n.naoLidas > 0 && (
+                    <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-gradient-primary px-1.5 text-3xs font-bold text-white">
+                      {n.naoLidas}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="relative mt-4">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input

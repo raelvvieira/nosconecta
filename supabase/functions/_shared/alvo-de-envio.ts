@@ -60,6 +60,9 @@ export interface FichaDoAlvo {
   contatoDoEvento?: string | null;
   /** O contato do CRM gravado na ficha do paciente. */
   contatoDaFicha?: string | null;
+  /** A unidade de quem recebe: é ela que escolhe o NÚMERO por onde sai. Sem
+   *  isto, a confirmação de Porto Alegre saía pelo número de Florianópolis. */
+  unidade?: string | null;
 }
 
 /**
@@ -84,5 +87,11 @@ export function montarAlvo(ficha: FichaDoAlvo): AlvoDeEnvio | null {
   const telefone = ficha.telefone?.trim() || null;
   const contato = ficha.contatoDoEvento?.trim() || ficha.contatoDaFicha?.trim() || null;
   if (!telefone && !contato) return null;
-  return { contact_id: contato, conversation_id: null, phone: telefone };
+  const unidade = ficha.unidade?.trim() || null;
+  return {
+    contact_id: contato,
+    conversation_id: null,
+    phone: telefone,
+    ...(unidade ? { unidade } : {}),
+  };
 }
