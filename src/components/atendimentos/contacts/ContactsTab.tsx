@@ -1,3 +1,5 @@
+import { contatoDaUnidade } from "@/lib/atendimentos/numero-da-conversa";
+import { useUnidadeNaTela } from "@/lib/settings/unit-context";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -125,6 +127,7 @@ export function ContactsTab({
    *  e a barra precisa acompanhar a rolagem do próprio conteúdo. */
   barraFixa?: boolean;
 }) {
+  const unidade = useUnidadeNaTela();
   const fetchConversations = useServerFn(getConversations);
   const fetchPatientContacts = useServerFn(getPatientContacts);
   const fetchTelefonesNaAgenda = useServerFn(getTelefonesNaAgenda);
@@ -235,15 +238,17 @@ export function ContactsTab({
   const contatos = useMemo<ContatoUnificado[]>(
     () =>
       pessoasUnicas([
-        ...contatosEstado.contatos.map((c) => ({
-          id: c.id,
-          name: c.name,
-          phone: c.phone,
-          origem: "whatsapp" as const,
-          patientId: null,
-        })),
+        ...contatosEstado.contatos
+          .filter((c) => contatoDaUnidade(c.marcas, unidade))
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            phone: c.phone,
+            origem: "whatsapp" as const,
+            patientId: null,
+          })),
         ...(patientsQuery.data ?? SEM_PACIENTES)
-          .filter((p) => !!p.phone)
+          .filter((p) => !!p.phone && (!unidade || p.unidades.includes(unidade.id)))
           .map((p) => ({
             id: p.id,
             name: p.name,
@@ -252,7 +257,7 @@ export function ContactsTab({
             patientId: p.id,
           })),
       ]),
-    [contatosEstado.contatos, patientsQuery.data],
+    [contatosEstado.contatos, patientsQuery.data, unidade],
   );
 
   // Contato → conversa. É o que decide, no disparo, por qual caminho a mensagem

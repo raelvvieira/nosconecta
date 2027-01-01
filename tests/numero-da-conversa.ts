@@ -1,10 +1,14 @@
 // Cada número da clínica tem a própria lista de conversas.
-import { idDaConversa } from "../supabase/functions/_shared/conversa-por-numero.ts";
+import { daUnidade } from "../src/lib/agenda/da-unidade.ts";
+import { idDaConversa, marcaDaUnidade } from "../supabase/functions/_shared/conversa-por-numero.ts";
 import { montarAlvo } from "../supabase/functions/_shared/alvo-de-envio.ts";
 import {
+  contatoDaUnidade,
+  conversaDaUnidade,
   ehDoNumero,
   numeroDaConversa,
   numerosDaCaixa,
+  unidadeDaConversa,
 } from "../src/lib/atendimentos/numero-da-conversa.ts";
 
 let ok = 0;
@@ -62,6 +66,32 @@ conferir("sem unidade, o alvo fica como antes", montarAlvo({ telefone: "55519999
   conversation_id: null,
   phone: "5551999990000",
 });
+
+// ── O filtro de unidade ──────────────────────────────────────────────────
+const F = unidades.find((u) => u.isDefault)!;
+const P = unidades.find((u) => u.id === POA)!;
+const mP = marcaDaUnidade(POA);
+const tres = (marcas: string[]) => [null, F, P].map((u) => contatoDaUnidade(marcas, u));
+conferir("contato antigo é do principal", tres([]), [true, true, false]);
+conferir("contato só de Porto Alegre", tres([mP]), [true, false, true]);
+conferir("contato dos dois números", tres(["", mP]), [true, true, true]);
+conferir(
+  "conversa de Porto Alegre",
+  [null, F, P].map((u) => conversaDaUnidade(poa, u)),
+  [true, false, true],
+);
+conferir(
+  "a ficha nasce na unidade do número",
+  [unidadeDaConversa(poa, unidades), unidadeDaConversa("55@s.whatsapp.net", unidades)],
+  [POA, F.id],
+);
+const ag = [{ id: 1, unitId: F.id }, { id: 2, unitId: POA }, { id: 3 }];
+conferir(
+  "agenda de uma unidade",
+  daUnidade(ag, POA).map((a) => a.id),
+  [2, 3],
+);
+conferir("as duas", daUnidade(ag, null).length, 3);
 
 if (falhas.length) {
   console.error(falhas.join("\n"));

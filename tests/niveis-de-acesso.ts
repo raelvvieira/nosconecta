@@ -62,12 +62,22 @@ conferir(
   ["inicio", "agenda", "pacientes", "locacao"],
 );
 conferir(
-  "sócia da unidade vê quatro",
+  "sócia da unidade vê cinco",
   [...AREAS_DO_NIVEL.socia],
-  ["inicio", "agenda", "pacientes", "financeiro"],
+  ["inicio", "agenda", "pacientes", "conversas", "financeiro"],
 );
 conferir("sócia vê o financeiro (o dela)", podeVerArea("socia", "financeiro"), true);
-conferir("sócia não vê as conversas", podeVerArea("socia", "atendimentos"), false);
+conferir("sócia abre o chat", podeAbrir("socia", "/atendimentos/chat"), true);
+conferir("e a entrada de Atendimentos", podeAbrir("socia", "/atendimentos"), true);
+for (const r of ["pipeline", "campanhas", "automacoes", "conexao", "leituras"])
+  conferir(`sócia não abre ${r}`, podeAbrir("socia", `/atendimentos/${r}`), false);
+conferir("recepção continua no chat", podeAbrir("reception", "/atendimentos/chat"), true);
+conferir(
+  "atendimentos concedido dá o chat",
+  podeAbrir("finance", "/atendimentos/chat", null, ["atendimentos"]),
+  true,
+);
+conferir("parceira não abre o chat", podeAbrir("dentist", "/atendimentos/chat"), false);
 conferir("sócia não vê a equipe", podeVerArea("socia", "equipe"), false);
 conferir("sócia abre a agenda", podeAbrir("socia", "/agenda"), true);
 conferir("financeiro vê duas", [...AREAS_DO_NIVEL.finance], ["inicio", "financeiro"]);
@@ -185,8 +195,8 @@ const ROTAS: [string, AreaDoApp | null][] = [
   ["/agenda", "agenda"],
   ["/pacientes", "pacientes"],
   ["/pacientes/9f0c-abc", "pacientes"],
-  ["/atendimentos", "atendimentos"],
-  ["/atendimentos/chat", "atendimentos"],
+  ["/atendimentos", "conversas"],
+  ["/atendimentos/chat", "conversas"],
   ["/atendimentos/automacoes/funil/novo", "atendimentos"],
   ["/agente-ia", "agente_ia"],
   ["/nos-club", "club"],

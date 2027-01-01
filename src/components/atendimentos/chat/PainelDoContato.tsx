@@ -35,6 +35,7 @@ import {
   LinhaDoPainel,
   NumeroDoPainel,
 } from "@/components/painel/CardDoPainel";
+import { unidadeDaConversa } from "@/lib/atendimentos/numero-da-conversa";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import { formatBRL } from "@/lib/finance/format";
 import { diaParaLer } from "@/lib/date";
@@ -112,11 +113,8 @@ export function PainelDoContato({
   const buscarNotas = useServerFn(getDealTimeline);
   const criarPaciente = useServerFn(createPatient);
   const escreverNota = useServerFn(addDealNote);
-  const { selectedUnitId, units } = useUnitSelection();
-  // Vendo "todas as unidades", criar ficha exige dizer em qual.
-  const [unidadeEscolhida, setUnidadeEscolhida] = useState("");
-  const unidadesAtivas = units.filter((u) => u.active);
-  const precisaEscolherUnidade = !selectedUnitId && unidadesAtivas.length > 1;
+  // A ficha nasce na unidade do número em que a pessoa escreveu.
+  const { units } = useUnitSelection();
 
   const contactId = conversa.contactId;
   const nome = conversa.contactName ?? conversa.phone ?? "Contato";
@@ -179,7 +177,7 @@ export function PainelDoContato({
           name: nome,
           phone: conversa.phone ? formatWhatsappNumber(conversa.phone) : undefined,
           crmContactId: contactId ?? undefined,
-          unitId: selectedUnitId ?? (unidadeEscolhida || undefined),
+          unitId: unidadeDaConversa(conversa.id, units) ?? undefined,
         },
       }),
     onSuccess: () => {
@@ -260,27 +258,11 @@ export function PainelDoContato({
           ) : (
             contactId && (
               <>
-                {precisaEscolherUnidade && (
-                  <div className="mt-4">
-                    <Select value={unidadeEscolhida} onValueChange={setUnidadeEscolhida}>
-                      <SelectTrigger className="h-9 w-full text-xs">
-                        <SelectValue placeholder="Em qual unidade?" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {unidadesAtivas.map((u) => (
-                          <SelectItem key={u.id} value={u.id}>
-                            {u.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
                 <Button
                   variant="premium"
                   size="sm"
                   className="mt-4 w-full"
-                  disabled={criarFicha.isPending || (precisaEscolherUnidade && !unidadeEscolhida)}
+                  disabled={criarFicha.isPending}
                   onClick={() => criarFicha.mutate()}
                 >
                   {criarFicha.isPending ? (

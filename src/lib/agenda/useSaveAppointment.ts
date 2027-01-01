@@ -80,7 +80,7 @@ export function useSaveAppointment(options?: { onSaved?: () => void }) {
   const enviarReciboFn = useServerFn(enviarReciboDoAtendimento);
   const createPatientFn = useServerFn(createPatient);
   const findByContactFn = useServerFn(getPatientByCrmContact);
-  const { selectedUnitId } = useUnitSelection();
+  const { selectedUnitId, unidadeNaTela } = useUnitSelection();
   const { rooms } = useAgendaCatalog();
 
   /**
@@ -167,7 +167,7 @@ export function useSaveAppointment(options?: { onSaved?: () => void }) {
             ? formatWhatsappNumber(contact.phone)
             : undefined,
         crmContactId: contact.crmContactId ?? undefined,
-        unitId: unidadeDaCadeira(data.roomId) ?? selectedUnitId ?? undefined,
+        unitId: unidadeDaCadeira(data.roomId) ?? selectedUnitId ?? unidadeNaTela ?? undefined,
       },
     });
     return criado.id;
@@ -265,7 +265,7 @@ export function useSaveAppointment(options?: { onSaved?: () => void }) {
               parcelas,
               segundoPagamento,
               indicadoPor,
-              unitId: unidadeDaCadeira(data.roomId) ?? selectedUnitId ?? undefined,
+              unitId: unidadeDaCadeira(data.roomId) ?? selectedUnitId ?? unidadeNaTela ?? undefined,
             },
           });
       // Marcou de verdade: o lembrete sai da lista e passa a apontar para a

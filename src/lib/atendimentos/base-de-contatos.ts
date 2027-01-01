@@ -61,6 +61,8 @@ export interface ContatoDaBase {
   name: string;
   /** Dígitos puros com o país na frente, ex.: "5548984195309". */
   phone: string;
+  /** Os números em que a pessoa aparece. Vazio = só o principal. */
+  marcas: string[];
 }
 
 /** Uma linha de `wa_contacts`, como o banco a devolve. */
@@ -69,6 +71,7 @@ export interface LinhaDoEspelho {
   name?: string | null;
   phone_e164?: string | null;
   phone_raw?: string | null;
+  marcas?: string[] | null;
 }
 
 /**
@@ -197,12 +200,26 @@ export function montarBaseDeContatos(linhas: LinhaDoEspelho[]): ContatoDaBase[] 
     const nome = linha.name?.trim() || "";
     const existente = porTelefone.get(telefone);
     if (!existente) {
-      porTelefone.set(telefone, { id, name: nome || "Sem nome", phone: telefone });
+      porTelefone.set(telefone, {
+        id,
+        name: nome || "Sem nome",
+        phone: telefone,
+        marcas: linha.marcas ?? [],
+      });
       continue;
     }
     // A linha que ficou pode ter vindo sem nome — a da Evolution nasce só com
     // o jid quando a pessoa não tem nome público. A outra completa.
     if (nome && existente.name === "Sem nome") existente.name = nome;
+    // E é de todo número em que qualquer uma das linhas aparece.
+    const outras = linha.marcas ?? [];
+    if (existente.marcas.length || outras.length)
+      existente.marcas = [
+        ...new Set([
+          ...(existente.marcas.length ? existente.marcas : [""]),
+          ...(outras.length ? outras : [""]),
+        ]),
+      ];
   }
 
   return [...porTelefone.values()];

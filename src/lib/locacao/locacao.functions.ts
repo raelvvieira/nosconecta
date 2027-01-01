@@ -271,6 +271,7 @@ export const pedirLocacao = createServerFn({ method: "POST" })
       inicio: data.inicio.slice(11, 16),
       fim: data.fim.slice(11, 16),
       sala: (sala as any)?.name ?? null,
+      unidade: context.unitId,
     });
     return { id: String(criada.id) };
   });

@@ -14,7 +14,7 @@ import {
   resolverOrigem,
   type OrigemDaConversa,
 } from "@/lib/atendimentos/origem-do-lead";
-import { exigeAtendimentos } from "@/lib/auth/area.middleware";
+import { exigeConversas } from "@/lib/auth/area.middleware";
 import { figurinhasAprovadas } from "../../../supabase/functions/_shared/recuperacao.ts";
 import { foneCanonico } from "../../../supabase/functions/_shared/inteligencia-do-lead.ts";
 
@@ -592,7 +592,7 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
     const supabase: any = context.supabase;
     const { data: paciente, error } = await supabase
       .from("patients")
-      .select("name, phone, crm_contact_id, unit_id")
+      .select("name, phone, crm_contact_id, unit_id, unidades_extras")
       .eq("id", data.patientId)
       .eq("owner_id", context.ownerId)
       .maybeSingle();
@@ -651,8 +651,16 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
         .not("phone_e164", "is", null),
     ]);
     const principal = (unidades ?? []).find((u: any) => u.is_default)?.id ?? null;
-    const comNumero = (numeros ?? []).some((n: any) => n.unit_id === paciente.unit_id);
-    const conversa = idDaConversa(jid, comNumero ? paciente.unit_id : null, principal);
+    // Paciente das duas unidades aberto por quem é só da outra: nasce no número
+    // de quem abriu, senão a conversa sumiria da tela dessa pessoa.
+    const daMinha =
+      !context.isAdmin &&
+      !!context.unitId &&
+      paciente.unit_id !== context.unitId &&
+      (paciente.unidades_extras ?? []).includes(context.unitId);
+    const unidade: string | null = daMinha ? context.unitId : paciente.unit_id;
+    const comNumero = (numeros ?? []).some((n: any) => n.unit_id === unidade);
+    const conversa = idDaConversa(jid, comNumero ? unidade : null, principal);
     const { error: erroContato } = await admin.from("wa_contacts").upsert(
       {
         owner_id: context.ownerId,
@@ -671,7 +679,7 @@ export const abrirConversaDoPaciente = createServerFn({ method: "POST" })
         origem: "evolution",
         crm_conversation_id: conversa,
         crm_contact_id: jid,
-        ...(conversa !== jid ? { unit_id: paciente.unit_id } : {}),
+        ...(conversa !== jid ? { unit_id: unidade } : {}),
         status: "open",
         messages_synced_at: agora,
         synced_at: agora,
@@ -943,7 +951,7 @@ export interface FigurinhaDoChat {
  * figurinha numa conversa ("Usar nos follow-ups") a coloca aqui também.
  */
 export const getFigurinhasDoChat = createServerFn({ method: "GET" })
-  .middleware([exigeAtendimentos])
+  .middleware([exigeConversas])
   .handler(async ({ context }): Promise<FigurinhaDoChat[]> => {
     const supabase: any = context.supabase;
     const { data: agente } = await supabase
@@ -965,7 +973,7 @@ export const getFigurinhasDoChat = createServerFn({ method: "GET" })
 /** Manda uma figurinha da biblioteca. Quem manda assume a conversa, como em
  *  qualquer mensagem da equipe (ver `equipeAssumiu` em `wa-enviar`). */
 export const sendWhatsappSticker = createServerFn({ method: "POST" })
-  .middleware([exigeAtendimentos])
+  .middleware([exigeConversas])
   .inputValidator((input: { conversationId: string; stickerId: string }) => {
     if (!input?.conversationId || !input?.stickerId) throw new Error("Figurinha não informada.");
     return input;
@@ -1212,7 +1220,7 @@ async function avisarWhatsappQueLeu(ownerId: string, conversationId: string): Pr
  * reescreve o nome do perfil a cada mensagem.
  */
 export const renomearPessoa = createServerFn({ method: "POST" })
-  .middleware([exigeAtendimentos])
+  .middleware([exigeConversas])
   .inputValidator(
     (input: { nome: string; patientId?: string | null; crmContactId?: string | null }) => {
       const nome = String(input?.nome ?? "")

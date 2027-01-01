@@ -1,4 +1,4 @@
-import { menuOcultavelDaRota } from "@/lib/auth/niveis-de-acesso";
+import { menuOcultavelDaRota, podeVerArea } from "@/lib/auth/niveis-de-acesso";
 import { AvisoDaConexao } from "@/components/atendimentos/AvisoDaConexao";
 import { AvisoDePedidoDeHorario } from "@/components/layout/AvisoDePedidoDeHorario";
 import { FaixaDeVisita } from "@/components/plataforma/FaixaDeVisita";
@@ -134,9 +134,13 @@ export function Sidebar() {
   const [rotaDoDesvio, setRotaDoDesvio] = useState<string | null>(null);
   const setVoltouAosModulos = (v: boolean) => setRotaDoDesvio(v ? pathname : null);
   const submenuDaRota = rotaDoDesvio === pathname || !secaoDaRota ? null : SUBMENUS[secaoDaRota];
-  const submenu = submenuDaRota
-    ? { ...submenuDaRota, itens: doNivel(submenuDaRota.itens, nivel, recursos, acessosExtras) }
-    : null;
+  const itensDoSubmenu = submenuDaRota
+    ? doNivel(submenuDaRota.itens, nivel, recursos, acessosExtras)
+    : [];
+  // A sócia só tem o Chat em Atendimentos: um submenu de um item não diz nada.
+  const submenu =
+    submenuDaRota && itensDoSubmenu.length > 1 ? { ...submenuDaRota, itens: itensDoSubmenu } : null;
+  const atendimentosInteiro = podeVerArea(nivel, "atendimentos", recursos, acessosExtras);
 
   // Duas leituras de "ativo", porque a pergunta é diferente em cada lista.
   //
@@ -612,9 +616,15 @@ export function Sidebar() {
           // rótulos encostavam um no outro. Quem sai continua na gaveta
           // "Mais", que já lista as duas listas inteiras (GRUPOS_DO_MAIS).
           const itens = doNivel(
-            inAtendimentos
+            inAtendimentos && atendimentosInteiro
               ? ITENS_ATENDIMENTOS
-              : MODULOS.filter((m) => m.to !== "/configuracoes" && m.to !== "/atendimentos"),
+              : atendimentosInteiro || !podeVerArea(nivel, "conversas", recursos, acessosExtras)
+                ? MODULOS.filter((m) => m.to !== "/configuracoes" && m.to !== "/atendimentos")
+                : // Quem só tem o chat: ele fica na barra, e não escondido no "Mais".
+                  [
+                    ...MODULOS.filter((m) => ["/inicio", "/agenda", "/pacientes"].includes(m.to)),
+                    ITENS_ATENDIMENTOS[0],
+                  ],
             nivel,
             recursos,
             acessosExtras,

@@ -82,6 +82,8 @@ export interface CaixaDeAvisos {
   /** Amarra o aviso ao agendamento, que é o que permite a etiqueta na agenda. */
   appointmentId?: string | null;
   patientId?: string | null;
+  /** A conversa de que o aviso fala: dela sai a unidade. */
+  conversationId?: string | null;
 }
 
 /** Grava o aviso na caixa da clínica.
@@ -103,8 +105,16 @@ async function gravarNaCaixa(
   caixa: CaixaDeAvisos,
 ): Promise<void> {
   try {
+    // Sem agendamento nem paciente, quem diz a unidade é a conversa. Com um
+    // deles, o banco preenche sozinho (gatilho `aviso_herda_unidade`).
+    const conversa = caixa.conversationId ?? notification.soDaConversa;
+    const { data: unidade } =
+      conversa && !caixa.appointmentId
+        ? await supabase.rpc("unidade_da_conversa", { _owner: ownerId, _conversa: conversa })
+        : { data: null };
     await supabase.from("clinic_notifications").insert({
       owner_id: ownerId,
+      unit_id: unidade ?? null,
       kind: type,
       title: notification.title,
       body: notification.body,
@@ -145,6 +155,22 @@ export async function pushToOwner(
     // Sem saber quem pode ver, ninguém recebe: o aviso leva texto de paciente.
     if (erroQuem) throw new Error(erroQuem.message);
     consulta = consulta.in("user_id", (quem ?? []).map(String));
+  } else if (caixa?.appointmentId) {
+    // Aviso de consulta leva nome de paciente: só vibra para quem é da unidade.
+    const { data: consultaDoAviso, error: erroConsulta } = await supabase
+      .from("appointments")
+      .select("unit_id")
+      .eq("id", caixa.appointmentId)
+      .maybeSingle();
+    if (erroConsulta) throw new Error(erroConsulta.message);
+    if (consultaDoAviso?.unit_id) {
+      const { data: quem, error: erroQuem } = await supabase.rpc("quem_ve_unidade", {
+        _owner: ownerId,
+        _unidade: consultaDoAviso.unit_id,
+      });
+      if (erroQuem) throw new Error(erroQuem.message);
+      consulta = consulta.in("user_id", (quem ?? []).map(String));
+    }
   }
   const { data: subscriptions, error } = await consulta;
   if (error) throw new Error(error.message);

@@ -30,7 +30,7 @@ export async function reavisarDuvidas(
     const { data, error } = await supabase
       .from("ai_agent_sessions")
       .select(
-        "id, contact_name, duvida_pendente_em, duvida_reavisos, duvida_reaviso_em, equipe_falou_em",
+        "id, conversation_id, contact_name, duvida_pendente_em, duvida_reavisos, duvida_reaviso_em, equipe_falou_em",
       )
       .eq("owner_id", ownerId)
       .not("duvida_pendente", "is", null)
@@ -75,6 +75,7 @@ export async function reavisarDuvidas(
             reavisos + 1 >= MAXIMO_DE_REAVISOS,
           ),
           url: "/atendimentos/chat",
+          soDaConversa: s.conversation_id,
         },
         {},
       );

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAgendaOverview } from "@/lib/agenda/agenda.functions";
 import { faixaNaGrade, statusStyle } from "@/components/agenda/appointment-utils";
+import { unidadeDaConversa } from "@/lib/atendimentos/numero-da-conversa";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import { localDateStr } from "@/lib/date";
 import { ehReserva, rotuloDoPeriodo } from "@/lib/agenda/reservas";
@@ -49,16 +50,20 @@ interface Bloco {
 
 export function MiniAgenda({
   onAgendar,
+  conversationId,
 }: {
+  /** A agenda é a da unidade do número desta conversa. */
+  conversationId: string;
   onAgendar: (preset: { date: string; time?: string | null }) => void;
 }) {
   const hoje = localDateStr();
   const [dia, setDia] = useState(hoje);
-  const { selectedUnitId } = useUnitSelection();
+  const { units } = useUnitSelection();
+  const unidade = unidadeDaConversa(conversationId, units);
   const buscar = useServerFn(getAgendaOverview);
   const q = useQuery({
-    queryKey: ["agenda-overview-mini", selectedUnitId ?? null],
-    queryFn: () => buscar({ data: { unitId: selectedUnitId ?? undefined } }),
+    queryKey: ["agenda-overview-mini", unidade],
+    queryFn: () => buscar({ data: { unitId: unidade ?? undefined } }),
     staleTime: 30_000,
   });
 

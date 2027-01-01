@@ -1,3 +1,4 @@
+import { FiltroDeUnidade } from "@/components/settings/FiltroDeUnidade";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -336,6 +337,7 @@ function PipelinePage() {
 
         {
           <div className="flex flex-wrap items-center gap-2 px-4 pb-4 sm:px-6 lg:px-10">
+            <FiltroDeUnidade className="w-full sm:w-auto" />
             <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input

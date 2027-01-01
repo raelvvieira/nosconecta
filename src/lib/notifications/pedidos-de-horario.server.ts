@@ -27,6 +27,8 @@ export async function avisarPedidoDeHorario(
     fim: string;
     sala?: string | null;
     paciente?: string | null;
+    /** Só quem é desta unidade recebe o aviso. */
+    unidade?: string | null;
   },
 ): Promise<void> {
   try {
@@ -43,6 +45,7 @@ export async function avisarPedidoDeHorario(
     await admin.from("clinic_notifications").insert({
       owner_id: ownerId,
       kind: KIND_PEDIDO_DE_HORARIO,
+      unit_id: p.unidade ?? null,
       title: titulo,
       body: partes.join(" · "),
       url: p.tipo === "locacao" ? "/locacoes" : "/agenda",

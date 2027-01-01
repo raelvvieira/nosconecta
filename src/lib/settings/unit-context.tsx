@@ -13,8 +13,11 @@ import { settingsQuery } from "@/components/settings/SettingsNav";
 type SettingsFetcher = () => Promise<SettingsData>;
 
 const STORAGE_KEY = "nosconecta:selectedUnitId";
+/** O valor guardado de quem pediu para ver as unidades juntas. */
+const TODAS = "todas";
 /** Sempre a mesma referência: um `[]` novo a cada render refaria os menus. */
 const NENHUM_EXTRA: AreaDoApp[] = [];
+const NENHUMA_UNIDADE: UnitSetting[] = [];
 
 interface UnitContextValue {
   isAdmin: boolean;
@@ -36,6 +39,17 @@ interface UnitContextValue {
    *  quando ninguém escolheu e só existe uma). */
   selectedUnitId: string | null;
   setSelectedUnitId: (id: string | null) => void;
+  /** As unidades entre as quais esta pessoa escolhe. Vazio para quem trabalha
+   *  numa só: o banco já entrega só a dela, e não há o que escolher. */
+  unidadesParaEscolher: UnitSetting[];
+  /**
+   * A unidade que as telas mostram (agenda, pacientes, contatos, funil).
+   *
+   * É a escolhida; sem escolha, a principal. Ver tudo misturado só quando a
+   * pessoa PEDE "as duas" — aí é `null`. Separado de `selectedUnitId` porque
+   * um lançamento sem unidade escolhida precisa continuar perguntando qual.
+   */
+  unidadeNaTela: string | null;
 }
 
 const UnitContext = createContext<UnitContextValue | null>(null);
@@ -53,11 +67,13 @@ export function UnitProvider({ children }: { children: ReactNode }) {
   const acessosExtras = settingsResult.data?.acessosExtras ?? NENHUM_EXTRA;
 
   const [selectedUnitId, setSelectedUnitIdState] = useState<string | null>(null);
+  const [verTodas, setVerTodas] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored) setSelectedUnitIdState(stored);
+    if (stored === TODAS) setVerTodas(true);
+    else if (stored) setSelectedUnitIdState(stored);
     setHydrated(true);
   }, []);
 
@@ -75,9 +91,15 @@ export function UnitProvider({ children }: { children: ReactNode }) {
 
   function setSelectedUnitId(id: string | null) {
     setSelectedUnitIdState(id);
-    if (id) window.localStorage.setItem(STORAGE_KEY, id);
-    else window.localStorage.removeItem(STORAGE_KEY);
+    setVerTodas(!id);
+    window.localStorage.setItem(STORAGE_KEY, id ?? TODAS);
   }
+
+  const ativas = units.filter((u) => u.active);
+  const unidadesParaEscolher = isAdmin && ativas.length > 1 ? ativas : NENHUMA_UNIDADE;
+  const unidadeNaTela = unidadesParaEscolher.length
+    ? (selectedUnitId ?? (verTodas ? null : (ativas.find((u) => u.isDefault) ?? ativas[0]).id))
+    : null;
 
   return (
     <UnitContext.Provider
@@ -89,6 +111,8 @@ export function UnitProvider({ children }: { children: ReactNode }) {
         units,
         selectedUnitId,
         setSelectedUnitId,
+        unidadesParaEscolher,
+        unidadeNaTela,
       }}
     >
       {children}
@@ -100,4 +124,10 @@ export function useUnitSelection() {
   const ctx = useContext(UnitContext);
   if (!ctx) throw new Error("useUnitSelection precisa estar dentro de <UnitProvider>.");
   return ctx;
+}
+
+/** A unidade na tela, inteira. `null` = as duas (ou quem é de uma só). */
+export function useUnidadeNaTela(): UnitSetting | null {
+  const { units, unidadeNaTela } = useUnitSelection();
+  return units.find((u) => u.id === unidadeNaTela) ?? null;
 }

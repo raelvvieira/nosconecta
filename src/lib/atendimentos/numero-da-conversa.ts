@@ -24,12 +24,38 @@ interface Unidade {
 
 /** "NÓS Porto Alegre" → "Porto Alegre": o nome da clínica repetido em toda aba
  *  não ajuda a escolher. */
-const nomeCurto = (nome: string) => nome.replace(/^NÓS\s+/i, "").trim() || nome.trim();
+export const nomeCurto = (nome: string) => nome.replace(/^NÓS\s+/i, "").trim() || nome.trim();
 
 /** Esta conversa é deste número? */
 export function ehDoNumero(conversaId: string, unidade: string | null): boolean {
   const marca = marcaDaConversa(conversaId);
   return unidade ? marca === marcaDaUnidade(unidade) : marca === null;
+}
+
+/** A conversa é da unidade na tela? Sem conversa conhecida, é do principal. */
+export function conversaDaUnidade(
+  conversaId: string | null,
+  unidade: Pick<Unidade, "id" | "isDefault"> | null | undefined,
+): boolean {
+  return !unidade || ehDoNumero(conversaId ?? "", unidade.isDefault ? null : unidade.id);
+}
+
+/** A unidade de uma conversa: a do número dela; no principal, a unidade principal. */
+export function unidadeDaConversa(conversaId: string, unidades: Unidade[]): string | null {
+  return numeroDaConversa(conversaId, unidades) ?? unidades.find((u) => u.isDefault)?.id ?? null;
+}
+
+/**
+ * O contato é de quem está na tela? `marcas` são os números em que ele aparece
+ * (`wa_contacts.marcas`): vazio = só o principal. `unidade` nula = as duas.
+ */
+export function contatoDaUnidade(
+  marcas: readonly string[] | null | undefined,
+  unidade: Pick<Unidade, "id" | "isDefault"> | null | undefined,
+): boolean {
+  if (!unidade) return true;
+  const marca = unidade.isDefault ? "" : marcaDaUnidade(unidade.id);
+  return marcas?.length ? marcas.includes(marca) : marca === "";
 }
 
 /** O número de uma conversa: a unidade, ou `null` para o principal. */

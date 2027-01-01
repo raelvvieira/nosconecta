@@ -34,6 +34,10 @@ export type AreaDoApp =
   | "agenda"
   | "pacientes"
   | "atendimentos"
+  /** Só o chat do WhatsApp da unidade da pessoa. Funil, campanhas, automações
+   *  e a conexão são da clínica inteira e ficam em "atendimentos", que também
+   *  dá o chat. */
+  | "conversas"
   | "financeiro"
   | "agente_ia"
   | "club"
@@ -69,7 +73,7 @@ export const NIVEIS: readonly NivelNaTela[] = [
     valor: "socia",
     rotulo: "Sócia da unidade",
     resumo:
-      "Dona de uma unidade: vê a agenda inteira e os pacientes da unidade dela, marca sem precisar de aprovação e aprova os pedidos das parceiras de lá. No financeiro, vê só o que é dela. Não vê as outras unidades.",
+      "Dona de uma unidade: vê a agenda inteira, os pacientes e as conversas do WhatsApp da unidade dela, marca sem precisar de aprovação e aprova os pedidos das parceiras de lá. No financeiro, vê só o que é dela. Não vê as outras unidades.",
   },
   {
     valor: "reception",
@@ -120,9 +124,10 @@ export const AREAS_DO_NIVEL: Record<NivelDeAcesso, readonly AreaDoApp[]> = {
   // pacientes são os da unidade dela inteira (a RLS por unidade recorta), sem
   // a máscara nem a aprovação da parceira. O financeiro é só o DELA (28/12):
   // o banco mostra os lançamentos com o profissional dela e esconde contas e
-  // cartões, que são da empresa. Conversas e assistente ficam de fora até
-  // existirem por unidade: hoje o WhatsApp e a IA são um só por clínica.
-  socia: ["inicio", "agenda", "pacientes", "financeiro"],
+  // cartões, que são da empresa. Desde 01/01 elas têm as CONVERSAS, só as do
+  // número da unidade delas (o banco recorta). Funil, campanhas, automações e
+  // assistente continuam fora: são um só para a clínica inteira.
+  socia: ["inicio", "agenda", "pacientes", "conversas", "financeiro"],
   // A recepção entra no Club porque é ela que registra indicação e confere
   // saldo no balcão — o programa morre se depender de administrador.
   //
@@ -159,8 +164,10 @@ export function podeVerArea(
 ): boolean {
   const areas = AREAS_DO_NIVEL[nivel as NivelDeAcesso];
   if (!areas) return area === "inicio";
-  // O que o nível dá, mais o que o administrador concedeu a esta pessoa.
-  if (!areas.includes(area) && !extras?.includes(area)) return false;
+  // O que o nível dá, mais o que o administrador concedeu a esta pessoa. Quem
+  // tem os Atendimentos inteiros tem o chat.
+  const tem = (a: AreaDoApp) => areas.includes(a) || !!extras?.includes(a);
+  if (!tem(area) && !(area === "conversas" && tem("atendimentos"))) return false;
   // O nível diz o que a PESSOA vê; o plano diz o que o CONSULTÓRIO tem. Sem
   // recursos informados (carregando, ou quem chama não sabe), vale só o nível.
   if (recursos && area === "agente_ia" && !recursos.ia) return false;
@@ -229,6 +236,7 @@ export const ROTULO_DA_AREA: Record<AreaDoApp, string> = {
   agenda: "Agenda",
   pacientes: "Pacientes",
   atendimentos: "Atendimentos (WhatsApp e funil)",
+  conversas: "Conversas do WhatsApp da unidade",
   financeiro: "Financeiro",
   agente_ia: "Agente de IA",
   club: "NÓS Club",
@@ -289,7 +297,9 @@ export function areaDaRota(pathname: string): AreaDoApp | null {
   // A Leitura da conversa mostra fichas de todas as conversas e os ajustes da
   // IA: só o administrador (o servidor também confere).
   if (p === "/atendimentos/leituras") return "gestao";
-  if (p === "/atendimentos" || p.startsWith("/atendimentos/")) return "atendimentos";
+  // A entrada (`/atendimentos`) leva ao chat, então é de quem tem o chat.
+  if (p === "/atendimentos" || p === "/atendimentos/chat") return "conversas";
+  if (p.startsWith("/atendimentos/")) return "atendimentos";
   if (p === "/agente-ia" || p.startsWith("/agente-ia/")) return "agente_ia";
   if (p === "/nos-club" || p.startsWith("/nos-club/")) return "club";
   if (p === "/estoque" || p.startsWith("/estoque/")) return "estoque";

@@ -1,3 +1,4 @@
+import { FiltroDeUnidade } from "@/components/settings/FiltroDeUnidade";
 import { useState } from "react";
 import { useAvisosPorAgendamento } from "@/lib/notifications/use-avisos";
 import { ROTULO_DO_AVISO, TOM_DO_AVISO, type TipoDeAviso } from "@/lib/notifications/tipo-do-aviso";
@@ -613,6 +614,8 @@ export function MobileAgenda({
             <p className="text-sm text-muted-foreground mt-1 capitalize">{subtitle}</p>
           </div>
         </header>
+
+        <FiltroDeUnidade />
 
         {/* Stats carousel */}
         <StatsCarousel appointments={appointments} date={selStr} />

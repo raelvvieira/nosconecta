@@ -23,9 +23,13 @@ export function UnitSwitcher({
   /** Só o ícone, quadradinho: o jeito do cartão da conta no rodapé do menu. */
   icone?: boolean;
 }) {
-  const { isAdmin, units, selectedUnitId, setSelectedUnitId } = useUnitSelection();
+  const {
+    unidadesParaEscolher: units,
+    unidadeNaTela: selectedUnitId,
+    setSelectedUnitId,
+  } = useUnitSelection();
 
-  if (!isAdmin || units.length < 2) return null;
+  if (!units.length) return null;
 
   const current = units.find((u) => u.id === selectedUnitId);
   const label = current?.name ?? "Todas as unidades";

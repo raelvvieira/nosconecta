@@ -423,6 +423,7 @@ export function ChatComposer({
             className="w-auto overflow-hidden rounded-2xl p-0 shadow-2"
           >
             <MiniAgenda
+              conversationId={conversationId}
               onAgendar={(preset) => {
                 setAgendaOpen(false);
                 onScheduleAppointment(preset);

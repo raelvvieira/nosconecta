@@ -1,3 +1,4 @@
+import { useUnidadeNaTela } from "@/lib/settings/unit-context";
 import { pessoaCasa } from "@/lib/pessoas/busca";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -138,6 +139,7 @@ function Coluna({
 export function QuadroDeClientes({ busca, publico }: { busca: string; publico: Publico }) {
   const { abrir, dialogo } = useDisparoDeColuna();
   const buscarFunil = useServerFn(getFunilDeClientes);
+  const unidade = useUnidadeNaTela();
 
   const funil = useQuery({
     queryKey: ["funil-clientes", publico],
@@ -149,10 +151,11 @@ export function QuadroDeClientes({ busca, publico }: { busca: string; publico: P
     const mapa = new Map<string, ClienteNoFunil[]>();
     for (const c of funil.data?.clientes ?? []) {
       if (!pessoaCasa(busca, c)) continue;
+      if (unidade && !c.unidades.includes(unidade.id)) continue;
       mapa.set(c.stage, [...(mapa.get(c.stage) ?? []), c]);
     }
     return mapa;
-  }, [funil.data, busca]);
+  }, [funil.data, busca, unidade]);
 
   if (funil.data?.indisponivel) {
     return (

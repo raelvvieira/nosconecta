@@ -49,7 +49,7 @@ export function RetornosAAgendarCard({ onAgendar }: { onAgendar: (r: RetornoDaLi
   const qc = useQueryClient();
   const listarFn = useServerFn(listarRetornosAAgendar);
   const dispensarFn = useServerFn(dispensarRetorno);
-  const { selectedUnitId } = useUnitSelection();
+  const { unidadeNaTela: selectedUnitId } = useUnitSelection();
   const hoje = clinicTodayStr();
 
   const { data = [], isLoading } = useQuery({

@@ -6,11 +6,14 @@ export function Segmentado<T extends string>({
   opcoes,
   aoMudar,
   rotulo,
+  compacto = false,
 }: {
   valor: T;
   opcoes: { id: T; rotulo: string }[];
   aoMudar: (v: T) => void;
   rotulo: string;
+  /** Mais baixo e com letra menor: para barras de filtro e telas estreitas. */
+  compacto?: boolean;
 }) {
   const i = Math.max(
     0,
@@ -39,7 +42,8 @@ export function Segmentado<T extends string>({
           aria-checked={o.id === valor}
           onClick={() => aoMudar(o.id)}
           className={cn(
-            "press relative z-10 rounded-full px-4 py-2 text-sm font-medium transition-colors duration-200",
+            "press relative z-10 whitespace-nowrap rounded-full font-medium transition-colors duration-200",
+            compacto ? "px-2.5 py-2 text-xs sm:px-4" : "px-4 py-2 text-sm",
             o.id === valor ? "text-foreground" : "text-muted-foreground",
           )}
         >

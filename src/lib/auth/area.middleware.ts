@@ -59,6 +59,10 @@ export const exigeConfiguracoes = exigeArea("configuracoes");
 
 /** As conversas do WhatsApp, o funil e os disparos. */
 export const exigeAtendimentos = exigeArea("atendimentos");
+
+/** Só o chat: quem tem os Atendimentos, e a sócia na unidade dela. De QUE
+ *  conversa se trata quem confere é o banco (`exigirConversa`). */
+export const exigeConversas = exigeArea("conversas");
 /** O estoque: itens, entradas, saídas e projeção do que está acabando. */
 export const exigeEstoque = exigeArea("estoque");
 

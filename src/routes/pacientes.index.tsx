@@ -1,3 +1,6 @@
+import { useUnitSelection } from "@/lib/settings/unit-context";
+import { UnidadesDoPaciente } from "@/components/patients/UnidadesDoPaciente";
+import { FiltroDeUnidade } from "@/components/settings/FiltroDeUnidade";
 import { useMemo, useState } from "react";
 import { PageHeading } from "@/components/layout/PageHeading";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -39,12 +42,14 @@ const searchSchema = z.object({
     .default("all"),
 });
 type PatientsSearch = z.infer<typeof searchSchema>;
-type PatientsFetcher = (args: { data: PatientsSearch }) => Promise<PatientsOverview>;
+type PatientsFetcher = (args: {
+  data: PatientsSearch & { unitId?: string };
+}) => Promise<PatientsOverview>;
 
-const patientsQuery = (fetcher: PatientsFetcher, search: PatientsSearch) =>
+const patientsQuery = (fetcher: PatientsFetcher, search: PatientsSearch, unidade: string | null) =>
   queryOptions({
-    queryKey: ["patients", search],
-    queryFn: () => fetcher({ data: search }),
+    queryKey: ["patients", search, unidade],
+    queryFn: () => fetcher({ data: { ...search, unitId: unidade ?? undefined } }),
     staleTime: 15_000,
   });
 
@@ -113,7 +118,10 @@ function PatientsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const fetchPatients = useServerFn(getPatientsOverview);
-  const queryResult = useQuery(patientsQuery(fetchPatients as unknown as PatientsFetcher, search));
+  const { unidadeNaTela } = useUnitSelection();
+  const queryResult = useQuery(
+    patientsQuery(fetchPatients as unknown as PatientsFetcher, search, unidadeNaTela),
+  );
   const data: PatientsOverview = queryResult.data ?? {
     patients: [],
     total: 0,
@@ -176,7 +184,9 @@ function PatientsPage() {
           }
         />
 
-        <div className="mt-4 grid gap-3 lg:mt-7 lg:grid-cols-[1fr_auto]">
+        <FiltroDeUnidade className="mt-4 max-w-md lg:mt-7" />
+
+        <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_auto]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -285,6 +295,7 @@ function PatientsPage() {
                       >
                         {STATUS[patient.status].label}
                       </span>
+                      <UnidadesDoPaciente paciente={patient} soQuandoMaisDeUma={!!unidadeNaTela} />
                     </span>
                     <span className="mt-0.5 block text-sm text-muted-foreground lg:mt-1">
                       {formatWhatsappNumber(patient.phone) ||

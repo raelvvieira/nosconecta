@@ -1,3 +1,5 @@
+import { conversaDaUnidade } from "@/lib/atendimentos/numero-da-conversa";
+import { useUnidadeNaTela } from "@/lib/settings/unit-context";
 import { pessoaCasa } from "@/lib/pessoas/busca";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -119,6 +121,7 @@ export function QuadroDePerdidos({
   const { abrir, dialogo } = useDisparoDeColuna();
   const buscarDisparos = useServerFn(getUltimoDisparoPorContato);
   const buscarRegras = useServerFn(getRegrasDosFunis);
+  const unidade = useUnidadeNaTela();
 
   const regrasQuery = useQuery({
     queryKey: ["regras-dos-funis"],
@@ -236,8 +239,9 @@ export function QuadroDePerdidos({
         ),
       });
     }
-    return lista;
+    return lista.filter((p) => conversaDaUnidade(p.conversationId, unidade));
   }, [
+    unidade,
     itens,
     deals,
     conversas,

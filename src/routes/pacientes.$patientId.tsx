@@ -1,3 +1,4 @@
+import { UnidadesDoPaciente } from "@/components/patients/UnidadesDoPaciente";
 import { OrigemNoAgendamento } from "@/components/agenda/OrigemNoAgendamento";
 import { useState } from "react";
 import { ReceberDoPaciente } from "@/components/finance/ReceberDoPaciente";
@@ -105,7 +106,11 @@ function PatientDetailPage() {
   );
   // …e nas unidades que participam: Porto Alegre, por exemplo, não tem.
   const temClub =
-    recursos?.club !== false && units.find((u) => u.id === patient?.unitId)?.clubAtivo !== false;
+    recursos?.club !== false &&
+    (!patient ||
+      [patient.unitId, ...patient.unidadesExtras].some(
+        (id) => units.find((u) => u.id === id)?.clubAtivo !== false,
+      ));
   const { aba } = Route.useSearch();
   const irParaAba = (nova: typeof aba) =>
     navigate({ to: ".", params: { patientId }, search: { aba: nova }, replace: true });
@@ -208,6 +213,7 @@ function PatientDetailPage() {
                 {/* Alertas junto da identificação: alergia e atraso são a
                     primeira coisa a saber de quem acabou de entrar na sala. */}
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <UnidadesDoPaciente paciente={patient} />
                   {patient.allergyNotes && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-2xs font-medium text-warning">
                       <AlertTriangle className="h-3 w-3" />

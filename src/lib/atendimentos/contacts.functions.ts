@@ -60,7 +60,7 @@ export const getCrmContacts = createServerFn({ method: "GET" })
       const de = pagina * POR_PAGINA;
       const { data, error } = await supabase
         .from("wa_contacts")
-        .select("crm_contact_id, name, phone_e164, phone_raw")
+        .select("crm_contact_id, name, phone_e164, phone_raw, marcas")
         .eq("owner_id", context.ownerId)
         .order("crm_contact_id", { ascending: true })
         .range(de, de + POR_PAGINA - 1);

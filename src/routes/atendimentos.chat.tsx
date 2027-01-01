@@ -92,6 +92,7 @@ import {
   ehDoNumero,
   numeroDaConversa,
   numerosDaCaixa,
+  unidadeDaConversa,
 } from "@/lib/atendimentos/numero-da-conversa";
 import { getConexaoPropria } from "@/lib/atendimentos/conexao.functions";
 import { useMensagensAoVivo } from "@/lib/atendimentos/useMensagensAoVivo";
@@ -1287,7 +1288,7 @@ function ChatPage() {
         isPending={ganhoMutation.isPending}
         units={units}
         isAdmin={isAdmin}
-        unitIdInicial={selectedUnitId}
+        unitIdInicial={selected ? unidadeDaConversa(selected.id, units) : selectedUnitId}
         onOpenChange={(o) => !o && setConfirmandoGanho(false)}
         onConfirm={(dados) => ganhoMutation.mutate(dados)}
       />

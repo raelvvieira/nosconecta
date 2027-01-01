@@ -1,3 +1,6 @@
+import { nomeCurto } from "@/lib/atendimentos/numero-da-conversa";
+import { Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -61,11 +64,25 @@ const EMPTY = {
 export function PatientFormSheet({ open, patient, onOpenChange, onSaved }: Props) {
   const createFn = useServerFn(createPatient);
   const updateFn = useServerFn(updatePatient);
-  const { selectedUnitId, setSelectedUnitId, units, isAdmin } = useUnitSelection();
+  const {
+    selectedUnitId: escolhida,
+    unidadeNaTela,
+    setSelectedUnitId,
+    units,
+    isAdmin,
+  } = useUnitSelection();
+  // O paciente novo nasce na unidade que está na tela.
+  const selectedUnitId = escolhida ?? unidadeNaTela;
   const [form, setForm] = useState(EMPTY);
+  /** As unidades que atendem o paciente, a principal primeiro (só na edição). */
+  const [unidades, setUnidades] = useState<string[]>([]);
+  const escolheUnidades = !!patient && isAdmin && units.length > 1;
+  const alternarUnidade = (id: string) =>
+    setUnidades((atual) => (atual.includes(id) ? atual.filter((u) => u !== id) : [...atual, id]));
 
   useEffect(() => {
     if (!open) return;
+    setUnidades(patient?.unitId ? [patient.unitId, ...patient.unidadesExtras] : []);
     setForm(
       patient
         ? {
@@ -98,9 +115,14 @@ export function PatientFormSheet({ open, patient, onOpenChange, onSaved }: Props
       if (!patient && isAdmin && units.length > 1 && !selectedUnitId) {
         throw new Error("Selecione a unidade.");
       }
+      if (escolheUnidades && !unidades.length) {
+        throw new Error("Marque pelo menos uma unidade.");
+      }
       const payload = { ...form, id: patient?.id };
       if (patient) {
-        await updateFn({ data: payload });
+        await updateFn({
+          data: { ...payload, unidades: escolheUnidades ? unidades : undefined },
+        });
         return { id: patient.id };
       }
       // unitId só importa pra admin (não-admin nem enxerga o campo) — vem da
@@ -180,6 +202,34 @@ export function PatientFormSheet({ open, patient, onOpenChange, onSaved }: Props
                 />
               </div>
             </div>
+            {escolheUnidades && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">Atendido em</legend>
+                <div className="flex flex-wrap gap-2">
+                  {units.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={unidades.includes(u.id)}
+                      onClick={() => alternarUnidade(u.id)}
+                      className={cn(
+                        "press inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors",
+                        unidades.includes(u.id)
+                          ? "border-pink/30 bg-pink-soft text-pink"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {unidades.includes(u.id) && <Check className="h-4 w-4" />}
+                      {nomeCurto(u.name)}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Só a equipe das unidades marcadas vê esta ficha.
+                </p>
+              </fieldset>
+            )}
             {!patient && isAdmin && units.length > 1 && (
               <div className="space-y-2">
                 <Label htmlFor="patient-unit">Unidade *</Label>

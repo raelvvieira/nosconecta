@@ -42,6 +42,8 @@ export interface PatientSummary {
   id: string;
   /** Unidade da ficha: é ela que diz se o NÓS Club aparece. */
   unitId: string | null;
+  /** As outras unidades que também atendem este paciente. */
+  unidadesExtras: string[];
   name: string;
   /** Nome e sobrenome como o cadastro os separou — é o que a Meta recebe em
    *  `fn` e `ln`. Em ficha antiga vem da divisão automática do nome inteiro. */
@@ -183,6 +185,7 @@ function buildSummary(
   return {
     id: row.id,
     unitId: row.unit_id ?? null,
+    unidadesExtras: row.unidades_extras ?? [],
     name: row.name,
     firstName: nome.primeiro,
     lastName: nome.sobrenome,
@@ -468,6 +471,9 @@ const patientInput = (input: {
   /** Só é lido de fato pra admin — quem não é admin sempre cai na própria
    *  unidade, carimbada pelo servidor. */
   unitId?: string;
+  /** Só na edição e só de admin: as unidades que atendem o paciente, a
+   *  principal primeiro. Ausente = não mexe. */
+  unidades?: string[];
 }) => {
   // Um lugar só decide o nome: aqui. `createPatient` e `updatePatient`
   // gravam o que sair daqui, e o gatilho do banco é a rede embaixo — para a
@@ -480,6 +486,7 @@ const patientInput = (input: {
     lastName: nome.sobrenome || null,
     crmContactId: input.crmContactId?.trim() || null,
     unitId: input.unitId?.trim() || null,
+    unidades: input.unidades ? [...new Set(input.unidades.filter(Boolean))] : null,
     // Completa o "55" quando falta — telefone sem código do país faz o CRM
     // interpretar o DDD como de outro país e criar um contato pro qual o
     // WhatsApp nunca entrega (ver normalizeBrazilianPhone).
@@ -579,6 +586,46 @@ export const getPatientByCrmContact = createServerFn({ method: "GET" })
   });
 
 /**
+ * A ficha que esta pessoa já tem na clínica, em qualquer unidade.
+ *
+ * Quem cadastra em Porto Alegre não enxerga a ficha de Florianópolis, e criaria
+ * uma segunda. Aqui a ficha é reencontrada (CPF, ou telefone com o mesmo nome)
+ * e, com `unidade`, passa a ser também dela: é o registro de que o paciente é
+ * atendido nas duas. `cliente` é o do servidor.
+ */
+async function fichaQueJaExiste(
+  cliente: any,
+  ownerId: string,
+  quem: { cpf?: string | null; fone?: string | null; nome: string },
+  unidade: string | null,
+): Promise<{ id: string; name: string; phone: string | null } | null> {
+  const { data: id } = await cliente.rpc("paciente_existente", {
+    p_owner: ownerId,
+    p_cpf: quem.cpf ?? null,
+    p_fone: quem.fone ?? null,
+    p_nome: quem.nome,
+  });
+  if (!id) return null;
+  const { data: ficha, error } = await cliente
+    .from("patients")
+    .select("id, name, phone, unit_id, unidades_extras")
+    .eq("id", id)
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!ficha) return null;
+  const extras: string[] = ficha.unidades_extras ?? [];
+  if (unidade && ficha.unit_id !== unidade && !extras.includes(unidade)) {
+    const { error: erroMarca } = await cliente
+      .from("patients")
+      .update({ unidades_extras: [...extras, unidade] })
+      .eq("id", ficha.id);
+    if (erroMarca) throw new Error(erroMarca.message);
+  }
+  return { id: String(ficha.id), name: ficha.name, phone: ficha.phone ?? null };
+}
+
+/**
  * Garante um paciente de verdade por trás de um contato de WhatsApp.
  *
  * Sem uma linha em `patients`, a Edge Function da Meta não tem de onde tirar
@@ -649,6 +696,17 @@ export async function resolverPacienteDoContato(
   // Sem nome não se inventa paciente — ficaria uma linha órfã sem serventia.
   if (!nome) return null;
 
+  // Já tem ficha na outra unidade (que quem está aqui não enxerga): é a mesma
+  // pessoa, e a ficha passa a ser das duas.
+  const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
+  const existente = await fichaQueJaExiste(
+    await clienteAdmin(),
+    ownerId,
+    { cpf: null, fone: telefone, nome },
+    unitId,
+  );
+  if (existente) return existente;
+
   const linha = {
     owner_id: ownerId,
     unit_id: unitId,
@@ -707,19 +765,19 @@ export const createPatient = createServerFn({ method: "POST" })
     // ela quando o agendamento dela é gravado, logo em seguida.
     const { clienteAdmin } = await import("@/lib/auth/cliente-admin");
     const admin = await clienteAdmin();
+    const parceira = context.memberRole === "dentist";
     // Sem cadastro duplicado: mesmo CPF, ou mesmo telefone com o mesmo nome,
     // é a mesma pessoa — usa o cadastro que já existe. A busca é na clínica
     // inteira e só devolve o id (a parceira não vê a ficha por causa disso:
     // só depois que a clínica aprovar o horário dela).
-    const { data: existente } = await admin.rpc("paciente_existente", {
-      p_owner: context.ownerId,
-      p_cpf: data.cpf ?? null,
-      p_fone: data.phone ?? null,
-      p_nome: data.name,
-    });
-    if (existente) return { id: String(existente), jaExistia: true as const };
+    const existente = await fichaQueJaExiste(
+      admin,
+      context.ownerId,
+      { cpf: data.cpf, fone: data.phone, nome: data.name },
+      parceira ? null : unitId,
+    );
+    if (existente) return { id: existente.id, jaExistia: true as const };
 
-    const parceira = context.memberRole === "dentist";
     const supabase: any = parceira ? admin : context.supabase;
     let meuProfissional: string | null = null;
     if (parceira) {
@@ -813,6 +871,18 @@ export const updatePatient = createServerFn({ method: "POST" })
       guardian_name: data.guardianName,
       guardian_cpf: data.guardianCpf,
     };
+    // Só a administração muda as unidades, e o banco confere de novo.
+    if (data.unidades?.length && context.isAdmin) {
+      const { data: minhas, error: erroUnidades } = await supabase
+        .from("clinic_units")
+        .select("id")
+        .eq("owner_id", context.ownerId)
+        .in("id", data.unidades);
+      if (erroUnidades) throw new Error(erroUnidades.message);
+      if ((minhas ?? []).length !== data.unidades.length) throw new Error("Unidade inválida.");
+      const [principal, ...extras] = data.unidades;
+      Object.assign(mudancas, { unit_id: principal, unidades_extras: extras });
+    }
     const { error } = await gravarTolerandoColunaAusente({
       coluna: NOME_SEPARADO,
       exigida: false,
@@ -890,6 +960,8 @@ export interface PatientContact {
   id: string;
   name: string;
   phone: string;
+  /** As unidades que atendem a pessoa. */
+  unidades: string[];
 }
 
 /**
@@ -914,15 +986,29 @@ export const getPatientContacts = createServerFn({ method: "GET" })
   .middleware([requireClinicMembership])
   .handler(async ({ context }): Promise<PatientContact[]> => {
     const supabase: any = context.supabase;
-    const { data, error } = await supabase
-      .from("patients")
-      .select("id, name, phone")
-      .eq("owner_id", context.ownerId)
-      .not("phone", "is", null);
-    if (error) throw new Error(error.message);
-    return (data ?? [])
-      .filter((p: any) => p.phone)
-      .map((p: any) => ({ id: p.id, name: p.name ?? "Sem nome", phone: p.phone }));
+    const contatos: PatientContact[] = [];
+    // Em páginas: o servidor entrega no máximo 1000 linhas por pedido, e cala.
+    for (let pagina = 0; ; pagina++) {
+      const { data, error } = await supabase
+        .from("patients")
+        .select("id, name, phone, unit_id, unidades_extras")
+        .eq("owner_id", context.ownerId)
+        .not("phone", "is", null)
+        .order("id")
+        .range(pagina * 1000, pagina * 1000 + 999);
+      if (error) throw new Error(error.message);
+      for (const p of data ?? []) {
+        if (!p.phone) continue;
+        contatos.push({
+          id: p.id,
+          name: p.name ?? "Sem nome",
+          phone: p.phone,
+          unidades: [p.unit_id, ...(p.unidades_extras ?? [])].filter(Boolean),
+        });
+      }
+      if (!data || data.length < 1000) break;
+    }
+    return contatos;
   });
 
 /**

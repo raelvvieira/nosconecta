@@ -16,6 +16,7 @@ export interface Professional {
   id: string;
   name: string;
   specialty: string;
+  unitId?: string | null;
 }
 
 export interface Room {
@@ -62,6 +63,8 @@ export interface AppointmentNotification {
 
 export interface Appointment {
   id: string;
+  /** De que unidade é. */
+  unitId?: string | null;
   patientId?: string;
   patientName: string;
   /**
@@ -112,6 +115,7 @@ export interface Appointment {
  *  edita ali): quem decide é a tela Locações. */
 export interface LocacaoNaAgenda {
   id: string;
+  unitId?: string | null;
   roomId: string;
   date: string;
   startTime: string;
@@ -123,6 +127,7 @@ export interface LocacaoNaAgenda {
 
 export interface BlockedTime {
   id: string;
+  unitId?: string | null;
   professionalId: string;
   roomId: string;
   date: string;
@@ -135,6 +140,7 @@ export interface BlockedTime {
 
 export interface WaitingListItem {
   id: string;
+  unitId?: string | null;
   patientName: string;
   procedureName: string;
   daysWaiting: number;

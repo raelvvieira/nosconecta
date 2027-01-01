@@ -197,6 +197,8 @@ function validarPublico(input: { publico?: Publico } | undefined): { publico: Pu
 
 export interface ClienteNoFunil {
   patientId: string;
+  /** As unidades que atendem a pessoa. */
+  unidades: string[];
   name: string;
   phone: string | null;
   crmContactId: string | null;
@@ -258,13 +260,25 @@ export const getFunilDeClientes = createServerFn({ method: "GET" })
     // última consulta concluída.
     const regras = regrasBase;
 
+    // Quem é atendido em mais de uma unidade aparece no funil das duas.
+    const { data: deVarias, error: erroExtras } = await supabase
+      .from("patients")
+      .select("id, unidades_extras")
+      .eq("owner_id", context.ownerId)
+      .neq("unidades_extras", "{}")
+      .limit(1000);
+    if (erroExtras) throw new Error(erroExtras.message);
+    const extrasDe = new Map<string, string[]>(
+      ((deVarias ?? []) as any[]).map((p) => [String(p.id), p.unidades_extras ?? []]),
+    );
+
     const linhas: any[] = [];
     for (let pagina = 0; ; pagina++) {
       const { data, error } = await comEscopo(
         supabase
           .from("patient_funnel_signals")
           .select(
-            "patient_id, name, phone, crm_contact_id, ultima_concluida, teve_consulta, consultas_concluidas, tem_orcamento_aberto, tem_tratamento_pendente, dias_sem_consulta, tem_consulta_futura",
+            "patient_id, unit_id, name, phone, crm_contact_id, ultima_concluida, teve_consulta, consultas_concluidas, tem_orcamento_aberto, tem_tratamento_pendente, dias_sem_consulta, tem_consulta_futura",
           ),
         context,
       )
@@ -307,6 +321,7 @@ export const getFunilDeClientes = createServerFn({ method: "GET" })
         contagem[stage] = (contagem[stage] ?? 0) + 1;
         return {
           patientId: String(row.patient_id),
+          unidades: [row.unit_id, ...(extrasDe.get(String(row.patient_id)) ?? [])].filter(Boolean),
           name: row.name ?? "",
           phone: row.phone ?? null,
           crmContactId: row.crm_contact_id ?? null,

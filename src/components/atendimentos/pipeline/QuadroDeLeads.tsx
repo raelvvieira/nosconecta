@@ -1,3 +1,5 @@
+import { conversaDaUnidade } from "@/lib/atendimentos/numero-da-conversa";
+import { useUnidadeNaTela } from "@/lib/settings/unit-context";
 import { pessoaCasa } from "@/lib/pessoas/busca";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -586,6 +588,7 @@ export function QuadroDeLeads({
 }) {
   const { abrir, dialogo } = useDisparoDeColuna();
   const buscarFunil = useServerFn(getFunilDeLeads);
+  const unidade = useUnidadeNaTela();
   const [aberto, setAberto] = useState<LeadNoFunil | null>(null);
 
   const funil = useQuery({
@@ -608,11 +611,12 @@ export function QuadroDeLeads({
     for (const l of funil.data?.leads ?? []) {
       if (!pessoaCasa(busca, { name: l.name, phone: l.fone })) continue;
       if (!passaNoFiltro(l, filtros)) continue;
+      if (!conversaDaUnidade(l.conversationId, unidade)) continue;
       mapa.set(l.stage, [...(mapa.get(l.stage) ?? []), l]);
     }
     for (const lista of mapa.values()) lista.sort((a, b) => Number(a.parado) - Number(b.parado));
     return mapa;
-  }, [funil.data, busca, filtros]);
+  }, [funil.data, busca, filtros, unidade]);
 
   if (funil.data?.indisponivel) {
     return (

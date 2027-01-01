@@ -72,7 +72,17 @@ conferir(
       phone_e164: "5548984195309",
     },
   ]),
-  [{ id: "5548984195309@s.whatsapp.net", name: "Tiago", phone: "5548984195309" }],
+  [{ id: "5548984195309@s.whatsapp.net", name: "Tiago", phone: "5548984195309", marcas: [] }],
+);
+
+// A mesma pessoa em duas linhas, uma de cada número: é dos dois.
+conferir(
+  "contato dos dois números",
+  montarBaseDeContatos([
+    { crm_contact_id: "antigo", name: "Ana", phone_e164: "5548984195309" },
+    { crm_contact_id: "novo", name: "Ana", phone_e164: "5548984195309", marcas: ["ubbmfjanf"] },
+  ])[0].marcas,
+  ["", "ubbmfjanf"],
 );
 
 // Mesma pessoa nas duas origens: uma linha só, a primeira.

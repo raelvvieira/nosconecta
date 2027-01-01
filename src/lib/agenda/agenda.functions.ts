@@ -35,7 +35,7 @@ import type {
 export interface AgendaOverview {
   /** Quantas vezes um agendamento foi remarcado neste mês (histórico por gatilho;
    *  só conta de quando a tabela existe em diante). */
-  remarcacoesNoMes: number;
+  remarcacoesPorUnidade: Record<string, number>;
   appointments: Appointment[];
   blockedTimes: BlockedTime[];
   /** Reservas de sala dos locatários (pendentes e confirmadas). */
@@ -50,6 +50,7 @@ function mapAppointment(
 ): Appointment {
   return {
     id: row.id,
+    unitId: row.unit_id ?? null,
     procedures,
     patientId: row.patient_id ?? undefined,
     patientName: row.patient_name,
@@ -92,6 +93,7 @@ function somarDiasAgenda(dia: string, n: number): string {
 function horarioOcupado(row: any): Appointment {
   return {
     id: `ocupado:${row.id}`,
+    unitId: row.unit_id ?? null,
     patientName: "Ocupado",
     procedureName: "",
     professionalId: row.professional_id ?? "",
@@ -113,6 +115,7 @@ function horarioOcupado(row: any): Appointment {
 function mapBlockedTime(row: any): BlockedTime {
   return {
     id: row.id,
+    unitId: row.unit_id ?? null,
     professionalId: row.professional_id ?? "",
     roomId: row.room_id ?? "",
     date: row.date,
@@ -128,6 +131,7 @@ function mapWaitingListItem(row: any): WaitingListItem {
   const daysWaiting = Math.max(0, Math.floor((Date.now() - created.getTime()) / 86_400_000));
   return {
     id: row.id,
+    unitId: row.unit_id ?? null,
     patientName: row.patient_name,
     procedureName: row.procedure_name,
     daysWaiting,
@@ -253,7 +257,7 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
     const locRes: any = await comUnidade(
       (supabase as any)
         .from("locacoes")
-        .select("id, room_id, inicio, fim, status, tenant_nome")
+        .select("id, unit_id, room_id, inicio, fim, status, tenant_nome")
         .eq("owner_id", context.ownerId)
         .in("status", ["pending", "approved"])
         .order("inicio", { ascending: true })
@@ -293,10 +297,12 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
       .eq("kind", "remarcou")
       .gte("at", `${inicioDoMes}T00:00:00-03:00`)
       .limit(5000);
-    const idsDoRecorte = new Set(agendamentos.map((a) => a.id));
-    const remarcacoesNoMes = eventosRes.error
-      ? 0
-      : ((eventosRes.data ?? []) as any[]).filter((e) => idsDoRecorte.has(e.appointment_id)).length;
+    const unidadeDo = new Map(agendamentos.map((a) => [a.id, a.unitId ?? ""]));
+    const remarcacoesPorUnidade: Record<string, number> = {};
+    for (const e of eventosRes.error ? [] : ((eventosRes.data ?? []) as any[])) {
+      const u = unidadeDo.get(e.appointment_id);
+      if (u !== undefined) remarcacoesPorUnidade[u] = (remarcacoesPorUnidade[u] ?? 0) + 1;
+    }
     if (blockRes.error) throw new Error(blockRes.error.message);
     if (waitRes.error) throw new Error(waitRes.error.message);
 
@@ -311,7 +317,7 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
         let q = admin
           .from("appointments")
           .select(
-            "id, professional_id, professional_name, room_id, room_name, date, start_time, end_time, status, type",
+            "id, unit_id, professional_id, professional_name, room_id, room_name, date, start_time, end_time, status, type",
           )
           .eq("owner_id", context.ownerId)
           .neq("status", "cancelled")
@@ -326,11 +332,12 @@ export const getAgendaOverview = createServerFn({ method: "GET" })
     }
 
     return {
-      remarcacoesNoMes,
+      remarcacoesPorUnidade,
       appointments: [...agendamentos, ...ocupados],
       blockedTimes: (blockRes.data ?? []).map(mapBlockedTime),
       locacoes: ((locRes?.data ?? []) as any[]).map((l) => ({
         id: String(l.id),
+        unitId: l.unit_id ?? null,
         roomId: String(l.room_id),
         date: String(l.inicio).slice(0, 10),
         startTime: String(l.inicio).slice(11, 16),
@@ -1055,6 +1062,7 @@ export const createAppointment = createServerFn({ method: "POST" })
         fim: String(l.end_time ?? ""),
         sala: l.room_name ? String(l.room_name) : null,
         paciente: l.patient_name ? String(l.patient_name) : null,
+        unidade: unitId,
       });
     }
     return criado;

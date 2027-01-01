@@ -33,6 +33,7 @@ import {
   evolutionFetch,
   marcadorDaInstancia,
 } from "../_shared/evolution-api.ts";
+import { marcaDaConversa } from "../_shared/conversa-por-numero.ts";
 import { pushToOwner } from "../_shared/push.ts";
 import { deixarOAgenteResponder } from "../_shared/agente-no-webhook.ts";
 import { deixarORoboRegistrar } from "../_shared/robo-do-financeiro.ts";
@@ -286,7 +287,7 @@ function resumo(m: MensagemEspelhada): string {
 }
 
 /** Nome e foto de um contato, quando a Evolution os informa à parte. */
-async function gravarContato(ownerId: string, data: any) {
+async function gravarContato(ownerId: string, data: any, marca: string) {
   const jid = data?.id ?? data?.remoteJid;
   if (!jid) return { ignorado: "contato sem jid" };
 
@@ -305,6 +306,13 @@ async function gravarContato(ownerId: string, data: any) {
     .from("wa_contacts")
     .upsert(linha, { onConflict: "owner_id,origem,crm_contact_id" });
   if (error) throw new Error(`contato: ${error.message}`);
+  // De qual número da clínica é este contato: é o que decide quem o vê.
+  const { error: erroMarca } = await supabase.rpc("marcar_contato", {
+    _owner: ownerId,
+    _contato: String(jid),
+    _marca: marca,
+  });
+  if (erroMarca) console.warn("[wa-webhook] contato sem marca:", erroMarca.message);
   return { gravado: String(jid) };
 }
 
@@ -465,8 +473,10 @@ Deno.serve(async (req) => {
       resultado = { evento, gravados };
     } else if (evento === "contacts.upsert" || evento === "contacts.update") {
       const itens = Array.isArray(body?.data) ? body.data : [body?.data];
+      const { marcar } = await marcadorDaInstancia(supabase, ownerId, instancia);
+      const marca = marcaDaConversa(marcar("0@s.whatsapp.net")) ?? "";
       const gravados = [];
-      for (const item of itens) gravados.push(await gravarContato(ownerId, item));
+      for (const item of itens) gravados.push(await gravarContato(ownerId, item, marca));
       resultado = { evento, gravados };
     } else if (evento === "connection.update") {
       const estado = ESTADOS[String(body?.data?.state ?? "").toLowerCase()];

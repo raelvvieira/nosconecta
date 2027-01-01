@@ -37,6 +37,8 @@ import type {
 } from "@/components/agenda/types";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import { appointmentPayload, useSaveAppointment } from "@/lib/agenda/useSaveAppointment";
+import { daUnidade } from "@/lib/agenda/da-unidade";
+import { FiltroDeUnidade } from "@/components/settings/FiltroDeUnidade";
 import { useAgendaCatalog } from "@/lib/agenda/useAppointmentForm";
 import { reservaDeOutraPessoa } from "@/lib/agenda/reservas";
 import { acharSobreposicoes, type Sobreposicao } from "@/lib/agenda/conflicts";
@@ -100,14 +102,18 @@ function AgendaPage() {
   // aqui — o que é justamente o que o comentário de `useAgendaCatalog` avisa
   // que sai do ar em silêncio: a unidade da cadeira, adicionada no hook, não
   // chegava nesta cópia.
-  const { professionals, rooms, procedures } = useAgendaCatalog();
+  const {
+    professionals: todosOsProfissionais,
+    rooms: todasAsSalas,
+    procedures,
+  } = useAgendaCatalog();
 
   const fetchOverview = useServerFn(getAgendaOverview);
   const updateStatusFn = useServerFn(updateAppointmentStatus);
   const enviarReciboFn = useServerFn(enviarReciboDoAtendimento);
   const updateApptFn = useServerFn(updateAppointment);
   const createBlockFn = useServerFn(createBlockedTime);
-  const { selectedUnitId, nivel } = useUnitSelection();
+  const { selectedUnitId, unidadeNaTela, nivel } = useUnitSelection();
   // Profissional parceira: vê os próprios atendimentos e o resto como ocupado.
   const parceira = nivel === "dentist";
   const updateBlockFn = useServerFn(updateBlockedTime);
@@ -126,13 +132,40 @@ function AgendaPage() {
     staleTime: 60_000,
   });
   const antigas = trecho ? antiga.data : undefined;
-  const appointments = useMemo(
+  const todosOsAgendamentos = useMemo(
     () => (antigas ? [...antigas, ...agenda.appointments] : agenda.appointments),
     [antigas, agenda.appointments],
   );
+  // Uma unidade por vez (quem cuida das duas escolhe no filtro). O recorte é
+  // aqui, e não no servidor, para trocar de unidade na hora, sem recarregar.
+  const appointments = useMemo(
+    () => daUnidade(todosOsAgendamentos, unidadeNaTela),
+    [todosOsAgendamentos, unidadeNaTela],
+  );
+  const blocked = useMemo(
+    () => daUnidade(agenda.blockedTimes, unidadeNaTela),
+    [agenda.blockedTimes, unidadeNaTela],
+  );
+  const locacoes = useMemo(
+    () => daUnidade(agenda.locacoes ?? [], unidadeNaTela),
+    [agenda.locacoes, unidadeNaTela],
+  );
+  const rooms = useMemo(
+    () => daUnidade(todasAsSalas, unidadeNaTela),
+    [todasAsSalas, unidadeNaTela],
+  );
+  // Profissional que atende nas duas entra na lista das duas.
+  const professionals = useMemo(() => {
+    if (!unidadeNaTela) return todosOsProfissionais;
+    const atendem = new Set(appointments.map((a) => a.professionalId));
+    return todosOsProfissionais.filter((p) => p.unitId === unidadeNaTela || atendem.has(p.id));
+  }, [todosOsProfissionais, appointments, unidadeNaTela]);
+  const remarcacoes = Object.entries(agenda.remarcacoesPorUnidade).reduce(
+    (t, [u, n]) => (!unidadeNaTela || u === unidadeNaTela ? t + n : t),
+    0,
+  );
   // Os números do topo são dela: horário de outra profissional não conta.
   const meusAgendamentos = parceira ? appointments.filter((a) => !a.oculto) : appointments;
-  const blocked = agenda.blockedTimes;
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["agenda-overview"] });
 
@@ -142,6 +175,11 @@ function AgendaPage() {
     type: "",
     status: "",
   });
+  // O profissional e a sala escolhidos são de uma unidade: trocar de unidade com
+  // eles ligados deixaria a agenda vazia sem explicação.
+  useEffect(() => {
+    setFilters((f) => ({ ...f, professionalId: "", roomId: "" }));
+  }, [unidadeNaTela]);
 
   const [apptDrawerOpen, setApptDrawerOpen] = useState(false);
   const [blockDrawerOpen, setBlockDrawerOpen] = useState(false);
@@ -199,7 +237,7 @@ function AgendaPage() {
       return createBlockFn({
         data: {
           ...payload,
-          unitId: unidadeDaSala ?? selectedUnitId ?? undefined,
+          unitId: unidadeDaSala ?? selectedUnitId ?? unidadeNaTela ?? undefined,
           ateData: data.ateData ?? null,
         },
       }).then(() => undefined);
@@ -436,7 +474,12 @@ function AgendaPage() {
         return;
       }
     }
-    const conflitos = acharSobreposicoes({ ...alvo, ignorarId: item.id }, appointments, blocked);
+    const conflitos = acharSobreposicoes(
+      { ...alvo, ignorarId: item.id },
+      // Nas duas unidades: a mesma pessoa não atende em duas cidades ao mesmo tempo.
+      todosOsAgendamentos,
+      agenda.blockedTimes,
+    );
     if (conflitos.length) {
       setPendente({ item, alvo, tipo, conflitos });
       return;
@@ -507,6 +550,8 @@ function AgendaPage() {
           }
         />
 
+        <FiltroDeUnidade className="max-w-md" />
+
         {/* O empenho da recepção no WhatsApp, hoje (não é da parceira) */}
         {!parceira && <EmpenhoDaRecepcao appointments={appointments} date={todayStr} />}
 
@@ -523,7 +568,7 @@ function AgendaPage() {
         <AgendaStatsCards
           appointments={meusAgendamentos}
           date={todayStr}
-          remarcacoes={agenda.remarcacoesNoMes}
+          remarcacoes={remarcacoes}
         />
 
         {/* Main layout */}
@@ -533,7 +578,7 @@ function AgendaPage() {
             <WeeklyCalendar
               appointments={appointments}
               blockedTimes={blocked}
-              locacoes={agenda.locacoes ?? []}
+              locacoes={locacoes}
               filters={filters}
               selectedDate={selectedDate}
               onDateChange={setSelectedDate}
@@ -599,7 +644,7 @@ function AgendaPage() {
               }
             : null
         }
-        catalog={{ professionals, rooms, procedures }}
+        catalog={{ professionals: todosOsProfissionais, rooms, procedures }}
         blockedTimes={blocked}
         isSaving={saveApptMutation.isPending}
         abrirEditando={abrirEditando}

@@ -24,8 +24,12 @@ export function useAgendaCatalog() {
   const professionals =
     settings?.professionals
       .filter((item) => item.active)
-      .map((item) => ({ id: item.id, name: item.name, specialty: item.specialty })) ??
-    fallbackProfessionals;
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        specialty: item.specialty,
+        unitId: item.unitId,
+      })) ?? fallbackProfessionals;
 
   // A unidade da cadeira vem junto: é dela que o agendamento tira a própria
   // unidade, em vez de depender do seletor global do menu — que começa em
