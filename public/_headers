@@ -13,5 +13,9 @@
   cache-control: no-cache
   content-type: application/manifest+json; charset=utf-8
 
+# Com cache, a aba aberta não saberia que saiu versão nova.
+/versao.json
+  cache-control: no-store
+
 /offline.html
   cache-control: no-cache

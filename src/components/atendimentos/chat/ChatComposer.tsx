@@ -229,8 +229,13 @@ export function ChatComposer({
 
   const canSend = (value.trim().length > 0 || attachments.length > 0) && !isSending && !isRecording;
 
+  // Mensagem, anexo ou gravação que se perderiam se o sistema se atualizasse
+  // agora (ver `lib/atualizacao`). O texto pode ter vindo da IA, sem digitação.
+  const temAlgoAqui = value.trim().length > 0 || attachments.length > 0 || isSending || isRecording;
+
   return (
     <div
+      data-segura-recarga={temAlgoAqui || undefined}
       className={cn(
         "border-t border-border transition-colors",
         isPrivate ? "bg-warning-soft/40" : "bg-white/70",

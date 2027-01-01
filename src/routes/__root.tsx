@@ -16,6 +16,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { MobileFabProvider } from "@/components/finance/mobile-fab-context";
 import { ResponsiveRouteState } from "@/components/layout/ResponsiveRouteState";
 import { supabase } from "@/integrations/supabase/client";
+import { AtualizarSozinho } from "@/lib/atualizacao/AtualizarSozinho";
 import { registerServiceWorker } from "@/lib/pwa/service-worker";
 import { MembershipGate } from "@/components/auth/MembershipGate";
 import { Novidades } from "@/components/tema/Novidades";
@@ -150,6 +151,7 @@ function RootComponent() {
             <MobileFabProvider>
               <Outlet />
               <Novidades />
+              <AtualizarSozinho />
             </MobileFabProvider>
           </UnitProvider>
         </MembershipGate>

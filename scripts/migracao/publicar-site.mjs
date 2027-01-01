@@ -22,6 +22,7 @@
  * até a virada, quando o domínio passa a apontar para ele.
  */
 import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { chavesDoProjeto, contaDaCloudflare, gravarSegredoNoWorker, projetoNovo } from "./api.mjs";
 
 const WORKER = "nos-conecta";
@@ -42,7 +43,20 @@ function rodar(comando, args, env) {
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
-rodar("bunx", ["vite", "build"], { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: anon });
+// A versão é o commit: publicar o mesmo commit duas vezes (à mão e pelo GitHub)
+// não recarrega ninguém à toa. Ver `src/lib/atualizacao`.
+const versao = spawnSync("git", ["rev-parse", "HEAD"], {
+  cwd: raiz,
+  encoding: "utf8",
+}).stdout.trim();
+if (!versao) throw new Error("Não deu para ler o commit que está sendo publicado.");
+
+rodar("bunx", ["vite", "build"], {
+  VITE_SUPABASE_URL: url,
+  VITE_SUPABASE_PUBLISHABLE_KEY: anon,
+  VITE_VERSAO: versao,
+});
+writeFileSync(`${raiz}.output/public/versao.json`, JSON.stringify({ versao }));
 
 const vars = [`SUPABASE_URL:${url}`, `SUPABASE_PUBLISHABLE_KEY:${anon}`];
 if (process.env.NOVO_VAPID_PUBLIC_KEY)
