@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { localDateStr, durationBetween, endTimeFrom } from "@/lib/date";
 import { Segmentado } from "@/components/ui/segmentado";
+import { useAreaVisivel } from "@/lib/ui/area-visivel";
 import { useTravarRolagem } from "@/lib/ui/travar-rolagem";
 import { DIA_INTEIRO, ehDiaInteiro } from "./appointment-utils";
 import { CamposDaReserva } from "./ReservaDeCadeira";
@@ -68,6 +69,8 @@ export function CommitmentDrawer({
 }: Props) {
   const isEdit = Boolean(commitment?.id);
   useTravarRolagem(open);
+  const areaRef = useRef<HTMLDivElement>(null);
+  useAreaVisivel(areaRef, open);
 
   const inicial = (): Partial<BlockedTime> => ({
     id: commitment?.id,
@@ -166,7 +169,7 @@ export function CommitmentDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div ref={areaRef} className="fixed inset-0 z-50 flex">
       <div className="flex-1 bg-black/30 backdrop-blur-sm" onClick={onClose} />
       <div
         className="w-full max-w-[420px] bg-white flex flex-col overflow-hidden"

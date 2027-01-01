@@ -37,12 +37,27 @@ export function ListaNoLugar({
 }) {
   const caixa = useRef<HTMLDivElement>(null);
 
-  // Tocar fora fecha. `pointerdown` e não `click`: no celular o clique chega
-  // depois do toque que já rolou a tela, e a lista ficaria aberta sozinha.
+  // Tocar fora fecha — mas só DEPOIS do toque terminar. Fechava no
+  // `pointerdown`: a lista sumia com o dedo ainda na tela, o formulário subia e
+  // o clique caía no campo de baixo (01/01: tocar em "Sala" abria a data).
+  // Rolar não conta como toque: o navegador manda `pointercancel`.
   useEffect(() => {
     if (!open) return;
-    const fora = (e: PointerEvent) => {
-      if (caixa.current && !caixa.current.contains(e.target as Node)) onOpenChange(false);
+    let inicio: { x: number; y: number } | null = null;
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    const desceu = (e: PointerEvent) => {
+      const ehFora = !!caixa.current && !caixa.current.contains(e.target as Node);
+      inicio = ehFora ? { x: e.clientX, y: e.clientY } : null;
+    };
+    const subiu = (e: PointerEvent) => {
+      const de = inicio;
+      inicio = null;
+      if (!de || Math.hypot(e.clientX - de.x, e.clientY - de.y) > 10) return;
+      // O `click` vem logo depois do `pointerup`; fecha quando ele já chegou.
+      espera = setTimeout(() => onOpenChange(false), 60);
+    };
+    const cancelou = () => {
+      inicio = null;
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -50,10 +65,15 @@ export function ListaNoLugar({
         onOpenChange(false);
       }
     };
-    document.addEventListener("pointerdown", fora, true);
+    document.addEventListener("pointerdown", desceu, true);
+    document.addEventListener("pointerup", subiu, true);
+    document.addEventListener("pointercancel", cancelou, true);
     document.addEventListener("keydown", esc, true);
     return () => {
-      document.removeEventListener("pointerdown", fora, true);
+      clearTimeout(espera);
+      document.removeEventListener("pointerdown", desceu, true);
+      document.removeEventListener("pointerup", subiu, true);
+      document.removeEventListener("pointercancel", cancelou, true);
       document.removeEventListener("keydown", esc, true);
     };
   }, [open, onOpenChange]);

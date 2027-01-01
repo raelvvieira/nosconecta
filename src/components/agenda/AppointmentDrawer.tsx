@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import type { BlockedTime } from "./types";
 import { reservaDeOutraPessoa, rotuloDoPeriodo } from "@/lib/agenda/reservas";
@@ -56,6 +56,7 @@ import {
 } from "@/lib/agenda/procedimentos";
 import { dividirNome, juntarNome } from "@/lib/patients/nome";
 import { cn } from "@/lib/utils";
+import { useAreaVisivel } from "@/lib/ui/area-visivel";
 import { useTravarRolagem } from "@/lib/ui/travar-rolagem";
 import type { NomeDoPacienteNovo } from "@/lib/agenda/useSaveAppointment";
 
@@ -210,6 +211,8 @@ export function AppointmentDrawer({
   // A página de trás não rola com o pop-up aberto: no iPhone era isso que
   // fazia ele pular durante o toque. Ver `travar-rolagem.ts`.
   useTravarRolagem(open);
+  const areaRef = useRef<HTMLDivElement>(null);
+  useAreaVisivel(areaRef, open);
 
   // Quem clicou em "vincular a um paciente existente" quer o combobox de volta,
   // mesmo sem ter escolhido ninguém ainda.
@@ -627,9 +630,9 @@ export function AppointmentDrawer({
     // Pop-up centralizado (antes era gaveta lateral): mesmo formulário é
     // aberto tanto pela Agenda quanto pelo chat, e no chat uma gaveta
     // lateral cobriria a conversa que se está lendo pra agendar.
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div ref={areaRef} className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+      <div className="fixed inset-0 touch-none bg-black/30 backdrop-blur-sm" onClick={onClose} />
 
       {/* Modal */}
       <div
@@ -638,7 +641,7 @@ export function AppointmentDrawer({
           // Safari do iPhone deixava o meio crescer com o conteúdo e não havia
           // o que rolar — a Lays não alcançava a data. Com a altura fechada,
           // o título e os botões ficam parados e só o meio rola.
-          "relative flex h-[88svh] w-full flex-col overflow-hidden rounded-3xl bg-white lg:h-auto lg:max-h-[90svh]",
+          "relative flex h-[88svh] max-h-full w-full flex-col overflow-hidden rounded-3xl bg-white lg:h-auto lg:max-h-[90svh]",
           // A largura só cresce quando há resumo. Um modal de 880px com o lado
           // direito vazio é pior que o de 480px de sempre.
           resumo ? "max-w-[480px] lg:max-w-[880px]" : "max-w-[480px]",
@@ -647,7 +650,7 @@ export function AppointmentDrawer({
       >
         {/* Header */}
         <div
-          className="flex shrink-0 items-center justify-between px-6 py-5 border-b border-border"
+          className="flex shrink-0 touch-none items-center justify-between px-6 py-5 border-b border-border"
           style={{
             background:
               "linear-gradient(135deg,color-mix(in oklab, var(--pink) 6%, transparent) 0%,color-mix(in oklab, var(--coral) 4%, transparent) 100%)",
@@ -1301,7 +1304,7 @@ export function AppointmentDrawer({
             horário ou outra sala.
           </p>
         )}
-        <div className="flex shrink-0 gap-3 border-t border-border px-6 py-4">
+        <div className="flex shrink-0 touch-none gap-3 border-t border-border px-6 py-4">
           {modoLeitura ? (
             <>
               <Button variant="outline" onClick={onClose} className="flex-1 rounded-xl">
