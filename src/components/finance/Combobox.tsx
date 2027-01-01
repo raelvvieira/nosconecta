@@ -59,6 +59,14 @@ export function Combobox({
   const exactMatch = options.some((o) => o.label.trim().toLowerCase() === q);
   const canCreate = !!onCreate && q.length > 0 && !exactMatch;
 
+  // Lista curta no celular: cabe inteira na tela, e o teclado só taparia as
+  // opções. Quem quiser digitar toca na busca.
+  const abreTeclado =
+    !!onCreate ||
+    options.length > 8 ||
+    typeof window === "undefined" ||
+    !window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+
   const pick = (v: string) => {
     // `onChange` antes de fechar: fechar também dispara `onClose`, e quem
     // escuta os dois precisa ver a escolha primeiro.
@@ -90,7 +98,7 @@ export function Combobox({
     >
       <Command shouldFilter={false}>
         <CommandInput
-          autoFocus
+          autoFocus={abreTeclado}
           placeholder={searchPlaceholder}
           value={query}
           onValueChange={setQuery}

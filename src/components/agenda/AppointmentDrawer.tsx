@@ -56,6 +56,7 @@ import {
 } from "@/lib/agenda/procedimentos";
 import { dividirNome, juntarNome } from "@/lib/patients/nome";
 import { cn } from "@/lib/utils";
+import { ALTURA_PARADA, useAlturaParada } from "@/lib/ui/altura-parada";
 import { useTravarRolagem } from "@/lib/ui/travar-rolagem";
 import type { NomeDoPacienteNovo } from "@/lib/agenda/useSaveAppointment";
 
@@ -210,6 +211,7 @@ export function AppointmentDrawer({
   // A página de trás não rola com o pop-up aberto: no iPhone era isso que
   // fazia ele pular durante o toque. Ver `travar-rolagem.ts`.
   useTravarRolagem(open);
+  const alturaParada = useAlturaParada(open);
 
   // Quem clicou em "vincular a um paciente existente" quer o combobox de volta,
   // mesmo sem ter escolhido ninguém ainda.
@@ -628,15 +630,12 @@ export function AppointmentDrawer({
     // aberto tanto pela Agenda quanto pelo chat, e no chat uma gaveta
     // lateral cobriria a conversa que se está lendo pra agendar.
     //
-    // No celular é TELA CHEIA com uma rolagem só, a deste contêiner (01/01).
-    // O pop-up flutuante com o miolo rolando por dentro falhou de três jeitos no
-    // iPhone: balançava, perdia o toque e, com o teclado aberto, sobrava uma
-    // fresta que não rolava. Aqui o dedo rola em qualquer ponto, inclusive no
-    // título e nos botões, e nada é medido nem redimensionado com o teclado:
-    // quem cuida disso é o próprio navegador.
+    // No celular é TELA CHEIA: título, miolo que rola e botões, numa altura que
+    // não muda enquanto está aberto (ver `altura-parada.ts`). O branco deste
+    // contêiner cobre o que sobra embaixo quando o navegador recolhe a barra.
     <div
-      data-rolagem
-      className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-white lg:flex lg:items-center lg:justify-center lg:overflow-hidden lg:bg-transparent lg:p-4"
+      style={alturaParada}
+      className="fixed inset-0 z-50 bg-white lg:flex lg:items-center lg:justify-center lg:overflow-hidden lg:bg-transparent lg:p-4"
     >
       {/* Backdrop */}
       <div
@@ -647,7 +646,8 @@ export function AppointmentDrawer({
       {/* Modal */}
       <div
         className={cn(
-          "relative mx-auto flex min-h-full w-full flex-col bg-white lg:mx-0 lg:max-h-[90svh] lg:min-h-0 lg:overflow-hidden lg:rounded-3xl lg:shadow-4",
+          ALTURA_PARADA,
+          "relative flex w-full flex-col overflow-hidden bg-white lg:h-auto lg:max-h-[90svh] lg:rounded-3xl lg:shadow-4",
           // A largura só cresce quando há resumo. Um modal de 880px com o lado
           // direito vazio é pior que o de 480px de sempre.
           resumo ? "lg:max-w-[880px]" : "lg:max-w-[480px]",
@@ -655,7 +655,7 @@ export function AppointmentDrawer({
       >
         {/* Header */}
         <div
-          className="sticky top-0 z-20 flex shrink-0 items-center justify-between border-b border-border bg-white px-6 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:static lg:py-5"
+          className="flex shrink-0 items-center justify-between border-b border-border bg-white px-6 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:py-5"
           style={{
             backgroundImage:
               "linear-gradient(135deg,color-mix(in oklab, var(--pink) 6%, transparent) 0%,color-mix(in oklab, var(--coral) 4%, transparent) 100%)",
@@ -725,12 +725,16 @@ export function AppointmentDrawer({
         {/* Corpo: o formulário e, quando há, o resumo do paciente.
             No computador cada coluna rola por dentro, e o `min-h-0` é
             obrigatório: item de flex tem altura mínima automática, e sem isso a
-            coluna mais alta estoura o modal. No celular tudo corre junto. */}
-        <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row lg:overflow-hidden">
+            coluna mais alta estoura o modal. No celular as duas correm juntas, e
+            quem rola é esta caixa. */}
+        <div
+          data-rolagem
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain lg:flex-row lg:overflow-hidden"
+        >
           {/* A folga no fim deixa o último campo subir acima do teclado. */}
           <div
             className={cn(
-              "min-w-0 space-y-6 px-6 pt-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain",
+              "min-w-0 shrink-0 space-y-6 px-6 pt-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain",
               // Com o resumo depois do formulário, a folga já existe.
               resumo ? "pb-6 lg:pb-5 lg:w-[480px] lg:flex-none" : "pb-[42svh] lg:pb-5",
             )}
@@ -1315,7 +1319,7 @@ export function AppointmentDrawer({
             horário ou outra sala.
           </p>
         )}
-        <div className="sticky bottom-0 z-20 flex shrink-0 gap-3 border-t border-border bg-white px-6 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 lg:static lg:py-4">
+        <div className="flex shrink-0 gap-3 border-t border-border bg-white px-6 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 lg:py-4">
           {modoLeitura ? (
             <>
               <Button variant="outline" onClick={onClose} className="flex-1 rounded-xl">

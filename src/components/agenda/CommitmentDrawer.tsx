@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { localDateStr, durationBetween, endTimeFrom } from "@/lib/date";
 import { Segmentado } from "@/components/ui/segmentado";
+import { cn } from "@/lib/utils";
+import { ALTURA_PARADA, useAlturaParada } from "@/lib/ui/altura-parada";
 import { useTravarRolagem } from "@/lib/ui/travar-rolagem";
 import { DIA_INTEIRO, ehDiaInteiro } from "./appointment-utils";
 import { CamposDaReserva } from "./ReservaDeCadeira";
@@ -68,6 +70,7 @@ export function CommitmentDrawer({
 }: Props) {
   const isEdit = Boolean(commitment?.id);
   useTravarRolagem(open);
+  const alturaParada = useAlturaParada(open);
 
   const inicial = (): Partial<BlockedTime> => ({
     id: commitment?.id,
@@ -169,8 +172,11 @@ export function CommitmentDrawer({
     <div className="fixed inset-0 z-50 flex">
       <div className="flex-1 bg-black/30 backdrop-blur-sm" onClick={onClose} />
       <div
-        className="w-full max-w-[420px] bg-white flex flex-col overflow-hidden"
-        style={{ boxShadow: "var(--shadow-3)" }}
+        className={cn(
+          ALTURA_PARADA,
+          "flex w-full max-w-[420px] flex-col overflow-hidden bg-white lg:h-auto",
+        )}
+        style={{ boxShadow: "var(--shadow-3)", ...alturaParada }}
       >
         <div className="flex items-center justify-between px-6 py-5 border-b border-border">
           <h2 className="text-lg font-semibold text-foreground">
@@ -191,7 +197,10 @@ export function CommitmentDrawer({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-clip px-6 py-5 space-y-4">
+        <div
+          data-rolagem
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-clip overscroll-contain px-6 py-5"
+        >
           {/* Seletor Consulta/Compromisso, só ao criar: trocar o tipo de um
               compromisso já salvo significaria migrar de tabela. */}
           {!isEdit && onTrocarParaConsulta && (

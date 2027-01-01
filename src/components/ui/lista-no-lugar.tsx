@@ -78,13 +78,22 @@ export function ListaNoLugar({
     };
   }, [open, onOpenChange]);
 
-  // Abriu perto do fim do modal: rola só o necessário para a lista caber.
+  // No computador, rola só o necessário para a lista caber. No celular ela vai
+  // para o topo: o teclado cobre a metade de baixo, e as opções ficavam atrás.
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(
-      () => caixa.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
-      60,
-    );
+    const t = setTimeout(() => {
+      const el = caixa.current;
+      const rolagem = el?.closest("[data-rolagem]");
+      if (el && rolagem && window.matchMedia("(max-width: 1023px)").matches) {
+        // Só a caixa do formulário: `scrollIntoView` rola também tudo o que
+        // está em volta, e empurrava o título para fora da tela.
+        const sobra = el.getBoundingClientRect().top - rolagem.getBoundingClientRect().top;
+        rolagem.scrollTo({ top: rolagem.scrollTop + sobra - 32, behavior: "smooth" });
+      } else {
+        el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }, 60);
     return () => clearTimeout(t);
   }, [open]);
 
@@ -114,13 +123,14 @@ export function ListaNoLugar({
     <div
       ref={caixa}
       className={cn(
-        "w-full scroll-mb-24 scroll-mt-20 overflow-hidden rounded-xl border border-ring/40 bg-background shadow-sm ring-2 ring-ring/15",
+        "w-full overflow-hidden rounded-xl border border-ring/40 bg-background shadow-sm ring-2 ring-ring/15",
         "animate-in fade-in-0 slide-in-from-top-1 duration-150",
         // No computador a lista rola sozinha. No celular, não: com o teclado
         // aberto ela ocupava todo o vão do pop-up e o dedo só conseguia rolar a
         // lista, nunca o formulário. Ali existe uma rolagem só, a do pop-up.
         "lg:[&_[cmdk-list]]:max-h-56",
         "max-lg:[&_[cmdk-list]]:max-h-none max-lg:[&_[cmdk-list]]:overflow-visible",
+        "max-lg:[&_[cmdk-item]]:min-h-11",
       )}
     >
       {children}
