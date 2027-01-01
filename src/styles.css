@@ -1484,4 +1484,20 @@ html,
   ) {
     font-size: 16px;
   }
+
+  /* O iPhone dá largura e altura próprias a data, hora e lista: a data vazava
+     para fora da tela e a lista ficava com metade da altura, difícil de
+     acertar com o dedo (visto no simulador da Apple, 01/01). */
+  input:is([type="date"], [type="time"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+  input:is([type="date"], [type="time"])::-webkit-date-and-time-value {
+    text-align: left;
+  }
+  [data-rolagem] select {
+    min-height: 44px;
+  }
 }
