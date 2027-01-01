@@ -30,19 +30,41 @@ export function useAreaVisivel(ref: RefObject<HTMLElement | null>, ativo: boolea
       // Só quando encolheu (o teclado subiu): traz o campo de volta à vista.
       if (altura && nova < altura - 80) mostrarCampo(el);
       altura = nova;
+      el.toggleAttribute("data-teclado", nova < window.innerHeight - 120);
     };
     const pedir = () => {
       if (!quadro) quadro = requestAnimationFrame(ajustar);
     };
+    // Com o teclado aberto o iPhone deixa arrastar a página inteira. Arrastar o
+    // título, os botões ou o fundo não pode mexer em nada; onde há o que rolar,
+    // o gesto passa intacto.
+    const segurar = (e: TouchEvent) => {
+      if (e.touches.length > 1 || !e.cancelable) return;
+      if (!temOQueRolar(e.target, ref.current)) e.preventDefault();
+    };
+    const alvo = ref.current;
+    alvo?.addEventListener("touchmove", segurar, { passive: false });
     ajustar();
     vv.addEventListener("resize", pedir);
     vv.addEventListener("scroll", pedir);
     return () => {
       if (quadro) cancelAnimationFrame(quadro);
+      alvo?.removeEventListener("touchmove", segurar);
       vv.removeEventListener("resize", pedir);
       vv.removeEventListener("scroll", pedir);
     };
   }, [ref, ativo]);
+}
+
+/** O toque está dentro de alguma área com conteúdo sobrando? */
+function temOQueRolar(de: EventTarget | null, ate: HTMLElement | null): boolean {
+  for (let p = de instanceof Element ? de : null; p && p !== ate; p = p.parentElement) {
+    // O seletor de data e afins têm gesto próprio.
+    if (p instanceof HTMLInputElement || p instanceof HTMLTextAreaElement) return true;
+    if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))
+      return true;
+  }
+  return false;
 }
 
 /** Rola só a área interna do pop-up. `scrollIntoView` rolaria a página junto. */
