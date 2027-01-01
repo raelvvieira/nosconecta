@@ -32,6 +32,8 @@ const ESTADOS: Record<string, Forma> = {
   error: { cor: "bg-danger", texto: "Desconectado", xis: true },
 };
 
+const VERIFICANDO: Forma = { cor: "bg-muted-foreground/40", texto: "Verificando…", xis: false };
+
 export function WhatsappStatusBadge({
   className,
   unidade = null,
@@ -62,7 +64,8 @@ export function WhatsappStatusBadge({
       : statusPropria === "connecting"
         ? "connecting"
         : "disconnected";
-  const estado = ESTADOS[status] ?? ESTADOS.disconnected;
+  // Ainda perguntando (ao trocar de número, por exemplo) não é desconectado.
+  const estado = propriaQuery.isPending ? VERIFICANDO : (ESTADOS[status] ?? ESTADOS.disconnected);
 
   const conteudo = (
     <>
