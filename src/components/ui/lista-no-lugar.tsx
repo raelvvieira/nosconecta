@@ -114,7 +114,7 @@ export function ListaNoLugar({
     <div
       ref={caixa}
       className={cn(
-        "w-full overflow-hidden rounded-xl border border-ring/40 bg-background shadow-sm ring-2 ring-ring/15",
+        "w-full scroll-mb-24 scroll-mt-20 overflow-hidden rounded-xl border border-ring/40 bg-background shadow-sm ring-2 ring-ring/15",
         "animate-in fade-in-0 slide-in-from-top-1 duration-150",
         // No computador a lista rola sozinha. No celular, não: com o teclado
         // aberto ela ocupava todo o vão do pop-up e o dedo só conseguia rolar a

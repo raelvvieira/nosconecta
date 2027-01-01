@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import type { BlockedTime } from "./types";
 import { reservaDeOutraPessoa, rotuloDoPeriodo } from "@/lib/agenda/reservas";
@@ -56,7 +56,6 @@ import {
 } from "@/lib/agenda/procedimentos";
 import { dividirNome, juntarNome } from "@/lib/patients/nome";
 import { cn } from "@/lib/utils";
-import { useAreaVisivel } from "@/lib/ui/area-visivel";
 import { useTravarRolagem } from "@/lib/ui/travar-rolagem";
 import type { NomeDoPacienteNovo } from "@/lib/agenda/useSaveAppointment";
 
@@ -211,8 +210,6 @@ export function AppointmentDrawer({
   // A página de trás não rola com o pop-up aberto: no iPhone era isso que
   // fazia ele pular durante o toque. Ver `travar-rolagem.ts`.
   useTravarRolagem(open);
-  const areaRef = useRef<HTMLDivElement>(null);
-  useAreaVisivel(areaRef, open);
 
   // Quem clicou em "vincular a um paciente existente" quer o combobox de volta,
   // mesmo sem ter escolhido ninguém ainda.
@@ -630,32 +627,37 @@ export function AppointmentDrawer({
     // Pop-up centralizado (antes era gaveta lateral): mesmo formulário é
     // aberto tanto pela Agenda quanto pelo chat, e no chat uma gaveta
     // lateral cobriria a conversa que se está lendo pra agendar.
+    //
+    // No celular é TELA CHEIA com uma rolagem só, a deste contêiner (01/01).
+    // O pop-up flutuante com o miolo rolando por dentro falhou de três jeitos no
+    // iPhone: balançava, perdia o toque e, com o teclado aberto, sobrava uma
+    // fresta que não rolava. Aqui o dedo rola em qualquer ponto, inclusive no
+    // título e nos botões, e nada é medido nem redimensionado com o teclado:
+    // quem cuida disso é o próprio navegador.
     <div
-      ref={areaRef}
-      className="group/area fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
+      data-rolagem
+      className="fixed inset-0 z-50 overflow-y-auto overflow-x-hidden overscroll-contain bg-white lg:flex lg:items-center lg:justify-center lg:overflow-hidden lg:bg-transparent lg:p-4"
     >
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+      <div
+        className="absolute inset-0 hidden bg-black/30 backdrop-blur-sm lg:block"
+        onClick={onClose}
+      />
 
       {/* Modal */}
       <div
         className={cn(
-          // Altura FIXA no celular, não só máxima (30/12): com só o teto, o
-          // Safari do iPhone deixava o meio crescer com o conteúdo e não havia
-          // o que rolar — a Lays não alcançava a data. Com a altura fechada,
-          // o título e os botões ficam parados e só o meio rola.
-          "relative flex h-[88svh] max-h-full w-full flex-col overflow-hidden rounded-3xl bg-white lg:h-auto lg:max-h-[90svh]",
+          "relative mx-auto flex min-h-full w-full flex-col bg-white lg:mx-0 lg:max-h-[90svh] lg:min-h-0 lg:overflow-hidden lg:rounded-3xl lg:shadow-4",
           // A largura só cresce quando há resumo. Um modal de 880px com o lado
           // direito vazio é pior que o de 480px de sempre.
-          resumo ? "max-w-[480px] lg:max-w-[880px]" : "max-w-[480px]",
+          resumo ? "lg:max-w-[880px]" : "lg:max-w-[480px]",
         )}
-        style={{ boxShadow: "var(--shadow-4)" }}
       >
         {/* Header */}
         <div
-          className="flex shrink-0 items-center justify-between px-6 py-5 border-b group-data-[teclado]/area:py-2.5 border-border"
+          className="sticky top-0 z-20 flex shrink-0 items-center justify-between border-b border-border bg-white px-6 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:static lg:py-5"
           style={{
-            background:
+            backgroundImage:
               "linear-gradient(135deg,color-mix(in oklab, var(--pink) 6%, transparent) 0%,color-mix(in oklab, var(--coral) 4%, transparent) 100%)",
           }}
         >
@@ -721,343 +723,297 @@ export function AppointmentDrawer({
         </AlertDialog>
 
         {/* Corpo: o formulário e, quando há, o resumo do paciente.
-            `min-h-0` nos dois é obrigatório — item de flex tem altura mínima
-            automática, e sem isso a coluna mais alta estoura os 90dvh do modal
-            em vez de rolar por dentro. */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-          {/* No celular quem rola é PRESO às quatro bordas do vão que sobra
-              entre o título e os botões. Dependendo só do flex, a altura dele
-              saía do cálculo do navegador, e no iPhone o conteúdo às vezes não
-              tinha o que rolar. Preso, a altura é sempre a do vão. */}
+            No computador cada coluna rola por dentro, e o `min-h-0` é
+            obrigatório: item de flex tem altura mínima automática, e sem isso a
+            coluna mais alta estoura o modal. No celular tudo corre junto. */}
+        <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row lg:overflow-hidden">
+          {/* A folga no fim deixa o último campo subir acima do teclado. */}
           <div
             className={cn(
-              "relative min-h-0 min-w-0 flex-1 lg:flex lg:flex-col",
-              resumo && "lg:w-[480px] lg:flex-none",
+              "min-w-0 space-y-6 px-6 pt-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain",
+              // Com o resumo depois do formulário, a folga já existe.
+              resumo ? "pb-6 lg:pb-5 lg:w-[480px] lg:flex-none" : "pb-[42svh] lg:pb-5",
             )}
           >
-            <div
-              data-rolagem
-              className="absolute inset-0 touch-pan-y space-y-6 overflow-y-auto overflow-x-hidden overscroll-contain px-6 py-5 lg:static lg:min-h-0 lg:flex-1"
-            >
-              {/* Consulta ou compromisso — só ao criar pela Agenda. */}
-              {!isEdit && onTrocarParaCompromisso && (
-                <div className="flex gap-2">
-                  <Button type="button" variant="premium" className="h-10 flex-1 rounded-full">
-                    Consulta
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10 flex-1 rounded-full"
-                    onClick={onTrocarParaCompromisso}
-                  >
-                    Compromisso
-                  </Button>
-                </div>
-              )}
+            {/* Consulta ou compromisso — só ao criar pela Agenda. */}
+            {!isEdit && onTrocarParaCompromisso && (
+              <div className="flex gap-2">
+                <Button type="button" variant="premium" className="h-10 flex-1 rounded-full">
+                  Consulta
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 flex-1 rounded-full"
+                  onClick={onTrocarParaCompromisso}
+                >
+                  Compromisso
+                </Button>
+              </div>
+            )}
 
-              {origin && (
-                <p className="rounded-xl bg-coral-soft px-3 py-2 text-xs leading-5 text-coral">
-                  {origin}
-                </p>
-              )}
+            {origin && (
+              <p className="rounded-xl bg-coral-soft px-3 py-2 text-xs leading-5 text-coral">
+                {origin}
+              </p>
+            )}
 
-              {/* Data já passada num agendamento novo: é registro retroativo, e a
+            {/* Data já passada num agendamento novo: é registro retroativo, e a
               tela precisa dizer que ninguém vai ser avisado disso. */}
-              {!isEdit && dataNoPassado && (
-                <p className="rounded-xl bg-surface px-3 py-2 text-xs leading-5 text-foreground-secondary">
-                  Esta data já passou. O agendamento entra como registro — o paciente não recebe
-                  confirmação nem lembretes.
-                </p>
-              )}
+            {!isEdit && dataNoPassado && (
+              <p className="rounded-xl bg-surface px-3 py-2 text-xs leading-5 text-foreground-secondary">
+                Esta data já passou. O agendamento entra como registro — o paciente não recebe
+                confirmação nem lembretes.
+              </p>
+            )}
 
-              {/* ── Ler, ou preencher ──────────────────────────────────────
+            {/* ── Ler, ou preencher ──────────────────────────────────────
               No modo leitura a data vem primeiro e a confirmação logo abaixo
               dela: "quinta-feira, 14:30, Pendente" e então "já aconteceu?" se
               leem como uma frase só. No formulário a confirmação fica no topo,
               onde sempre esteve — ali ela disputa com dezesseis campos, e
               perder essa disputa foi o motivo de ela ter subido. */}
-              {modoLeitura ? (
-                <>
-                  <DetalheDoAgendamento
-                    date={form.date ?? localDateStr()}
-                    startTime={form.startTime ?? "09:00"}
-                    endTime={form.endTime ?? "10:00"}
-                    status={form.status ?? "pending"}
-                    type={form.type ?? "consultation"}
-                    procedureName={form.procedureName ?? ""}
-                    professionalName={form.professionalName ?? ""}
-                    salaRotulo={salaRotulo}
-                    expectedRevenue={form.expectedRevenue ?? 0}
-                    actualRevenue={form.actualRevenue ?? null}
-                    notes={form.notes ?? ""}
-                    notifications={appointment?.notifications}
-                  />
-                  {/* O que foi feito, ajustável aqui mesmo: procedimentos a mais e
+            {modoLeitura ? (
+              <>
+                <DetalheDoAgendamento
+                  date={form.date ?? localDateStr()}
+                  startTime={form.startTime ?? "09:00"}
+                  endTime={form.endTime ?? "10:00"}
+                  status={form.status ?? "pending"}
+                  type={form.type ?? "consultation"}
+                  procedureName={form.procedureName ?? ""}
+                  professionalName={form.professionalName ?? ""}
+                  salaRotulo={salaRotulo}
+                  expectedRevenue={form.expectedRevenue ?? 0}
+                  actualRevenue={form.actualRevenue ?? null}
+                  notes={form.notes ?? ""}
+                  notifications={appointment?.notifications}
+                />
+                {/* O que foi feito, ajustável aqui mesmo: procedimentos a mais e
                     as quantidades, antes (ou depois) de confirmar. */}
-                  {appointment?.id &&
-                    (ajustando === null ? (
+                {appointment?.id &&
+                  (ajustando === null ? (
+                    <button
+                      type="button"
+                      onClick={() => setAjustando(form.procedures ?? [])}
+                      className="flex h-9 w-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-foreground-secondary transition-colors hover:border-pink/40 hover:text-pink"
+                    >
+                      Ajustar procedimentos e quantidades
+                    </button>
+                  ) : (
+                    <div className="space-y-3 rounded-2xl border border-border px-4 py-3">
+                      <ProcedimentosDoAgendamento
+                        procedimentos={ajustando}
+                        catalogo={procedures}
+                        onChange={setAjustando}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 flex-1 rounded-xl"
+                          disabled={salvarAjuste.isPending}
+                          onClick={() => setAjustando(null)}
+                        >
+                          Cancelar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="premium"
+                          className="h-9 flex-1 rounded-xl"
+                          disabled={salvarAjuste.isPending || ajustando.length === 0}
+                          onClick={() => salvarAjuste.mutate(ajustando)}
+                        >
+                          {salvarAjuste.isPending ? "Salvando…" : "Salvar"}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                {blocoConfirmar}
+              </>
+            ) : (
+              <>
+                {blocoConfirmar}
+
+                {/* Dados do paciente */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Paciente
+                    </h3>
+                    {/* Só editando e com ficha vinculada: sem ficha não há telefone
+                  para mandar, e o servidor recusaria de qualquer jeito. */}
+                    {isEdit && form.patientId && (
                       <button
                         type="button"
-                        onClick={() => setAjustando(form.procedures ?? [])}
-                        className="flex h-9 w-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-foreground-secondary transition-colors hover:border-pink/40 hover:text-pink"
+                        onClick={() => reenvio.mutate()}
+                        disabled={reenvio.isPending}
+                        title="Reenviar a conversão deste agendamento à Meta. Só funciona se ela tiver saído sem telefone nem e-mail — o servidor confere antes."
+                        aria-label="Reenviar conversão à Meta"
+                        className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-2xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:opacity-50"
                       >
-                        Ajustar procedimentos e quantidades
+                        <Send className="h-3 w-3" strokeWidth={1.75} />
+                        {reenvio.isPending ? "Reenviando…" : "Reenviar à Meta"}
                       </button>
-                    ) : (
-                      <div className="space-y-3 rounded-2xl border border-border px-4 py-3">
-                        <ProcedimentosDoAgendamento
-                          procedimentos={ajustando}
-                          catalogo={procedures}
-                          onChange={setAjustando}
-                        />
-                        <div className="flex gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="h-9 flex-1 rounded-xl"
-                            disabled={salvarAjuste.isPending}
-                            onClick={() => setAjustando(null)}
-                          >
-                            Cancelar
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="premium"
-                            className="h-9 flex-1 rounded-xl"
-                            disabled={salvarAjuste.isPending || ajustando.length === 0}
-                            onClick={() => salvarAjuste.mutate(ajustando)}
-                          >
-                            {salvarAjuste.isPending ? "Salvando…" : "Salvar"}
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  {blocoConfirmar}
-                </>
-              ) : (
-                <>
-                  {blocoConfirmar}
-
-                  {/* Dados do paciente */}
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Paciente
-                      </h3>
-                      {/* Só editando e com ficha vinculada: sem ficha não há telefone
-                  para mandar, e o servidor recusaria de qualquer jeito. */}
-                      {isEdit && form.patientId && (
-                        <button
-                          type="button"
-                          onClick={() => reenvio.mutate()}
-                          disabled={reenvio.isPending}
-                          title="Reenviar a conversão deste agendamento à Meta. Só funciona se ela tiver saído sem telefone nem e-mail — o servidor confere antes."
-                          aria-label="Reenviar conversão à Meta"
-                          className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-2xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:opacity-50"
-                        >
-                          <Send className="h-3 w-3" strokeWidth={1.75} />
-                          {reenvio.isPending ? "Reenviando…" : "Reenviar à Meta"}
-                        </button>
-                      )}
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="patient" className="text-sm text-foreground-secondary">
-                        Nome do paciente *
-                      </Label>
-                      {modoContato ? (
-                        <>
-                          {/* Campos de texto comuns, não o combobox: o nome que veio do
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="patient" className="text-sm text-foreground-secondary">
+                      Nome do paciente *
+                    </Label>
+                    {modoContato ? (
+                      <>
+                        {/* Campos de texto comuns, não o combobox: o nome que veio do
                       WhatsApp quase nunca é o nome da pessoa, e o que se quer
                       aqui é corrigir o que está escrito — não procurar alguém.
                       Separados porque é daqui que a ficha nasce, e a Meta
                       recebe nome e sobrenome como dois hashes distintos. */}
-                          <div className="grid grid-cols-2 gap-2">
-                            <Input
-                              id="patient"
-                              value={partesDoNome.primeiro}
-                              onChange={(e) => mudarParte("primeiro", e.target.value)}
-                              placeholder="Nome"
-                              className="rounded-xl border-border"
-                            />
-                            <Input
-                              id="patient-sobrenome"
-                              aria-label="Sobrenome do paciente"
-                              value={partesDoNome.sobrenome}
-                              onChange={(e) => mudarParte("sobrenome", e.target.value)}
-                              placeholder="Sobrenome"
-                              className="rounded-xl border-border"
-                            />
-                          </div>
-                          {/* `relative tap-44` porque o texto sozinho dá 16px de alvo,
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input
+                            id="patient"
+                            value={partesDoNome.primeiro}
+                            onChange={(e) => mudarParte("primeiro", e.target.value)}
+                            placeholder="Nome"
+                            className="rounded-xl border-border"
+                          />
+                          <Input
+                            id="patient-sobrenome"
+                            aria-label="Sobrenome do paciente"
+                            value={partesDoNome.sobrenome}
+                            onChange={(e) => mudarParte("sobrenome", e.target.value)}
+                            placeholder="Sobrenome"
+                            className="rounded-xl border-border"
+                          />
+                        </div>
+                        {/* `relative tap-44` porque o texto sozinho dá 16px de alvo,
                       bem abaixo do mínimo que o resto do app já respeita. */}
-                          <button
-                            type="button"
-                            onClick={() => setBuscandoPaciente(true)}
-                            className="relative tap-44 text-xs text-coral underline-offset-2 hover:underline"
-                          >
-                            Vincular a um paciente existente
-                          </button>
-                        </>
-                      ) : (
-                        <PatientCombobox
-                          value={form.patientName ?? ""}
-                          patientId={form.patientId}
-                          onChange={({ id, name }) => {
-                            setForm((f) => ({ ...f, patientId: id, patientName: name }));
-                            // Sem ficha vinculada, o nome digitado vira as duas partes
-                            // do bloco abaixo — já preenchidas, para quem agenda só
-                            // corrigir onde a divisão automática errou.
-                            if (!id) setPartesDoNome(dividirNome(name));
-                          }}
-                          className="rounded-xl border-border"
-                        />
-                      )}
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => setBuscandoPaciente(true)}
+                          className="relative tap-44 text-xs text-coral underline-offset-2 hover:underline"
+                        >
+                          Vincular a um paciente existente
+                        </button>
+                      </>
+                    ) : (
+                      <PatientCombobox
+                        value={form.patientName ?? ""}
+                        patientId={form.patientId}
+                        onChange={({ id, name }) => {
+                          setForm((f) => ({ ...f, patientId: id, patientName: name }));
+                          // Sem ficha vinculada, o nome digitado vira as duas partes
+                          // do bloco abaixo — já preenchidas, para quem agenda só
+                          // corrigir onde a divisão automática errou.
+                          if (!id) setPartesDoNome(dividirNome(name));
+                        }}
+                        className="rounded-xl border-border"
+                      />
+                    )}
+                  </div>
 
-                    {/* De onde veio o lead. Só quando dá para saber QUEM é: paciente com
+                  {/* De onde veio o lead. Só quando dá para saber QUEM é: paciente com
                       ficha, ou um telefone válido (o do contato do chat ou o digitado
                       para a ficha nova). */}
-                    {form.patientId || contact?.phone || telefoneOk ? (
-                      <OrigemNoAgendamento
-                        patientId={form.patientId}
-                        phone={
-                          form.patientId
-                            ? null
-                            : (contact?.phone ?? (telefoneOk ? telefoneNovo : null))
-                        }
-                      />
-                    ) : (
-                      // Sempre à vista: escondido até escolher o paciente, ninguém
-                      // sabia que o campo existia.
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-foreground-secondary">Origem do lead</span>
-                        <span className="text-xs text-muted-foreground">
-                          Escolha o paciente primeiro
-                        </span>
-                      </div>
-                    )}
+                  {form.patientId || contact?.phone || telefoneOk ? (
+                    <OrigemNoAgendamento
+                      patientId={form.patientId}
+                      phone={
+                        form.patientId
+                          ? null
+                          : (contact?.phone ?? (telefoneOk ? telefoneNovo : null))
+                      }
+                    />
+                  ) : (
+                    // Sempre à vista: escondido até escolher o paciente, ninguém
+                    // sabia que o campo existia.
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-foreground-secondary">Origem do lead</span>
+                      <span className="text-xs text-muted-foreground">
+                        Escolha o paciente primeiro
+                      </span>
+                    </div>
+                  )}
 
-                    {/* NÓS Club: a pergunta que a clínica faz no balcão.
+                  {/* NÓS Club: a pergunta que a clínica faz no balcão.
                       Só ao criar — ver o comentário em `indicadoPor`. */}
-                    {!isEdit && temClub && (
-                      <div className="space-y-2 rounded-xl border border-border p-3">
-                        <label className="flex items-center justify-between gap-3">
-                          <span className="text-sm font-medium">
-                            Veio por indicação do NÓS Club?
-                          </span>
-                          <Switch
-                            checked={indicadoPor !== null}
-                            onCheckedChange={(v: boolean) =>
-                              setIndicadoPor(v ? { id: null, nome: "" } : null)
+                  {!isEdit && temClub && (
+                    <div className="space-y-2 rounded-xl border border-border p-3">
+                      <label className="flex items-center justify-between gap-3">
+                        <span className="text-sm font-medium">Veio por indicação do NÓS Club?</span>
+                        <Switch
+                          checked={indicadoPor !== null}
+                          onCheckedChange={(v: boolean) =>
+                            setIndicadoPor(v ? { id: null, nome: "" } : null)
+                          }
+                        />
+                      </label>
+                      {indicadoPor !== null && (
+                        <div className="space-y-1.5">
+                          <Label className="text-xs text-foreground-secondary">Quem indicou?</Label>
+                          <PatientCombobox
+                            value={indicadoPor.nome}
+                            patientId={indicadoPor.id ?? undefined}
+                            onChange={({ id, name }) =>
+                              setIndicadoPor({ id: id ?? null, nome: name })
                             }
+                            className="rounded-xl border-border"
                           />
-                        </label>
-                        {indicadoPor !== null && (
-                          <div className="space-y-1.5">
-                            <Label className="text-xs text-foreground-secondary">
-                              Quem indicou?
-                            </Label>
-                            <PatientCombobox
-                              value={indicadoPor.nome}
-                              patientId={indicadoPor.id ?? undefined}
-                              onChange={({ id, name }) =>
-                                setIndicadoPor({ id: id ?? null, nome: name })
-                              }
-                              className="rounded-xl border-border"
-                            />
-                            <p className="text-2xs text-muted-foreground">
-                              A indicação fica pendente e se confirma sozinha quando este
-                              atendimento for concluído.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                          <p className="text-2xs text-muted-foreground">
+                            A indicação fica pendente e se confirma sozinha quando este atendimento
+                            for concluído.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                    {/* Paciente novo: a ficha nasce daqui, então os dados que a Meta
+                  {/* Paciente novo: a ficha nasce daqui, então os dados que a Meta
                 usa para casar a conversão são pedidos AGORA — depois ninguém
                 volta para completar. Fica em bloco destacado porque é a
                 diferença entre o Lead contar e o Lead sumir. */}
-                    {pacienteNovo && (
-                      <div className="space-y-3 rounded-xl border border-coral/30 bg-coral-soft/40 p-3">
-                        <p className="text-2xs font-semibold uppercase tracking-wider text-coral">
-                          {isEdit ? "Este agendamento não tem ficha de paciente" : "Paciente novo"}
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="space-y-1.5">
-                            <Label
-                              htmlFor="novo-nome"
-                              className="text-xs text-foreground-secondary"
-                            >
-                              Nome
-                            </Label>
-                            <Input
-                              id="novo-nome"
-                              value={partesDoNome.primeiro}
-                              onChange={(e) => mudarParte("primeiro", e.target.value)}
-                              placeholder="Nome"
-                              className="rounded-xl border-border bg-white"
-                            />
-                          </div>
-                          <div className="space-y-1.5">
-                            <Label
-                              htmlFor="novo-sobrenome"
-                              className="text-xs text-foreground-secondary"
-                            >
-                              Sobrenome
-                            </Label>
-                            <Input
-                              id="novo-sobrenome"
-                              value={partesDoNome.sobrenome}
-                              onChange={(e) => mudarParte("sobrenome", e.target.value)}
-                              placeholder="Sobrenome"
-                              className="rounded-xl border-border bg-white"
-                            />
-                          </div>
+                  {pacienteNovo && (
+                    <div className="space-y-3 rounded-xl border border-coral/30 bg-coral-soft/40 p-3">
+                      <p className="text-2xs font-semibold uppercase tracking-wider text-coral">
+                        {isEdit ? "Este agendamento não tem ficha de paciente" : "Paciente novo"}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="novo-nome" className="text-xs text-foreground-secondary">
+                            Nome
+                          </Label>
+                          <Input
+                            id="novo-nome"
+                            value={partesDoNome.primeiro}
+                            onChange={(e) => mudarParte("primeiro", e.target.value)}
+                            placeholder="Nome"
+                            className="rounded-xl border-border bg-white"
+                          />
                         </div>
                         <div className="space-y-1.5">
                           <Label
-                            htmlFor="novo-telefone"
+                            htmlFor="novo-sobrenome"
                             className="text-xs text-foreground-secondary"
                           >
-                            Telefone (WhatsApp){isEdit ? "" : " *"}
+                            Sobrenome
                           </Label>
                           <Input
-                            id="novo-telefone"
-                            type="tel"
-                            inputMode="tel"
-                            value={telefoneNovo}
-                            onChange={(e) => setTelefoneNovo(e.target.value)}
-                            placeholder="(48) 99999-9999"
-                            aria-invalid={Boolean(telefoneNovo) && !telefoneOk}
-                            className="rounded-xl border-border bg-white font-mono"
+                            id="novo-sobrenome"
+                            value={partesDoNome.sobrenome}
+                            onChange={(e) => mudarParte("sobrenome", e.target.value)}
+                            placeholder="Sobrenome"
+                            className="rounded-xl border-border bg-white"
                           />
-                          <p className="text-2xs leading-4 text-muted-foreground">
-                            {telefoneNovo && !telefoneOk
-                              ? "Número incompleto — faltam dígitos do DDD ou do número."
-                              : isEdit
-                                ? "Preencher agora cria a ficha deste paciente. O Lead deste agendamento já passou, mas a conversão de quando ele for concluído passa a ser reconhecida pela Meta."
-                                : "Obrigatório: é por este número que a Meta reconhece o paciente como um Lead do seu anúncio, e é por ele que sai o lembrete da consulta."}
-                          </p>
                         </div>
                       </div>
-                    )}
-
-                    {/* Modo contato SEM número na conversa. O nome já tem campos
-                próprios acima, então aqui falta só o telefone — e ele falta
-                mesmo: foi por este caminho que nasceu uma ficha sem telefone
-                hoje, que é o bug que este campo existe para impedir. */}
-                    {faltaTelefone && !pacienteNovo && (
-                      <div className="space-y-1.5 rounded-xl border border-coral/30 bg-coral-soft/40 p-3">
+                      <div className="space-y-1.5">
                         <Label
-                          htmlFor="contato-telefone"
+                          htmlFor="novo-telefone"
                           className="text-xs text-foreground-secondary"
                         >
                           Telefone (WhatsApp){isEdit ? "" : " *"}
                         </Label>
                         <Input
-                          id="contato-telefone"
+                          id="novo-telefone"
                           type="tel"
                           inputMode="tel"
                           value={telefoneNovo}
@@ -1069,129 +1025,159 @@ export function AppointmentDrawer({
                         <p className="text-2xs leading-4 text-muted-foreground">
                           {telefoneNovo && !telefoneOk
                             ? "Número incompleto — faltam dígitos do DDD ou do número."
-                            : "Esta conversa não tem número registrado. Sem ele, o paciente não recebe lembrete e o anúncio não recebe o Lead."}
+                            : isEdit
+                              ? "Preencher agora cria a ficha deste paciente. O Lead deste agendamento já passou, mas a conversão de quando ele for concluído passa a ser reconhecida pela Meta."
+                              : "Obrigatório: é por este número que a Meta reconhece o paciente como um Lead do seu anúncio, e é por ele que sai o lembrete da consulta."}
                         </p>
                       </div>
-                    )}
+                    </div>
+                  )}
 
-                    {/* Telefone do WhatsApp, só leitura. É o número da própria conversa,
+                  {/* Modo contato SEM número na conversa. O nome já tem campos
+                próprios acima, então aqui falta só o telefone — e ele falta
+                mesmo: foi por este caminho que nasceu uma ficha sem telefone
+                hoje, que é o bug que este campo existe para impedir. */}
+                  {faltaTelefone && !pacienteNovo && (
+                    <div className="space-y-1.5 rounded-xl border border-coral/30 bg-coral-soft/40 p-3">
+                      <Label
+                        htmlFor="contato-telefone"
+                        className="text-xs text-foreground-secondary"
+                      >
+                        Telefone (WhatsApp){isEdit ? "" : " *"}
+                      </Label>
+                      <Input
+                        id="contato-telefone"
+                        type="tel"
+                        inputMode="tel"
+                        value={telefoneNovo}
+                        onChange={(e) => setTelefoneNovo(e.target.value)}
+                        placeholder="(48) 99999-9999"
+                        aria-invalid={Boolean(telefoneNovo) && !telefoneOk}
+                        className="rounded-xl border-border bg-white font-mono"
+                      />
+                      <p className="text-2xs leading-4 text-muted-foreground">
+                        {telefoneNovo && !telefoneOk
+                          ? "Número incompleto — faltam dígitos do DDD ou do número."
+                          : "Esta conversa não tem número registrado. Sem ele, o paciente não recebe lembrete e o anúncio não recebe o Lead."}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Telefone do WhatsApp, só leitura. É o número da própria conversa,
                 então já está correto — aparece para conferência porque é ele que
                 vai para a Meta, e um número errado ali é um match perdido. */}
-                    {!isEdit && contact?.phone && (
-                      <div className="space-y-1.5 rounded-xl bg-surface px-3 py-2.5">
-                        <p className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          Telefone do WhatsApp
-                        </p>
-                        <p className="font-mono text-sm text-foreground">
-                          {formatWhatsappNumber(contact.phone)}
-                        </p>
-                        <p className="text-2xs leading-4 text-muted-foreground">
-                          Confira antes de salvar: é este número que será enviado à Meta.
-                        </p>
-                      </div>
-                    )}
-                    {form.notes?.trim() || abrirObs ? (
-                      <div className="space-y-2">
-                        <Label
-                          htmlFor="notes_patient"
-                          className="text-sm text-foreground-secondary"
-                        >
-                          Observações
-                        </Label>
-                        <Textarea
-                          id="notes_patient"
-                          placeholder="Observações sobre o paciente..."
-                          rows={2}
-                          value={form.notes}
-                          onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                          className="rounded-xl border-border resize-none"
-                        />
-                      </div>
-                    ) : (
-                      /* `relative tap-44` pelo mesmo motivo do "Vincular a um
+                  {!isEdit && contact?.phone && (
+                    <div className="space-y-1.5 rounded-xl bg-surface px-3 py-2.5">
+                      <p className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Telefone do WhatsApp
+                      </p>
+                      <p className="font-mono text-sm text-foreground">
+                        {formatWhatsappNumber(contact.phone)}
+                      </p>
+                      <p className="text-2xs leading-4 text-muted-foreground">
+                        Confira antes de salvar: é este número que será enviado à Meta.
+                      </p>
+                    </div>
+                  )}
+                  {form.notes?.trim() || abrirObs ? (
+                    <div className="space-y-2">
+                      <Label htmlFor="notes_patient" className="text-sm text-foreground-secondary">
+                        Observações
+                      </Label>
+                      <Textarea
+                        id="notes_patient"
+                        placeholder="Observações sobre o paciente..."
+                        rows={2}
+                        value={form.notes}
+                        onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                        className="rounded-xl border-border resize-none"
+                      />
+                    </div>
+                  ) : (
+                    /* `relative tap-44` pelo mesmo motivo do "Vincular a um
                    paciente existente" logo acima: texto solto dá 16px de alvo. */
-                      <button
-                        type="button"
-                        onClick={() => setAbrirObs(true)}
-                        className="relative tap-44 text-xs text-coral underline-offset-2 hover:underline"
-                      >
-                        + Adicionar observação
-                      </button>
-                    )}
-                  </section>
+                    <button
+                      type="button"
+                      onClick={() => setAbrirObs(true)}
+                      className="relative tap-44 text-xs text-coral underline-offset-2 hover:underline"
+                    >
+                      + Adicionar observação
+                    </button>
+                  )}
+                </section>
 
-                  {/* Dados do atendimento */}
-                  <section className="space-y-3">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Atendimento
-                    </h3>
-                    <ProcedimentosDoAgendamento
-                      procedimentos={form.procedures ?? []}
-                      catalogo={procedures}
-                      onChange={mudarProcedimentos}
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-2">
-                        <Label className="text-sm text-foreground-secondary">Tipo</Label>
-                        <select
-                          className="w-full text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none focus:ring-2 focus:ring-pink/30"
-                          value={form.type}
-                          onChange={(e) =>
-                            setForm((f) => ({ ...f, type: e.target.value as AppointmentType }))
-                          }
-                        >
-                          {TYPE_OPTIONS.map((t) => (
-                            <option key={t} value={t}>
-                              {TYPE_LABEL[t]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-sm text-foreground-secondary">Profissional</Label>
-                        <Combobox
-                          value={form.professionalId ?? ""}
-                          onChange={handleProfessional}
-                          options={professionals.map((p) => ({ value: p.id, label: p.name }))}
-                          placeholder="Selecionar..."
-                          searchPlaceholder="Buscar profissional..."
-                          emptyText="Nenhum profissional encontrado"
-                        />
-                      </div>
-                      <div className="col-span-2 space-y-2">
-                        <Label className="text-sm text-foreground-secondary">Sala</Label>
-                        <Combobox
-                          value={form.roomId ?? ""}
-                          onChange={handleRoom}
-                          options={rooms.map((r) => ({
-                            value: r.id,
-                            // A unidade entra no rótulo: é ela que decide a unidade do
-                            // agendamento, então precisa estar visível na hora de
-                            // escolher — e não escondida no cadastro da cadeira.
-                            //
-                            // Pelas partes CRUAS, e não concatenando por cima de
-                            // `r.name`: quando a sala se chama como a unidade, o nome
-                            // saía "Cadeira · NÓS Florianópolis — NÓS Florianópolis".
-                            label: rotuloDeSala([r.chairName ?? r.name, r.roomName, r.unitName]),
-                          }))}
-                          placeholder="Selecionar..."
-                          searchPlaceholder="Buscar sala ou unidade..."
-                          emptyText="Nenhuma sala encontrada"
-                        />
-                        {/* A frase "Este agendamento entra na unidade X" saiu daqui:
+                {/* Dados do atendimento */}
+                <section className="space-y-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Atendimento
+                  </h3>
+                  <ProcedimentosDoAgendamento
+                    procedimentos={form.procedures ?? []}
+                    catalogo={procedures}
+                    onChange={mudarProcedimentos}
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <Label className="text-sm text-foreground-secondary">Tipo</Label>
+                      <select
+                        className="w-full text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none focus:ring-2 focus:ring-pink/30"
+                        value={form.type}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, type: e.target.value as AppointmentType }))
+                        }
+                      >
+                        {TYPE_OPTIONS.map((t) => (
+                          <option key={t} value={t}>
+                            {TYPE_LABEL[t]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-sm text-foreground-secondary">Profissional</Label>
+                      <Combobox
+                        value={form.professionalId ?? ""}
+                        onChange={handleProfessional}
+                        options={professionals.map((p) => ({ value: p.id, label: p.name }))}
+                        placeholder="Selecionar..."
+                        searchPlaceholder="Buscar profissional..."
+                        emptyText="Nenhum profissional encontrado"
+                      />
+                    </div>
+                    <div className="col-span-2 space-y-2">
+                      <Label className="text-sm text-foreground-secondary">Sala</Label>
+                      <Combobox
+                        value={form.roomId ?? ""}
+                        onChange={handleRoom}
+                        options={rooms.map((r) => ({
+                          value: r.id,
+                          // A unidade entra no rótulo: é ela que decide a unidade do
+                          // agendamento, então precisa estar visível na hora de
+                          // escolher — e não escondida no cadastro da cadeira.
+                          //
+                          // Pelas partes CRUAS, e não concatenando por cima de
+                          // `r.name`: quando a sala se chama como a unidade, o nome
+                          // saía "Cadeira · NÓS Florianópolis — NÓS Florianópolis".
+                          label: rotuloDeSala([r.chairName ?? r.name, r.roomName, r.unitName]),
+                        }))}
+                        placeholder="Selecionar..."
+                        searchPlaceholder="Buscar sala ou unidade..."
+                        emptyText="Nenhuma sala encontrada"
+                      />
+                      {/* A frase "Este agendamento entra na unidade X" saiu daqui:
                     a unidade já está dentro do rótulo da sala, logo acima e
                     escolhida por quem preencheu. Dizê-la de novo embaixo é a
                     mesma informação ocupando duas linhas. */}
-                      </div>
                     </div>
-                  </section>
+                  </div>
+                </section>
 
-                  {/* Data e horário */}
-                  <section className="space-y-3">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Data e Horário
-                    </h3>
-                    {/* Duas colunas no celular, três a partir do tablet.
+                {/* Data e horário */}
+                <section className="space-y-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Data e Horário
+                  </h3>
+                  {/* Duas colunas no celular, três a partir do tablet.
                 Três lado a lado num telefone dá ~95px por campo, e aí duas
                 coisas quebram: o Safari reserva uma largura mínima própria
                 para `input[type=time]`, que então transborda por cima do
@@ -1199,92 +1185,91 @@ export function AppointmentDrawer({
                 e "Confirmado" aparece cortado como "Confirma". O `min-w-0`
                 nas células e nos controles é o que autoriza encolher — sem
                 ele, item de grade não vai abaixo do próprio conteúdo. */}
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      <div className="col-span-2 space-y-2 sm:col-span-3">
-                        <Label className="text-sm text-foreground-secondary">Data</Label>
-                        <Input
-                          type="date"
-                          value={form.date}
-                          onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
-                          className="w-full min-w-0 rounded-xl border-border"
-                        />
-                      </div>
-                      <div className="min-w-0 space-y-2">
-                        <Label className="text-sm text-foreground-secondary">Início</Label>
-                        <Input
-                          type="time"
-                          value={form.startTime}
-                          onChange={(e) => mudarInicio(e.target.value)}
-                          className="w-full min-w-0 rounded-xl border-border"
-                        />
-                      </div>
-                      {/* Duração no lugar do horário de fim. O fim vira consequência,
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <div className="col-span-2 space-y-2 sm:col-span-3">
+                      <Label className="text-sm text-foreground-secondary">Data</Label>
+                      <Input
+                        type="date"
+                        value={form.date}
+                        onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+                        className="w-full min-w-0 rounded-xl border-border"
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                      <Label className="text-sm text-foreground-secondary">Início</Label>
+                      <Input
+                        type="time"
+                        value={form.startTime}
+                        onChange={(e) => mudarInicio(e.target.value)}
+                        className="w-full min-w-0 rounded-xl border-border"
+                      />
+                    </div>
+                    {/* Duração no lugar do horário de fim. O fim vira consequência,
                   não outro campo para preencher — e é isso que conserta o
                   problema antigo: mudar o início depois de escolher o
                   procedimento mantinha o fim velho, e a consulta encolhia ou
                   esticava sem ninguém ver. */}
-                      <div className="min-w-0 space-y-2">
-                        <Label className="text-sm text-foreground-secondary">Duração (min)</Label>
-                        <select
-                          className="w-full min-w-0 text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none"
-                          value={duracao}
-                          onChange={(e) => mudarDuracao(Number(e.target.value))}
-                        >
-                          {opcoesDuracao.map((min) => (
-                            <option key={min} value={min}>
-                              {min}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      {/* No celular o Status ocupa a linha inteira: é o rótulo mais
+                    <div className="min-w-0 space-y-2">
+                      <Label className="text-sm text-foreground-secondary">Duração (min)</Label>
+                      <select
+                        className="w-full min-w-0 text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none"
+                        value={duracao}
+                        onChange={(e) => mudarDuracao(Number(e.target.value))}
+                      >
+                        {opcoesDuracao.map((min) => (
+                          <option key={min} value={min}>
+                            {min}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {/* No celular o Status ocupa a linha inteira: é o rótulo mais
                   longo dos três e o único que perde sentido cortado. */}
-                      <div className="col-span-2 min-w-0 space-y-2 sm:col-span-1">
-                        <Label className="text-sm text-foreground-secondary">Status</Label>
-                        <select
-                          className="w-full min-w-0 text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none"
-                          value={form.status}
-                          onChange={(e) =>
-                            setForm((f) => ({ ...f, status: e.target.value as AppointmentStatus }))
-                          }
-                        >
-                          {/* Já concluído entra na lista só para o select ter o que
+                    <div className="col-span-2 min-w-0 space-y-2 sm:col-span-1">
+                      <Label className="text-sm text-foreground-secondary">Status</Label>
+                      <select
+                        className="w-full min-w-0 text-sm border border-border rounded-xl px-3 py-2 text-foreground bg-white focus:outline-none"
+                        value={form.status}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, status: e.target.value as AppointmentStatus }))
+                        }
+                      >
+                        {/* Já concluído entra na lista só para o select ter o que
                       exibir — sem isso ele apareceria em branco. Não é uma
                       opção nova: quem ainda não concluiu não a vê. */}
-                          {(form.status === "completed"
-                            ? [...STATUS_OPTIONS, "completed" as AppointmentStatus]
-                            : STATUS_OPTIONS
-                          ).map((s) => (
-                            <option key={s} value={s}>
-                              {STATUS_LABEL[s]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                        {(form.status === "completed"
+                          ? [...STATUS_OPTIONS, "completed" as AppointmentStatus]
+                          : STATUS_OPTIONS
+                        ).map((s) => (
+                          <option key={s} value={s}>
+                            {STATUS_LABEL[s]}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  </section>
+                  </div>
+                </section>
 
-                  {/* Avisos por WhatsApp, recolhida.
+                {/* Avisos por WhatsApp, recolhida.
               Desceu para o fim porque é acompanhamento, não preenchimento —
               e agora começa fechada porque são três linhas que ninguém
               preenche: elas só contam se o Brevo mandou. Abertas, gastavam um
               terço da rolagem do formulário para dizer "pendente" três vezes. */}
-                  {isEdit && (
-                    <Recolhivel titulo="Avisos por WhatsApp">
-                      <div className="rounded-xl border border-border divide-y divide-surface-muted px-3">
-                        <AvisosDeWhatsapp notifications={appointment?.notifications} />
-                      </div>
-                    </Recolhivel>
-                  )}
-                </>
-              )}
+                {isEdit && (
+                  <Recolhivel titulo="Avisos por WhatsApp">
+                    <div className="rounded-xl border border-border divide-y divide-surface-muted px-3">
+                      <AvisosDeWhatsapp notifications={appointment?.notifications} />
+                    </div>
+                  </Recolhivel>
+                )}
+              </>
+            )}
 
-              {/* A seção Financeiro saiu daqui. O valor previsto continua vindo do
+            {/* A seção Financeiro saiu daqui. O valor previsto continua vindo do
               procedimento escolhido (ver `handleProcedure`) e continua servindo
               de sugestão na confirmação — só não é mais um campo para preencher
               semanas antes de existir cobrança. O interruptor de recebimento foi
               junto, para dentro do ConfirmCompletion, onde a decisão cabe. */}
-            </div>
           </div>
 
           {/* O resumo é o SEGUNDO no DOM e sobe por `order` no celular.
@@ -1292,12 +1277,16 @@ export function AppointmentDrawer({
               vez do campo do paciente, e quem usa teclado tabularia por três
               links antes de conseguir editar.
 
-              No celular ele fica em cima — foi o pedido — mas limitado a 38dvh
-              com rolagem própria: assim o "Confirmar atendimento", que é o
-              gesto mais frequente do dia, continua a uma rolagem curta em vez
-              de ser empurrado uma tela inteira para baixo. */}
+              No celular ele fica em cima na leitura — foi o pedido. Editando,
+              desce para depois do formulário: quem abriu para mudar o horário
+              precisa dos campos, não de rolar o histórico antes deles. */}
           {resumo && (
-            <aside className="order-first min-h-0 max-h-[38svh] max-lg:group-data-[teclado]/area:hidden shrink-0 overflow-y-auto overscroll-contain border-b border-border bg-surface/50 p-4 lg:order-last lg:max-h-none lg:w-[400px] lg:border-b-0 lg:border-l lg:p-5">
+            <aside
+              className={cn(
+                "shrink-0 border-border bg-surface/50 p-4 lg:order-last lg:min-h-0 lg:w-[400px] lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:border-l lg:border-t-0 lg:p-5",
+                modoLeitura ? "order-first border-b" : "order-last border-t",
+              )}
+            >
               {resumo}
             </aside>
           )}
@@ -1326,7 +1315,7 @@ export function AppointmentDrawer({
             horário ou outra sala.
           </p>
         )}
-        <div className="flex shrink-0 gap-3 border-t border-border px-6 py-4 group-data-[teclado]/area:py-2.5">
+        <div className="sticky bottom-0 z-20 flex shrink-0 gap-3 border-t border-border bg-white px-6 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 lg:static lg:py-4">
           {modoLeitura ? (
             <>
               <Button variant="outline" onClick={onClose} className="flex-1 rounded-xl">
