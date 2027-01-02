@@ -638,6 +638,8 @@ export const simularAtendimento = createServerFn({ method: "POST" })
       motivo?: string;
       /** `caso`: o título da foto de antes e depois que iria junto. */
       enviados: { texto: string; esperaMs: number; caso?: string | null }[];
+      /** O que ela encaminharia para a equipe nesta resposta. */
+      duvida?: string;
       /** O agente está desligado — a tela precisa dizer que isto é prévia. */
       desligado: boolean;
     }> => {
@@ -654,6 +656,7 @@ export const simularAtendimento = createServerFn({ method: "POST" })
         respondeu: !!json.respondeu,
         motivo: json.motivo ?? undefined,
         enviados: json.enviados ?? [],
+        duvida: json.duvida || undefined,
         desligado: !!json.desligado,
       };
     },

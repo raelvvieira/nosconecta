@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { simularAtendimento } from "@/lib/agente-ia/agente.functions";
 import { useUnitSelection } from "@/lib/settings/unit-context";
 import { Bloco } from "./campos";
@@ -58,7 +59,11 @@ export function Testar({
   const [unidade, setUnidade] = useState("");
   const { isAdmin } = useUnitSelection();
   const { data: porUnidade } = useLunaPorUnidade(isAdmin && !publicoFixo);
-  const [aviso, setAviso] = useState<{ motivo?: string; desligado: boolean } | null>(null);
+  const [aviso, setAviso] = useState<{
+    motivo?: string;
+    duvida?: string;
+    desligado: boolean;
+  } | null>(null);
 
   const rodar = async () => {
     const mensagem = texto.trim();
@@ -78,7 +83,11 @@ export function Testar({
           unidade: unidade || undefined,
         },
       });
-      setAviso({ motivo: r.respondeu ? undefined : r.motivo, desligado: r.desligado });
+      setAviso({
+        motivo: r.respondeu ? undefined : r.motivo,
+        duvida: r.duvida,
+        desligado: r.desligado,
+      });
       if (r.respondeu) {
         setConversa((c) => [
           ...c,
@@ -105,13 +114,17 @@ export function Testar({
             { unitId: "", nome: porUnidade.principal },
             ...porUnidade.unidades.map(({ unitId, nome }) => ({ unitId, nome })),
           ].map((u) => (
-            <Button
+            <button
               key={u.unitId}
-              size="sm"
-              variant={unidade === u.unitId ? "default" : "outline"}
+              type="button"
               aria-pressed={unidade === u.unitId}
               disabled={simulando}
-              className="rounded-full"
+              className={cn(
+                "min-h-9 rounded-full border px-3.5 text-sm transition-colors",
+                unidade === u.unitId
+                  ? "border-foreground bg-foreground text-white"
+                  : "border-border/70 text-muted-foreground hover:text-foreground",
+              )}
               onClick={() => {
                 setUnidade(u.unitId);
                 setConversa([]);
@@ -119,7 +132,7 @@ export function Testar({
               }}
             >
               {u.nome}
-            </Button>
+            </button>
           ))}
         </div>
       )}
@@ -211,6 +224,12 @@ export function Testar({
           {simulando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
         </Button>
       </div>
+
+      {aviso?.duvida && (
+        <p className="mt-4 rounded-xl bg-warning-soft px-3 py-2 text-sm">
+          <strong>A equipe receberia:</strong> {aviso.duvida}
+        </p>
+      )}
 
       {aviso?.desligado && (
         <p className="mt-4 rounded-xl bg-surface px-3 py-2 text-xs leading-5 text-foreground-secondary">

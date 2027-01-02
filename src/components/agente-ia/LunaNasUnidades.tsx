@@ -86,10 +86,11 @@ function Unidade({
 
   return (
     <Bloco
-      titulo={`Atendimento na ${u.nome}`}
+      titulo={u.nome}
+      className="min-w-0"
       descricao="Vale só para as conversas do número desta unidade. Ela não marca horário: pergunta a dentista e passa o pedido para a equipe."
       acao={
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex shrink-0 items-center gap-2 text-sm">
           {u.ligada ? "Ligada" : "Desligada"}
           <Switch
             checked={u.ligada}
@@ -100,7 +101,7 @@ function Unidade({
         </label>
       }
     >
-      <div className="grid gap-4">
+      <div className="grid gap-4 [&>*]:min-w-0">
         <div>
           <p className="text-sm font-medium">Dentistas que ela oferece</p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -145,7 +146,7 @@ function Unidade({
           onMudar={(soParaNaoPaciente) => gravar.mutate({ soParaNaoPaciente })}
         />
         <Campo
-          rotulo="Fica quieta depois que a equipe fala"
+          rotulo="Pausa com a equipe"
           sufixo="horas"
           valor={u.horasDaEquipe}
           dica="Conta da última mensagem da equipe na conversa. Passado o tempo, ela volta a responder."

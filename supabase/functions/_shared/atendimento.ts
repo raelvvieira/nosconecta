@@ -305,6 +305,8 @@ export interface Dependencias {
 export interface ResultadoDoAtendimento {
   respondeu: boolean;
   motivo?: string;
+  /** O que ela encaminhou para a equipe nesta resposta. */
+  duvida?: string;
   pedacos: string[];
 }
 
@@ -676,7 +678,10 @@ export async function atender(
   let duvidaNova = "";
   // A que já estava esperando. Lida da sessão porque é ela que muda a instrução
   // — sem isso a Luna encaminharia a mesma pergunta a cada mensagem.
-  const duvidaPendente = String(sessao.duvida_pendente ?? "").trim() || null;
+  // Na simulação não: todas dividem a mesma sessão, e a dúvida de um teste
+  // ficaria valendo para os seguintes.
+  const duvidaPendente =
+    deps.ignorarInterruptor === true ? null : String(sessao.duvida_pendente ?? "").trim() || null;
   // A cidade que ela já confirmou nesta conversa. Lida da sessão porque é ela
   // que decide QUAIS horários entram na instrução — precisa estar em mãos antes
   // de montar a instrução, não depois da resposta.
@@ -738,10 +743,13 @@ export async function atender(
       { falhas: Number(agente.failure_count ?? 0), abertoAte: agente.circuit_open_until ?? null },
       agora,
     );
-    await supabase
-      .from("ai_agents")
-      .update({ failure_count: novo.falhas, circuit_open_until: novo.abertoAte })
-      .eq("id", agente.id);
+    // Teste que falha não pausa o atendimento de verdade.
+    if (!ehSimulacao) {
+      await supabase
+        .from("ai_agents")
+        .update({ failure_count: novo.falhas, circuit_open_until: novo.abertoAte })
+        .eq("id", agente.id);
+    }
     await registrar(supabase, ownerId, sessao.id, {
       direction: "ignorada",
       content: null,
@@ -892,7 +900,8 @@ export async function atender(
   // No número de outra unidade o pedido de horário sai pela dúvida. Se já havia
   // uma esperando, ele entra JUNTO: perdê-lo seria perder a consulta.
   const juntar = !!daUnidade && !!duvidaPendente && !duvidaPendente.includes(duvidaNova);
-  if (duvidaNova && (!duvidaPendente || juntar)) {
+  const duvidaDita = duvidaNova || undefined;
+  if (duvidaNova && !ehSimulacao && (!duvidaPendente || juntar)) {
     if (juntar) duvidaNova = `${duvidaPendente}\n${duvidaNova}`;
     const { error } = await supabase
       .from("ai_agent_sessions")
@@ -1066,7 +1075,7 @@ export async function atender(
     await cancelarRecuperacao(supabase, sessao.id, "já agendou");
   }
 
-  return { respondeu: true, pedacos: enviados };
+  return { respondeu: true, pedacos: enviados, duvida: duvidaDita };
 }
 
 /**
