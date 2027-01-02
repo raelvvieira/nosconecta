@@ -88,6 +88,11 @@ conferir(
 
 const secao = secaoDaLunaNaUnidade("Unidade Sul", ["Ana", "Bia", "Cris"]);
 conferir("oferece as dentistas", secao.includes("Ana, Bia ou Cris"), true);
+conferir(
+  "responde quem pergunta de horário",
+  secao.includes("quem vê os horários é a equipe"),
+  true,
+);
 conferir("não marca horário", secao.includes("NÃO marca"), true);
 conferir(
   "sem dentista, não cita nome",
