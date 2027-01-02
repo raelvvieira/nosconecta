@@ -132,14 +132,17 @@ export async function aClinicaJaFalou(
   supabase: any,
   ownerId: string,
   conversationId: string,
+  /** Só de quando em diante. Ausente = a conversa inteira. */
+  desde?: Date | null,
 ): Promise<boolean> {
-  const { data, error } = await supabase
+  let consulta = supabase
     .from("wa_messages")
     .select("crm_message_id")
     .eq("owner_id", ownerId)
     .eq("crm_conversation_id", conversationId)
-    .eq("from_me", true)
-    .limit(1);
+    .eq("from_me", true);
+  if (desde) consulta = consulta.gte("sent_at", desde.toISOString());
+  const { data, error } = await consulta.limit(1);
 
   // Falha fechada: erro de leitura conta como "já falou", e isso CALA a IA.
   // Um banco instável não pode virar a IA entrando no meio de um atendimento

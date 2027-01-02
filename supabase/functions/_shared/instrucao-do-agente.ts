@@ -113,6 +113,13 @@ export interface ProcedimentoDoAgente {
    * como preço é uma promessa que a clínica não fez.
    */
   aPartirDe?: boolean;
+  /** O teto da faixa, quando o valor vai de um número a outro. */
+  precoAte?: number | null;
+  /** Dito junto do valor: "em 3x, ou R$ 700 no Pix". */
+  condicao?: string | null;
+  /** A unidade desta conversa não tem preço próprio para isto: o valor é o da
+   *  unidade principal. Ver `luna-da-unidade.ts`. */
+  precoDeOutraUnidade?: boolean;
   /** As variações do produto, cada uma com o seu preço (16/12). */
   variantes?: { nome: string; preco: number; duracaoMinutos?: number | null }[];
   /** O que a clínica escreveu sobre o produto, na base de Produtos. */
@@ -235,6 +242,9 @@ export interface EntradaDaInstrucao {
   responsavel?: string | null;
   /** O nome da assistente (`ai_agents.name`, "Luna" na NÓS). */
   assistente?: string | null;
+  /** O que muda no número de outra unidade (`secaoDaLunaNaUnidade`). Ausente
+   *  na conversa do número principal, e a instrução fica como era. */
+  daUnidade?: string | null;
 }
 
 export interface UnidadeDaClinica {
@@ -596,11 +606,17 @@ export function tabelaDePrecos(
       const d = v.duracaoMinutos ? ` · ${v.duracaoMinutos} min` : "";
       return `  - ${v.nome}: ${precoEmReais(v.preco)}${d}`;
     });
+    const referencia = p.precoDeOutraUnidade ? " · valor de referência" : "";
     if (p.preco === null || p.preco === undefined || p.preco <= 0) {
-      return [`- ${p.nome}${dur}, nestas opções:`, ...variantes];
+      return [`- ${p.nome}${dur}, nestas opções${referencia}:`, ...variantes];
     }
-    const valor = p.aPartirDe ? `a partir de ${precoEmReais(p.preco)}` : precoEmReais(p.preco);
-    return [`- ${p.nome}: ${valor}${dur}`, ...variantes];
+    const valor = p.precoAte
+      ? `de ${precoEmReais(p.preco)} a ${precoEmReais(p.precoAte)}, conforme a avaliação`
+      : p.aPartirDe
+        ? `a partir de ${precoEmReais(p.preco)}`
+        : precoEmReais(p.preco);
+    const condicao = p.condicao ? ` (${p.condicao})` : "";
+    return [`- ${p.nome}: ${valor}${condicao}${dur}${referencia}`, ...variantes];
   });
   const partes = [
     "## Preços que você pode informar",
@@ -618,6 +634,13 @@ export function tabelaDePrecos(
       'Onde está escrito "a partir de", esse é o valor MÍNIMO: o final depende da',
       'avaliação. Diga "a partir de" também, nunca o número sozinho, e nunca',
       "prometa que vai ficar nesse valor.",
+    );
+  }
+  if (procedimentos.some((p) => p.precoDeOutraUnidade)) {
+    partes.push(
+      "",
+      'Onde está escrito "valor de referência", diga o valor e que a equipe desta',
+      'unidade confirma. Não use a expressão "valor de referência" com a pessoa.',
     );
   }
   // O que a clínica escreveu sobre cada produto, na base de Produtos. Só os
@@ -653,6 +676,9 @@ export function tabelaDePrecos(
       `Todos estes valores podem ser pagos ${parcelamento.trim()}. Informe isso`,
       "junto do valor, não depois.",
     );
+    if (procedimentos.some((p) => p.condicao)) {
+      partes.push("Quando a linha do preço traz a própria forma de pagamento, vale a da linha.");
+    }
   }
   return partes.join("\n");
 }
@@ -1248,6 +1274,7 @@ export function montarInstrucao({
   ofertas,
   ofertasOpcoes,
   conhecimentoDaOferta,
+  daUnidade,
 }: EntradaDaInstrucao): string {
   // As variáveis de identidade da MD ({{ASSISTENTE}}, {{CONSULTORIO}},
   // {{RESPONSAVEL}}…) são trocadas aqui, antes de a instrução ir para a IA. Uma
@@ -1393,6 +1420,7 @@ export function montarInstrucao({
   // esta seção é o que diz que passar UMA DÚVIDA não é passar a conversa. Lida
   // depois da regra, a distinção chegaria tarde.
   partes.push("", secaoDaDuvidaEncaminhada(duvidaPendente));
+  if (daUnidade) partes.push("", daUnidade);
 
   partes.push(
     "",

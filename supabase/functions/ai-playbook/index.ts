@@ -897,6 +897,8 @@ async function handleSimular(
   ofertaEmFoco?: string,
   /** O rascunho do manual, no banco de testes. Ausente = o manual gravado. */
   manual?: string,
+  /** A unidade do número simulado. Ausente = o principal. */
+  unidade?: string,
 ) {
   const enviados: { texto: string; esperaMs: number; caso?: string | null }[] = [];
   const agente = await garantirAgente(ownerId);
@@ -944,6 +946,7 @@ async function handleSimular(
       publicoDaSimulacao: publico,
       ofertaEmFocoDaSimulacao: ofertaEmFoco,
       manualDaSimulacao: manual,
+      unidadeDaSimulacao: unidade,
     },
     {
       conversationId: `simulacao-${ownerId}`,
@@ -983,17 +986,27 @@ Deno.serve(async (req) => {
   const barrado = soOSistema(req);
   if (barrado) return barrado;
   try {
-    const { ownerId, action, texto, conversationId, historico, publico, ofertaEmFoco, manual } =
-      (await req.json()) as {
-        ownerId?: string;
-        action?: string;
-        texto?: string;
-        conversationId?: string;
-        historico?: { deQuem: "clinica" | "paciente"; texto: string }[];
-        publico?: "atendimento" | "paciente_modelo" | "mentoria";
-        ofertaEmFoco?: string;
-        manual?: string;
-      };
+    const {
+      ownerId,
+      action,
+      texto,
+      conversationId,
+      historico,
+      publico,
+      ofertaEmFoco,
+      manual,
+      unidade,
+    } = (await req.json()) as {
+      ownerId?: string;
+      action?: string;
+      texto?: string;
+      conversationId?: string;
+      historico?: { deQuem: "clinica" | "paciente"; texto: string }[];
+      publico?: "atendimento" | "paciente_modelo" | "mentoria";
+      ofertaEmFoco?: string;
+      manual?: string;
+      unidade?: string;
+    };
     if (!ownerId || !action) {
       return new Response(JSON.stringify({ error: "ownerId e action são obrigatórios" }), {
         status: 400,
@@ -1030,6 +1043,7 @@ Deno.serve(async (req) => {
           : undefined,
         typeof ofertaEmFoco === "string" ? ofertaEmFoco.slice(0, 64) : undefined,
         typeof manual === "string" && manual.trim() ? manual.slice(0, 600_000) : undefined,
+        typeof unidade === "string" && unidade ? unidade.slice(0, 64) : undefined,
       );
     else if (action === "sugerir") {
       if (!conversationId) {

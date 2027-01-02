@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { simularAtendimento } from "@/lib/agente-ia/agente.functions";
+import { useUnitSelection } from "@/lib/settings/unit-context";
 import { Bloco } from "./campos";
+import { useLunaPorUnidade } from "./LunaNasUnidades";
 
 /**
  * A simulação.
@@ -52,6 +54,10 @@ export function Testar({
   // horário, dizer o nome, pagar).
   const [conversa, setConversa] = useState<Fala[]>([]);
   const [pacienteModelo, setPacienteModelo] = useState(false);
+  // O número que a pessoa teria chamado. Vazio = o principal.
+  const [unidade, setUnidade] = useState("");
+  const { isAdmin } = useUnitSelection();
+  const { data: porUnidade } = useLunaPorUnidade(isAdmin && !publicoFixo);
   const [aviso, setAviso] = useState<{ motivo?: string; desligado: boolean } | null>(null);
 
   const rodar = async () => {
@@ -67,8 +73,9 @@ export function Testar({
         data: {
           texto: mensagem,
           historico,
-          publico: publicoFixo ?? (pacienteModelo ? "paciente_modelo" : undefined),
+          publico: publicoFixo ?? (pacienteModelo && !unidade ? "paciente_modelo" : undefined),
           ofertaEmFoco,
+          unidade: unidade || undefined,
         },
       });
       setAviso({ motivo: r.respondeu ? undefined : r.motivo, desligado: r.desligado });
@@ -92,10 +99,38 @@ export function Testar({
 
   const conteudo = (
     <>
+      {!!porUnidade?.unidades.length && !publicoFixo && (
+        <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Número simulado">
+          {[
+            { unitId: "", nome: porUnidade.principal },
+            ...porUnidade.unidades.map(({ unitId, nome }) => ({ unitId, nome })),
+          ].map((u) => (
+            <Button
+              key={u.unitId}
+              size="sm"
+              variant={unidade === u.unitId ? "default" : "outline"}
+              aria-pressed={unidade === u.unitId}
+              disabled={simulando}
+              className="rounded-full"
+              onClick={() => {
+                setUnidade(u.unitId);
+                setConversa([]);
+                setAviso(null);
+              }}
+            >
+              {u.nome}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         {publicoFixo ? (
           <span className="text-xs text-muted-foreground">
             Conversa simulada com esta oferta em foco.
+          </span>
+        ) : unidade ? (
+          <span className="text-xs text-muted-foreground">
+            Como ela responde no número desta unidade.
           </span>
         ) : (
           <label className="flex items-center gap-2 text-xs">

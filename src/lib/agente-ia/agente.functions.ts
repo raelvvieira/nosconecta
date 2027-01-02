@@ -622,6 +622,8 @@ export const simularAtendimento = createServerFn({ method: "POST" })
       publico?: "atendimento" | "paciente_modelo" | "mentoria";
       /** A oferta em foco (id), ou "" para nenhuma. Ausente = o normal. */
       ofertaEmFoco?: string;
+      /** A unidade do número simulado. Ausente = o principal. */
+      unidade?: string;
     }) => {
       if (!input.texto?.trim()) throw new Error("Escreva uma mensagem para simular.");
       return input;
@@ -646,6 +648,7 @@ export const simularAtendimento = createServerFn({ method: "POST" })
         historico: data.historico ?? [],
         publico: data.publico,
         ofertaEmFoco: data.ofertaEmFoco,
+        unidade: data.unidade,
       });
       return {
         respondeu: !!json.respondeu,

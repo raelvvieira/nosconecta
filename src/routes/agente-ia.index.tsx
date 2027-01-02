@@ -23,6 +23,7 @@ import { NomeDaAssistente } from "@/components/agente-ia/NomeDaAssistente";
 import { ManualDaLuna } from "@/components/agente-ia/ManualDaLuna";
 import { ListaDeOfertas } from "@/components/agente-ia/ofertas/ListaDeOfertas";
 import { ComQuemFala } from "@/components/agente-ia/ComQuemFala";
+import { LunaNasUnidades } from "@/components/agente-ia/LunaNasUnidades";
 import { Ritmo } from "@/components/agente-ia/Ritmo";
 import { Testar } from "@/components/agente-ia/Testar";
 import { ConsumoDaIa } from "@/components/agente-ia/ConsumoDaIa";
@@ -289,6 +290,7 @@ function AgentePage() {
                 <div className="grid gap-4">
                   {estado && <NomeDaAssistente nome={estado.nome} />}
                   <ComQuemFala />
+                  {isAdmin && <LunaNasUnidades />}
                   <Ritmo />
                 </div>
                 <ManualDaLuna />

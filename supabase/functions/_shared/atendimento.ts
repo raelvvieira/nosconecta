@@ -20,6 +20,14 @@ import { unidadesDaClinica } from "./evolution-api.ts";
 import { memoriaDaPessoa } from "./memoria.ts";
 import { catalogoDaLuna } from "./catalogo-de-produtos.ts";
 import {
+  catalogoDaUnidade,
+  equipeFalouHaPouco,
+  lunaDaUnidade,
+  type LunaDaUnidade,
+  precosDaUnidade,
+  secaoDaLunaNaUnidade,
+} from "./luna-da-unidade.ts";
+import {
   campanhaDoBanco,
   condicoesDoBanco,
   type Campanha,
@@ -266,6 +274,8 @@ export interface Dependencias {
    * exemplo). Só a simulação passa isto; nada é gravado na sessão.
    */
   publicoDaSimulacao?: Publico;
+  /** Na tela Testar: a unidade do número simulado. Ausente = o principal. */
+  unidadeDaSimulacao?: string | null;
   /** Na tela Testar: a oferta em foco escolhida ("" = nenhuma). Não grava. */
   ofertaEmFocoDaSimulacao?: string | null;
   /**
@@ -341,8 +351,31 @@ export async function atender(
     );
   }
 
-  const soDeAnuncio = agente.so_de_anuncio !== false;
-  const soSemHistorico = agente.so_sem_historico !== false;
+  // ── Por qual número esta conversa chegou ────────────────────────────────
+  //
+  // Só consulta as unidades quando a conversa tem marca: a do número principal
+  // não paga consulta nenhuma e segue exatamente como sempre. Na simulação, a
+  // unidade é a que a tela escolheu.
+  const unidadesDoDono = marcaDaConversa(entrada.conversationId)
+    ? await unidadesDaClinica(supabase, ownerId)
+    : null;
+  const unidadeDoNumero =
+    deps.ignorarInterruptor === true
+      ? (deps.unidadeDaSimulacao ?? null)
+      : unidadesDoDono
+        ? unidadeDaConversa(entrada.conversationId, unidadesDoDono.todas, unidadesDoDono.principal)
+        : null;
+  const daUnidade = unidadeDoNumero
+    ? await lunaDaUnidade(supabase, ownerId, unidadeDoNumero)
+    : null;
+  if (deps.ignorarInterruptor === true && unidadeDoNumero && !daUnidade) {
+    return { respondeu: false, motivo: "esta unidade ainda não foi configurada", pedacos: [] };
+  }
+
+  const soDeAnuncio = daUnidade ? daUnidade.soDeAnuncio : agente.so_de_anuncio !== false;
+  // No número de outra unidade ela atende também quem já conversou: o que a
+  // cala é a equipe ter falado há pouco, e não o histórico inteiro.
+  const soSemHistorico = daUnidade ? true : agente.so_sem_historico !== false;
 
   // ── De qual anúncio esta pessoa veio ────────────────────────────────────
   //
@@ -426,8 +459,20 @@ export async function atender(
   if (entrada.semHistorico === undefined && soSemHistorico) {
     semHistorico =
       !!sessao.last_outbound_at ||
-      !(await aClinicaJaFalou(supabase, ownerId, entrada.conversationId));
+      !(await aClinicaJaFalou(
+        supabase,
+        ownerId,
+        entrada.conversationId,
+        daUnidade ? new Date(agora.getTime() - daUnidade.horasDaEquipe * 3_600_000) : null,
+      ));
   }
+  // Na unidade, "a equipe assumiu" tem prazo: quem foi atendido meses atrás e
+  // volta a escrever é atendido de novo.
+  const humanoAssumiuEm = !daUnidade
+    ? (sessao.human_took_over_at ?? null)
+    : equipeFalouHaPouco(sessao, daUnidade.horasDaEquipe, agora)
+      ? (sessao.human_took_over_at ?? sessao.equipe_falou_em)
+      : null;
 
   // ── É a minha própria resposta voltando? ────────────────────────────────
   //
@@ -458,11 +503,6 @@ export async function atender(
     ecoDaPropriaIa = (figurinha ?? []).length > 0;
   }
 
-  // Só consulta as unidades quando a conversa tem marca: a do número
-  // principal (todas, hoje) não paga consulta nenhuma.
-  const unidadesDoDono = marcaDaConversa(entrada.conversationId)
-    ? await unidadesDaClinica(supabase, ownerId)
-    : null;
   const decisao = decidirSeResponde(
     {
       // Ver `ignorarInterruptor` em `Dependencias`: só a simulação da tela
@@ -473,19 +513,28 @@ export async function atender(
       // existiam, e uma linha antiga traz `undefined`. Com `!!` o filtro
       // nasceria DESLIGADO justamente na clínica que já tinha agente — o
       // contrário do que a migration promete com `DEFAULT true`.
-      soParaNaoPaciente: agente.so_para_nao_paciente !== false,
-      soParaConversaNova: agente.so_para_conversa_nova !== false,
+      soParaNaoPaciente: daUnidade
+        ? daUnidade.soParaNaoPaciente
+        : agente.so_para_nao_paciente !== false,
+      soParaConversaNova: daUnidade
+        ? daUnidade.soParaConversaNova
+        : agente.so_para_conversa_nova !== false,
       soDeAnuncio,
       soSemHistorico,
     },
-    { humanoAssumiuEm: sessao.human_took_over_at ?? null },
+    { humanoAssumiuEm },
     {
       conteudo: entrada.conteudo,
       // A simulação da tela não é de número nenhum. Na conversa de verdade, o
       // número de uma unidade só tem Luna quando ela foi ligada lá.
       numeroSemLuna:
         deps.ignorarInterruptor !== true &&
-        lunaParadaNesteNumero(entrada.conversationId, agente.luna_nas_unidades, unidadesDoDono),
+        // Ligada lá, mas sem a configuração da unidade: calada também. Ela
+        // responderia com os preços da principal.
+        (lunaParadaNesteNumero(entrada.conversationId, agente.luna_nas_unidades, unidadesDoDono) ||
+          (unidadeDoNumero !== null &&
+            unidadeDoNumero !== unidadesDoDono?.principal &&
+            !daUnidade)),
       daClinica: entrada.daClinica,
       privada: entrada.privada,
       ehGrupo: !!entrada.ehGrupo,
@@ -604,7 +653,13 @@ export async function atender(
 
   await supabase
     .from("ai_agent_sessions")
-    .update({ last_inbound_at: agora.toISOString(), updated_at: agora.toISOString() })
+    .update({
+      last_inbound_at: agora.toISOString(),
+      updated_at: agora.toISOString(),
+      // O prazo da equipe passou e a conversa volta a ser da Luna. Sem limpar a
+      // marca, a conferência feita antes de cada envio a calaria de novo.
+      ...(daUnidade && sessao.human_took_over_at ? { human_took_over_at: null } : {}),
+    })
     .eq("id", sessao.id);
 
   let texto: string;
@@ -656,8 +711,9 @@ export async function atender(
         anuncio,
         sessao.id,
         duvidaPendente,
-        unidadeDaSessao,
+        daUnidade ? daUnidade.unidadeId : unidadeDaSessao,
         publico,
+        daUnidade,
       );
       texto = r.texto;
       bolhas = r.bolhas;
@@ -832,7 +888,12 @@ export async function atender(
   // Só a PRIMEIRA fica guardada. Já havendo uma esperando, a instrução já disse
   // para ela não encaminhar de novo; se encaminhou mesmo assim, sobrescrever
   // apagaria a pergunta que alguém ainda não respondeu.
-  if (duvidaNova && !duvidaPendente) {
+  //
+  // No número de outra unidade o pedido de horário sai pela dúvida. Se já havia
+  // uma esperando, ele entra JUNTO: perdê-lo seria perder a consulta.
+  const juntar = !!daUnidade && !!duvidaPendente && !duvidaPendente.includes(duvidaNova);
+  if (duvidaNova && (!duvidaPendente || juntar)) {
+    if (juntar) duvidaNova = `${duvidaPendente}\n${duvidaNova}`;
     const { error } = await supabase
       .from("ai_agent_sessions")
       .update({
@@ -983,7 +1044,13 @@ export async function atender(
   if (pagamentoInformado && deps.ignorarInterruptor !== true) {
     // Pagamento em análise não recebe follow-up: quem responde é a equipe.
     await cancelarRecuperacao(supabase, sessao.id, "pagamento informado, em análise");
-  } else if (agente.mode === "ia" && !vagaFechadaAqui && deps.ignorarInterruptor !== true) {
+  } else if (
+    agente.mode === "ia" &&
+    !vagaFechadaAqui &&
+    // A retomada escreve com o manual e os preços da principal.
+    !daUnidade &&
+    deps.ignorarInterruptor !== true
+  ) {
     await iniciarRecuperacao(supabase, {
       agente,
       ownerId,
@@ -1090,6 +1157,8 @@ export async function instrucaoDaLuna(
   ofertaEmFocoDaSimulacao?: string | null,
   /** No banco de testes: o rascunho do manual, no lugar do gravado. */
   manualDaSimulacao?: string | null,
+  /** A conversa é do número de outra unidade. Ver `luna-da-unidade.ts`. */
+  daUnidade?: LunaDaUnidade | null,
 ): Promise<InstrucaoMontada> {
   const { data: playbook } = await supabase
     .from("ai_sales_playbooks")
@@ -1100,7 +1169,13 @@ export async function instrucaoDaLuna(
   // A base de Produtos inteira (16/12): todo produto ativo com preço, com as
   // variações e o que a clínica escreveu sobre ele. Desativar o produto é o
   // jeito de tirar da conversa. Ver `catalogo-de-produtos.ts`.
-  const procedimentos = await catalogoDaLuna(supabase, ownerId);
+  const catalogoDaClinica = await catalogoDaLuna(supabase, ownerId);
+  const procedimentos = daUnidade
+    ? catalogoDaUnidade(
+        catalogoDaClinica,
+        await precosDaUnidade(supabase, ownerId, daUnidade.unidadeId),
+      )
+    : catalogoDaClinica;
 
   // As unidades ATIVAS com endereço, e não só o nome da principal: é daqui que
   // sai a resposta para "onde vocês ficam?", que a Luna não sabia dar.
@@ -1108,12 +1183,18 @@ export async function instrucaoDaLuna(
   // O `id` entra na leitura desde 19/10: é dele que sai o catálogo de códigos
   // (`U1`, `U2`) com que a Luna diz de que cidade a pessoa é, e é por ele que a
   // agenda sabe quais horários pode oferecer.
-  const { data: unidades } = await supabase
+  const { data: todasAsUnidades } = await supabase
     .from("clinic_units")
     .select("*")
     .eq("owner_id", ownerId)
     .eq("active", true)
     .order("is_default", { ascending: false });
+  // No número de uma unidade só existe ela: um endereço, nenhuma pergunta de
+  // cidade.
+  const unidades = daUnidade
+    ? // deno-lint-ignore no-explicit-any
+      (todasAsUnidades ?? []).filter((u: any) => String(u.id) === daUnidade.unidadeId)
+    : todasAsUnidades;
   // deno-lint-ignore no-explicit-any
   const listaDeUnidades: UnidadeDaClinica[] = (unidades ?? []).map((u: any) => ({
     id: String(u.id ?? ""),
@@ -1203,7 +1284,10 @@ export async function instrucaoDaLuna(
         // cidade para quem disse onde mora é exatamente o erro a evitar.
         { id: palpite.id, nome: palpite.nome, confirmada: !!declarada?.unidade }
       : null;
-  const horarios = await horariosParaOferecer(supabase, ownerId, agora, cidadeDaAgenda);
+  // Na outra unidade ela não marca: `null` é "não consultei a agenda".
+  const horarios = daUnidade
+    ? null
+    : await horariosParaOferecer(supabase, ownerId, agora, cidadeDaAgenda);
 
   // ── A biblioteca de casos ───────────────────────────────────────────────
   //
@@ -1261,7 +1345,9 @@ export async function instrucaoDaLuna(
   // pode não estar mais na lista.
   const identidade = await identidadeDoConsultorio(supabase, ownerId);
   const { condicoes, campanhas } = await condicoesECampanhas(supabase, ownerId);
-  const ofertasDoConsultorio = await carregarOfertas(supabase, ownerId);
+  // As ofertas são da unidade principal. Lista vazia (e não `null`) também
+  // desliga as campanhas antigas.
+  const ofertasDoConsultorio = daUnidade ? [] : await carregarOfertas(supabase, ownerId);
 
   // ── O módulo Paciente Modelo HOF ────────────────────────────────────────
   //
@@ -1273,7 +1359,7 @@ export async function instrucaoDaLuna(
   let modulo: { secao: string } | null = null;
   let catalogo: CatalogoDaEdicao = { horarios: [], ofertas: [] };
   let edicaoId: string | null = null;
-  if (publico === "paciente_modelo") {
+  if (publico === "paciente_modelo" && !daUnidade) {
     const mod = await carregarModuloPacienteModelo(supabase, ownerId, String(agente.id), agora);
     if (moduloValeAqui(mod.estado, simulacao === true)) {
       const vigente = edicaoVigente(mod.edicoes, hoje);
@@ -1341,12 +1427,20 @@ export async function instrucaoDaLuna(
       })),
   );
 
+  const profissionais = await profissionaisDaClinica(supabase, ownerId, daUnidade?.dentistas);
   const texto = montarInstrucao({
     anuncio,
     horarios,
+    daUnidade: daUnidade
+      ? secaoDaLunaNaUnidade(
+          unidade?.nome || "unidade",
+          profissionais.map((p) => p.nome),
+        )
+      : null,
     clinica: unidade?.nome || identidade.nome,
     consultorio: identidade.nome,
-    responsavel: identidade.responsavel,
+    // Lá quem avalia é a dentista que a pessoa escolher, e não a da principal.
+    responsavel: daUnidade ? null : identidade.responsavel,
     assistente: agente.name ?? null,
     unidades: listaDeUnidades,
     manual: manualEfetivo(playbook?.learned, playbook?.overrides),
@@ -1357,7 +1451,7 @@ export async function instrucaoDaLuna(
       palpite: declarada?.unidade ? null : palpite,
       declarada,
     },
-    profissionais: await profissionaisDaClinica(supabase, ownerId),
+    profissionais,
     instrucaoBase: manualDaSimulacao?.trim() ? manualDaSimulacao : (agente.instrucao_base ?? null),
     parcelamento: agente.parcelamento ?? null,
     condicoes,
@@ -1449,14 +1543,17 @@ async function profissionaisDaClinica(
   // deno-lint-ignore no-explicit-any
   supabase: any,
   ownerId: string,
+  /** Só estas. Ausente = todas as ativas. */
+  ids?: string[] | null,
 ): Promise<ProfissionalDaClinica[]> {
   try {
-    const { data, error } = await supabase
+    let consulta = supabase
       .from("professionals")
       .select("name, specialties, specialty, registration_number")
       .eq("owner_id", ownerId)
-      .eq("active", true)
-      .order("name");
+      .eq("active", true);
+    if (ids) consulta = consulta.in("id", ids);
+    const { data, error } = await consulta.order("name");
     if (error) throw error;
     // deno-lint-ignore no-explicit-any
     return (data ?? []).map((p: any) => ({
@@ -1590,6 +1687,7 @@ async function responderComModelo(
   /** A unidade da cidade já confirmada nesta conversa, lida da sessão. */
   unidadeConfirmadaId: string | null,
   publico: Publico,
+  daUnidade?: LunaDaUnidade | null,
 ): Promise<{
   texto: string;
   /** A reserva de paciente modelo validada contra o catálogo. `null` é o normal. */
@@ -1636,6 +1734,7 @@ async function responderComModelo(
     deps.ignorarInterruptor === true,
     deps.ofertaEmFocoDaSimulacao,
     deps.ignorarInterruptor === true ? deps.manualDaSimulacao : null,
+    daUnidade,
   );
 
   // ── O conjunto, e não a última bolha ────────────────────────────────────

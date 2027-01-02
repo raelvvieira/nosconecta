@@ -25,6 +25,7 @@ import { semIaNoConsultorio } from "../_shared/plano-no-banco.ts";
 import { instrucaoDaLuna } from "../_shared/atendimento.ts";
 import { foneCanonico } from "../_shared/inteligencia-do-lead.ts";
 import { enviarWhatsapp } from "../_shared/whatsapp-send.ts";
+import { marcaDaConversa } from "../_shared/conversa-por-numero.ts";
 import { telefoneDoJid } from "../_shared/evolution-mapear.ts";
 import { debitDailyUsage, getDailyUsage } from "../_shared/daily-quota.ts";
 import { fichaGuardada, type Ficha } from "../_shared/leitura-da-conversa.ts";
@@ -288,6 +289,9 @@ async function avaliarConta(
       modoDaConta === "ligado" && ligadoDesde && new Date(parada) >= new Date(ligadoDesde)
         ? "ligado"
         : "sombra";
+    // E só no número principal: a retomada escreve com o manual, os preços e a
+    // agenda dele. Conversa do número de outra unidade fica só avaliada.
+    if (marcaDaConversa(l.conversation_id)) modo = "sombra";
     if (modo === "ligado") {
       const { data: sessoesDaIa } = await supabase
         .from("ai_agent_sessions")
